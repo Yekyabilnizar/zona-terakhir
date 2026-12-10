@@ -15,5 +15,6 @@ button.active { background: #3d6fd6; border-color: #6c95ee; }
 button.big { width: 100%; margin: 18px 0 8px; padding: 14px; font-size: 20px; letter-spacing: 2px; background: #e0922b; border-color: #ffbe5c; color: #1b1205; }
 button.big:hover { background: #f0a43c; }
 .help { margin-top: 12px; font-size: 13px; color: #9fb0c8; line-height: 1.6; text-align: left; }
-#touchButtons { position: fixed; right: 12px; bottom: 200px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+#touchButtons { position: fixed; right: 12px; bottom: 150px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
 #touchButtons button { width: 72px; padding: 12px 0; background: rgba(30, 40, 60, 0.7); font-size: 14px; }
+#touchButtons button.on { background: rgba(224, 146, 43, 0.85); border-color: #ffbe5c; }

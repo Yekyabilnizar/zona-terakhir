@@ -17,8 +17,10 @@ python3 -m http.server 8000
 | Tombol | Aksi |
 |---|---|
 | WASD / panah | Gerak |
+| Shift (tahan) | Lari (menguras stamina) |
 | Mouse | Membidik |
 | Klik kiri (tahan) | Tembak |
+| Klik kanan (tahan) | Bidik / scope: pandangan lebih jauh, tembakan lebih akurat, gerak lebih lambat |
 | R | Isi peluru |
 | E | Ambil / tukar senjata |
 | Q | Pakai medkit (+50 HP) |
@@ -26,12 +28,13 @@ python3 -m http.server 8000
 | M | Suara on/off |
 
 ### HP / Tablet
-Joystick kiri untuk gerak, joystick kanan untuk membidik (tarik jauh untuk menembak). Tombol Ambil, Isi, Obat, Tukar ada di kanan layar.
+Joystick kiri untuk gerak, joystick kanan untuk membidik (tarik jauh untuk menembak). Tombol Lari, Scope, Ambil, Isi, Obat, Tukar ada di kanan layar (Lari dan Scope bisa dinyalakan/dimatikan).
 
 ## Fitur
 - Peta 4000×4000 acak tiap ronde: bangunan, peti, batu, pohon, semak (bersembunyi di semak membuatmu sulit terlihat)
 - 5 senjata: Pistol, SMG, Shotgun, Senapan Serbu, Sniper
-- Loot: peluru, medkit, rompi pelindung (menyerap 60% damage)
+- Lari dengan stamina, bidik (ADS) dengan scope 2x / 4x / 8x untuk mengintai musuh dari jauh
+- Loot: peluru, medkit, rompi pelindung (menyerap 60% damage), scope
 - Zona menyusut 6 fase dengan damage yang makin besar
 - Bot AI: menjarah, bertarung sambil bergerak menyamping, kabur saat sekarat, masuk ke zona aman
 - 3 tingkat kesulitan (Mudah 20, Normal 30, Sulit 40 pemain)

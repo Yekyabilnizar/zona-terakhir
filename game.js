@@ -71,7 +71,8 @@ const BOT_COLORS = ['#e6584f', '#e68f3c', '#d6c13a', '#7fc94b', '#3cc4a8', '#4aa
 // ---------- state ----------
 let obstacles, grid, buildings, bushes, loot, bullets, entities, particles, feed, announces;
 let player, zone, diff, state = 'menu', gameTime = 0, spectate = null, hitMarker = 0, playerRank = 0;
-let cam = { x: WORLD / 2, y: WORLD / 2, zoom: 1, shake: 0 };
+let cam = { x: WORLD / 2, y: WORLD / 2, zoom: 1, shake: 0, view: 1 };
+const SCOPE_VIEW = { 1: 1.2, 2: 1.5, 4: 2.0, 8: 2.6 };
 let selectedDiff = 'normal';
 
 // ---------- spatial grid for obstacles ----------
@@ -206,20 +207,21 @@ function generateMap() {
   }
 }
 function spawnRandomLoot(x, y, rich) {
-  const type = weighted(rich ? { weapon: 40, ammo: 25, med: 20, armor: 15 } : { weapon: 30, ammo: 35, med: 20, armor: 15 });
+  const type = weighted(rich ? { weapon: 38, ammo: 22, med: 18, armor: 12, scope: 10 } : { weapon: 30, ammo: 32, med: 18, armor: 12, scope: 8 });
   if (type === 'weapon') {
     const id = weighted(rich ? { smg: 30, shotgun: 25, rifle: 28, sniper: 12, pistol: 5 } : { smg: 30, shotgun: 25, rifle: 20, sniper: 7, pistol: 18 });
     loot.push({ x, y, type, id, mag: WEAPONS[id].mag });
     loot.push({ x: x + rand(-25, 25), y: y + rand(-25, 25), type: 'ammo', amount: randi(30, 50) });
   } else if (type === 'ammo') loot.push({ x, y, type, amount: randi(30, 60) });
   else if (type === 'med') loot.push({ x, y, type, amount: 1 });
+  else if (type === 'scope') loot.push({ x, y, type, amount: +weighted({ 2: 50, 4: 35, 8: 15 }) });
   else loot.push({ x, y, type, amount: 50 });
 }
 
 // ---------- entities ----------
 function makeEntity(x, y, name, color, isPlayer) {
   return {
-    x, y, r: 16, hp: 100, armor: 0, ammo: 24, meds: 0,
+    x, y, r: 16, hp: 100, armor: 0, ammo: 24, meds: 0, scope: 1, stamina: 100, sprinting: false, ads: false,
     weapons: [{ id: 'pistol', mag: 12 }, null], slot: 0,
     angle: rand(-Math.PI, Math.PI), cool: 0, reloadT: 0, healT: 0, hitT: 0,
     name, color, isPlayer, alive: true, kills: 0, moving: false, inBush: false,
@@ -294,12 +296,15 @@ function tryShoot(e) {
   if (w.mag <= 0) { startReload(e); return false; }
   const D = WEAPONS[w.id];
   e.cool = D.rate;
+  e.sprinting = false;
+  const acc = (e.ads ? 0.4 : 1) * (e.moving ? 1.5 : 1);
+  const rangeMul = e.ads ? 1 + (e.scope - 1) * 0.08 : 1;
   w.mag--;
   const mx = e.x + Math.cos(e.angle) * (e.r + D.len * 0.6), my = e.y + Math.sin(e.angle) * (e.r + D.len * 0.6);
   for (let i = 0; i < D.pellets; i++) {
-    const a = e.angle + rand(-D.spread, D.spread) * (e.moving ? 1.5 : 1);
+    const a = e.angle + rand(-D.spread, D.spread) * acc;
     const sp = D.speed * rand(0.93, 1.05);
-    bullets.push({ x: mx, y: my, px: mx, py: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: D.dmg, owner: e, life: D.range / D.speed, color: D.color });
+    bullets.push({ x: mx, y: my, px: mx, py: my, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, dmg: D.dmg, owner: e, life: (D.range * rangeMul) / D.speed, color: D.color });
   }
   sfx('shot', e.x, e.y, w.id);
   if (e.isPlayer) cam.shake = Math.min(8, cam.shake + (w.id === 'sniper' || w.id === 'shotgun' ? 6 : 2));
@@ -340,7 +345,8 @@ function kill(t, src) {
   if (t.ammo > 0) loot.push({ x: t.x + rand(-30, 30), y: t.y + rand(-30, 30), type: 'ammo', amount: t.ammo });
   for (let i = 0; i < t.meds; i++) loot.push({ x: t.x + rand(-30, 30), y: t.y + rand(-30, 30), type: 'med', amount: 1 });
   if (t.armor > 10) loot.push({ x: t.x + rand(-30, 30), y: t.y + rand(-30, 30), type: 'armor', amount: Math.round(t.armor) });
-  t.weapons = [null, null]; t.ammo = 0; t.meds = 0; t.armor = 0;
+  if (t.scope > 1) loot.push({ x: t.x + rand(-30, 30), y: t.y + rand(-30, 30), type: 'scope', amount: t.scope });
+  t.weapons = [null, null]; t.ammo = 0; t.meds = 0; t.armor = 0; t.scope = 1;
 
   let msg;
   if (src && src !== t) { src.kills++; msg = `${src.name} ⟶ ${t.name}`; }
@@ -362,10 +368,15 @@ function kill(t, src) {
 function pickupAuto(e) {
   for (let i = loot.length - 1; i >= 0; i--) {
     const l = loot[i];
-    if (d2(e.x, e.y, l.x, l.y) > (e.r + 18) ** 2) continue;
+    if (d2(e.x, e.y, l.x, l.y) > (e.r + 18) ** 2 || l.cool > 0) continue;
     if (l.type === 'ammo' && e.ammo < 300) { e.ammo = Math.min(300, e.ammo + l.amount); loot.splice(i, 1); if (e.isPlayer) sfx('pick'); }
     else if (l.type === 'med' && e.meds < 5) { e.meds++; loot.splice(i, 1); if (e.isPlayer) sfx('pick'); }
     else if (l.type === 'armor' && e.armor < 100) { e.armor = Math.min(100, e.armor + l.amount); loot.splice(i, 1); if (e.isPlayer) sfx('pick'); }
+    else if (l.type === 'scope' && l.amount > e.scope) {
+      if (e.scope > 1) loot.push({ x: l.x + rand(-15, 15), y: l.y + rand(-15, 15), type: 'scope', amount: e.scope, cool: 2 });
+      e.scope = l.amount; loot.splice(i, 1);
+      if (e.isPlayer) { sfx('pick'); announce(`Scope ${e.scope}x terpasang! Klik kanan untuk membidik`); }
+    }
     else if (l.type === 'weapon') {
       const empty = e.weapons.indexOf(null);
       if (empty >= 0) {
@@ -432,7 +443,11 @@ function move(e, mx, my, dt) {
   const len = Math.hypot(mx, my);
   if (len > 1) { mx /= len; my /= len; }
   e.moving = len > 0.1;
-  const speed = 230 * (e.healT > 0 ? 0.45 : 1) * (e.reloadT > 0 ? 0.85 : 1);
+  const canSprint = e.wantSprint && e.moving && !e.ads && e.healT <= 0 && e.stamina > 0 && !(e.sprinting === false && e.stamina < 15);
+  e.sprinting = canSprint;
+  if (e.sprinting) e.stamina = Math.max(0, e.stamina - 22 * dt);
+  else e.stamina = Math.min(100, e.stamina + (e.moving ? 9 : 16) * dt);
+  const speed = 230 * (e.healT > 0 ? 0.45 : 1) * (e.reloadT > 0 ? 0.85 : 1) * (e.sprinting ? 1.55 : 1) * (e.ads ? 0.6 : 1);
   e.x += mx * speed * dt;
   e.y += my * speed * dt;
   collide(e);
@@ -462,9 +477,10 @@ function updateEntity(e, dt) {
 
 // ---------- player ----------
 const keys = {};
-const mouse = { x: 0, y: 0, down: false };
+const mouse = { x: 0, y: 0, down: false, right: false };
 let isTouch = false;
 const sticks = { left: null, right: null };
+let touchSprint = false, touchAds = false;
 
 function updatePlayer(dt) {
   const p = player;
@@ -489,6 +505,8 @@ function updatePlayer(dt) {
     p.angle = Math.atan2(wy - p.y, wx - p.x);
     firing = mouse.down;
   }
+  p.ads = (mouse.right || touchAds) && p.healT <= 0;
+  p.wantSprint = (keys.ShiftLeft || keys.ShiftRight || touchSprint) && !firing;
   move(p, mx, my, dt);
   if (firing) tryShoot(p);
 }
@@ -499,7 +517,7 @@ function botThink(b) {
   let best = null, bd = Infinity;
   for (const e of entities) {
     if (!e.alive || e === b) continue;
-    let range = diff.detect * (e.inBush ? 0.45 : 1);
+    let range = diff.detect * (1 + (b.scope - 1) * 0.07) * (e.inBush ? 0.45 : 1);
     if (gameTime < 20) range = Math.min(range, 260); // early looting phase: bots are less aggressive
     if (e === b.alert && b.alertT > 0) range = Math.max(range, 1100);
     const d = d2(b.x, b.y, e.x, e.y);
@@ -522,6 +540,7 @@ function botThink(b) {
       } else if (l.type === 'ammo') want = b.ammo < 120;
       else if (l.type === 'med') want = b.meds < 3;
       else if (l.type === 'armor') want = b.armor < 70;
+      else if (l.type === 'scope') want = l.amount > b.scope && !(l.cool > 0);
       if (want && !outsideZoneAt(l.x, l.y, -40)) { lbd = d; b.lootGoal = l; }
     }
   }
@@ -544,6 +563,7 @@ function updateBot(b, dt) {
 
   let mx = 0, my = 0;
   let wantAngle = b.angle;
+  b.ads = false; b.wantSprint = false;
   const safe = safeTarget();
   const distSafe = Math.hypot(b.x - safe.x, b.y - safe.y);
   const needZone = outsideZoneAt(b.x, b.y, -50) || (zone.stage === 'shrink' && distSafe > safe.r * 0.85) || (zone.stage === 'wait' && zone.t < 12 && distSafe > safe.r * 0.85);
@@ -568,12 +588,14 @@ function updateBot(b, dt) {
     if (!D || (w.mag <= 0 && b.ammo <= 0)) {
       mx = -nx; my = -ny; // run away
       wantAngle = Math.atan2(-ny, -nx);
+      b.wantSprint = true;
     } else {
       const pref = D.range * (D.id === 'shotgun' ? 0.35 : 0.5);
       const radial = dist > pref + 60 ? 0.8 : dist < pref - 60 ? -0.7 : 0;
       mx = -ny * b.strafe * 0.8 + nx * radial;
       my = nx * b.strafe * 0.8 + ny * radial;
-      if (b.hp < 35 && b.meds > 0 && dist > 500) { mx = -nx; my = -ny; }
+      if (b.hp < 35 && b.meds > 0 && dist > 500) { mx = -nx; my = -ny; b.wantSprint = true; }
+      else if (dist > 450 && b.scope > 1) { b.ads = true; mx *= 0.5; my *= 0.5; }
       b.react -= dt;
       if (b.react <= 0 && dist < D.range * 1.05 && Math.abs(angDiff(b.angle, wantAngle)) < 0.3) tryShoot(b);
     }
@@ -581,7 +603,7 @@ function updateBot(b, dt) {
     if (b.hp < 70 && b.meds > 0 && b.healT <= 0 && !needZone) startHeal(b);
     if (w && w.mag < WEAPONS[w.id].mag * 0.5) startReload(b);
     let gx, gy;
-    if (needZone) { gx = safe.x; gy = safe.y; }
+    if (needZone) { gx = safe.x; gy = safe.y; b.wantSprint = outsideZone(b) || zone.stage === 'shrink'; }
     else if (b.lootGoal && loot.includes(b.lootGoal)) { gx = b.lootGoal.x; gy = b.lootGoal.y; }
     else {
       if (!b.wander || b.wanderT <= 0 || d2(b.x, b.y, b.wander.x, b.wander.y) < 60 * 60) {
@@ -724,7 +746,8 @@ function startGame() {
   generateMap();
   spawnAll(name);
   initZone();
-  gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0;
+  gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; cam.view = 1;
+  touchSprint = touchAds = false; document.querySelectorAll('#touchButtons button').forEach((x) => x.classList.remove('on'));
   cam.x = player.x; cam.y = player.y;
   state = 'play';
   $('#menu').classList.add('hidden');
@@ -775,8 +798,16 @@ function focusEntity() {
 }
 function render() {
   const f = focusEntity();
-  cam.zoom = clamp(Math.min(W, H) / 820, 0.48, 1.25);
-  if (f) { cam.x += (f.x - cam.x) * 0.2; cam.y += (f.y - cam.y) * 0.2; }
+  const baseZoom = clamp(Math.min(W, H) / 820, 0.48, 1.25);
+  const view = player.alive && player.ads ? SCOPE_VIEW[player.scope] : 1;
+  cam.view += (view - cam.view) * 0.12;
+  cam.zoom = baseZoom / cam.view;
+  let tx = f ? f.x : cam.x, ty = f ? f.y : cam.y;
+  if (f && f.isPlayer && cam.view > 1.02) {
+    const look = (cam.view - 1) * Math.min(W, H) * 0.35 / cam.zoom * 0.6;
+    tx += Math.cos(f.angle) * look; ty += Math.sin(f.angle) * look;
+  }
+  cam.x += (tx - cam.x) * 0.2; cam.y += (ty - cam.y) * 0.2;
   const sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
   const z = cam.zoom * DPR;
   const ox = W / 2 - cam.x * cam.zoom + sx, oy = H / 2 - cam.y * cam.zoom + sy;
@@ -918,6 +949,7 @@ function drawLoot(l) {
   if (l.type === 'weapon') { color = WEAPONS[l.id].color; label = WEAPONS[l.id].name; short = label[0]; }
   else if (l.type === 'ammo') { color = '#e6c23a'; label = `Peluru ${l.amount}`; short = '•'; }
   else if (l.type === 'med') { color = '#ff5d5d'; label = 'Medkit'; short = '+'; }
+  else if (l.type === 'scope') { color = '#d48bff'; label = `Scope ${l.amount}x`; short = l.amount + 'x'; }
   else { color = '#5db4ff'; label = `Rompi +${l.amount}`; short = 'R'; }
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; circle(l.x + 2, l.y + 3, 14); ctx.fill();
   ctx.fillStyle = '#1c2230'; circle(l.x, l.y, 14); ctx.fill();
@@ -954,6 +986,14 @@ function drawEntity(e) {
 }
 function drawHUD(f) {
   const small = Math.min(W, H) < 600;
+  if (player.alive && player.ads && cam.view > 1.1) {
+    const R = Math.min(W, H) * 0.62;
+    const g = ctx.createRadialGradient(W / 2, H / 2, R * 0.75, W / 2, H / 2, R * 1.25);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.75)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(player.scope > 1 ? `SCOPE ${player.scope}x` : 'BIDIK', W / 2, 26);
+  }
   ctx.textBaseline = 'middle';
   // top-left info
   const alive = entities.filter((e) => e.alive).length;
@@ -1023,7 +1063,10 @@ function drawHUD(f) {
   // bottom HUD: bars
   const bw = Math.min(320, W - 40), bx = W / 2 - bw / 2;
   const by = H - (isTouch ? 60 : 70);
-  ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(bx - 8, by - 38, bw + 16, 64, 8); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; roundRect(bx - 8, by - 44, bw + 16, 70, 8); ctx.fill();
+  // stamina
+  ctx.fillStyle = '#332'; ctx.fillRect(bx, by - 36, bw, 5);
+  ctx.fillStyle = player.sprinting ? '#ffe066' : '#bfa64a'; ctx.fillRect(bx, by - 36, bw * (player.stamina / 100), 5);
   // armor
   ctx.fillStyle = '#223'; ctx.fillRect(bx, by - 28, bw, 8);
   ctx.fillStyle = '#5db4ff'; ctx.fillRect(bx, by - 28, bw * (player.armor / 100), 8);
@@ -1049,6 +1092,8 @@ function drawHUD(f) {
   ctx.fillText(`Peluru: ${player.ammo}`, bx + bw + 16, by - 8);
   ctx.fillStyle = '#ff7a7a';
   ctx.fillText(`Medkit: ${player.meds}  [Q]`, bx + bw + 16, by + 13);
+  ctx.fillStyle = '#d48bff';
+  ctx.fillText(`Scope: ${player.scope > 1 ? player.scope + 'x' : '—'}`, bx + bw + 16, by - 30);
 
   // pickup prompt
   const near = nearestWeaponLoot(player);
@@ -1065,7 +1110,7 @@ function drawHUD(f) {
 
   // crosshair (desktop) & hit marker
   if (!isTouch) {
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.strokeStyle = player.ads ? '#ff5050' : '#fff'; ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(mouse.x - 10, mouse.y); ctx.lineTo(mouse.x - 4, mouse.y);
     ctx.moveTo(mouse.x + 4, mouse.y); ctx.lineTo(mouse.x + 10, mouse.y);
@@ -1137,10 +1182,10 @@ addEventListener('keydown', (e) => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; mouse.right = false; });
 canvas.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
-canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouse.down = true; });
-addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; });
+canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouse.down = true; if (e.button === 2) mouse.right = true; });
+addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; if (e.button === 2) mouse.right = false; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('wheel', (e) => {
   if (state === 'play' && player.alive) switchSlot(player, 1 - player.slot);
@@ -1179,6 +1224,8 @@ for (const btn of document.querySelectorAll('#touchButtons button')) {
     else if (act === 'reload') startReload(player);
     else if (act === 'heal') startHeal(player);
     else if (act === 'swap') switchSlot(player, 1 - player.slot);
+    else if (act === 'sprint') { touchSprint = !touchSprint; btn.classList.toggle('on', touchSprint); }
+    else if (act === 'scope') { touchAds = !touchAds; btn.classList.toggle('on', touchAds); }
   }, { passive: false });
 }
 if ('ontouchstart' in window && matchMedia('(pointer: coarse)').matches) enableTouch();
