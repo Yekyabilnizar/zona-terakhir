@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Zona Terakhir — Battle Royale 2D</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>ZONA TERAKHIR</h1>
+    <p class="sub">Battle royale 2D. Cari senjata, bertahan di dalam zona, jadilah yang terakhir hidup.</p>
+    <label>Nama kamu
+      <input id="nameInput" maxlength="14" value="Pemain">
+    </label>
+    <div class="label">Tingkat kesulitan</div>
+    <div class="diff">
+      <button data-diff="easy">Mudah</button>
+      <button data-diff="normal" class="active">Normal</button>
+      <button data-diff="hard">Sulit</button>
+    </div>
+    <button id="startBtn" class="big">MAIN</button>
+    <div class="help">
+      <b>Kontrol (PC)</b><br>
+      WASD gerak · Mouse bidik · Klik kiri tembak<br>
+      R isi peluru · E ambil/tukar senjata · Q pakai medkit<br>
+      1/2 atau scroll ganti senjata · M suara on/off<br>
+      <b>HP / Tablet</b>: joystick kiri gerak, joystick kanan bidik &amp; tembak
+    </div>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="panel">
+    <h1 id="endTitle">JUARA #1</h1>
+    <p id="endStats" class="sub"></p>
+    <button id="againBtn" class="big">MAIN LAGI</button>
+    <button id="menuBtn">Menu</button>
+  </div>
+</div>
+
+<div id="touchButtons" class="hidden">
+  <button data-act="pickup">Ambil</button>
+  <button data-act="reload">Isi</button>
+  <button data-act="heal">Obat</button>
+  <button data-act="swap">Tukar</button>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>

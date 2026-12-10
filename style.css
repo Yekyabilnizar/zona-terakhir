@@ -1,0 +1,19 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; }
+canvas { display: block; cursor: crosshair; }
+.overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 12, 20, 0.72); z-index: 10; padding: 16px; }
+.hidden { display: none !important; }
+.panel { background: #1b2331; border: 2px solid #3b4a63; border-radius: 14px; padding: 26px 28px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+h1 { margin: 0 0 6px; font-size: 38px; letter-spacing: 3px; color: #ffcc33; text-shadow: 0 3px 0 #a3561c; }
+.sub { color: #b9c4d6; margin: 0 0 18px; line-height: 1.4; }
+label, .label { display: block; text-align: left; font-size: 13px; color: #9fb0c8; margin: 10px 0 6px; }
+input { width: 100%; padding: 10px 12px; margin-top: 6px; border-radius: 8px; border: 1px solid #3b4a63; background: #0f1520; color: #fff; font-size: 16px; }
+.diff { display: flex; gap: 8px; }
+.diff button { flex: 1; }
+button { cursor: pointer; padding: 10px 14px; border-radius: 8px; border: 1px solid #3b4a63; background: #263248; color: #fff; font-size: 15px; font-weight: 600; }
+button.active { background: #3d6fd6; border-color: #6c95ee; }
+button.big { width: 100%; margin: 18px 0 8px; padding: 14px; font-size: 20px; letter-spacing: 2px; background: #e0922b; border-color: #ffbe5c; color: #1b1205; }
+button.big:hover { background: #f0a43c; }
+.help { margin-top: 12px; font-size: 13px; color: #9fb0c8; line-height: 1.6; text-align: left; }
+#touchButtons { position: fixed; right: 12px; bottom: 200px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+#touchButtons button { width: 72px; padding: 12px 0; background: rgba(30, 40, 60, 0.7); font-size: 14px; }
