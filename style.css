@@ -1,6 +1,8 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #111; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; }
-canvas { display: block; cursor: crosshair; }
+canvas { display: block; }
+#game { position: fixed; inset: 0; }
+#hud { position: fixed; inset: 0; pointer-events: none; }
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 12, 20, 0.72); z-index: 10; padding: 16px; }
 .hidden { display: none !important; }
 .panel { background: #1b2331; border: 2px solid #3b4a63; border-radius: 14px; padding: 26px 28px; max-width: 440px; width: 100%; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
@@ -15,6 +17,9 @@ button.active { background: #3d6fd6; border-color: #6c95ee; }
 button.big { width: 100%; margin: 18px 0 8px; padding: 14px; font-size: 20px; letter-spacing: 2px; background: #e0922b; border-color: #ffbe5c; color: #1b1205; }
 button.big:hover { background: #f0a43c; }
 .help { margin-top: 12px; font-size: 13px; color: #9fb0c8; line-height: 1.6; text-align: left; }
-#touchButtons { position: fixed; right: 12px; bottom: 150px; display: flex; flex-direction: column; gap: 8px; z-index: 5; }
-#touchButtons button { width: 72px; padding: 12px 0; background: rgba(30, 40, 60, 0.7); font-size: 14px; }
 #touchButtons button.on { background: rgba(224, 146, 43, 0.85); border-color: #ffbe5c; }
+#touchButtons { position: fixed; right: 10px; bottom: 10px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+#touchButtons .small { display: grid; grid-template-columns: repeat(4, 58px); gap: 6px; }
+#touchButtons button { padding: 10px 0; background: rgba(30, 40, 60, 0.65); font-size: 12px; touch-action: none; }
+#touchButtons button.fire { width: 96px; height: 96px; border-radius: 50%; background: rgba(200, 60, 50, 0.7); font-size: 15px; margin-bottom: 4px; }
+#lockHint { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 8px 14px; border-radius: 8px; font-size: 14px; pointer-events: none; z-index: 4; }

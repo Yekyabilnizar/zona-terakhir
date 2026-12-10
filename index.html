@@ -3,17 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Zona Terakhir — Battle Royale 2D</title>
-<meta name="claude:search" content="Game battle royale 2D top-down yang dimainkan di browser. Pemain mencari senjata dan loot, melawan bot, dan bertahan di dalam zona aman yang terus menyusut sampai tinggal satu yang hidup. Tampilan peta rumput dengan bangunan, pohon, batu dan semak, mirip game io top-down.">
+<title>Zona Terakhir — Battle Royale 3D</title>
+<meta name="claude:search" content="Game battle royale 3D orang ketiga yang dimainkan di browser. Pemain diterjunkan ke pulau bersama bot, mencari senjata, scope dan loot, lalu bertahan di dalam zona yang menyusut sampai tinggal satu yang hidup. Grafis low-poly dengan bangunan, pohon, batu, peti dan semak; bisa lari, lompat, membidik dan memakai scope.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="game"></canvas>
+<canvas id="hud"></canvas>
 
 <div id="menu" class="overlay">
   <div class="panel">
     <h1>ZONA TERAKHIR</h1>
-    <p class="sub">Battle royale 2D. Cari senjata, bertahan di dalam zona, jadilah yang terakhir hidup.</p>
+    <p class="sub">Battle royale 3D. Cari senjata dan scope, bertahan di dalam zona, jadilah yang terakhir hidup.</p>
     <label>Nama kamu
       <input id="nameInput" maxlength="14" value="Pemain">
     </label>
@@ -25,12 +26,12 @@
     </div>
     <button id="startBtn" class="big">MAIN</button>
     <div class="help">
-      <b>Kontrol (PC)</b><br>
-      WASD gerak · Shift lari · Mouse arahkan · Klik kiri tembak<br>
-      Klik kanan (tahan) bidik/scope: lihat lebih jauh &amp; lebih akurat<br>
-      R isi peluru · E ambil/tukar senjata · Q pakai medkit<br>
-      1/2 atau scroll ganti senjata · M suara on/off<br>
-      <b>HP / Tablet</b>: joystick kiri gerak, joystick kanan bidik &amp; tembak, tombol Lari &amp; Scope
+      <b>Kontrol (PC)</b>, klik layar untuk mengunci mouse<br>
+      WASD gerak · Mouse lihat/arahkan · Klik kiri tembak<br>
+      Klik kanan (tahan) bidik/scope · Shift lari · Spasi lompat<br>
+      R isi peluru · E ambil/tukar senjata · Q medkit<br>
+      1/2 atau scroll ganti senjata · M suara · Esc lepas mouse<br>
+      <b>HP / Tablet</b>: joystick kiri gerak, geser layar kanan untuk melihat, tombol TEMBAK, Scope, Lari, Lompat
     </div>
   </div>
 </div>
@@ -44,15 +45,22 @@
   </div>
 </div>
 
+<div id="lockHint" class="hidden">Klik layar untuk mengunci mouse</div>
+
 <div id="touchButtons" class="hidden">
-  <button data-act="sprint">Lari</button>
-  <button data-act="scope">Scope</button>
-  <button data-act="pickup">Ambil</button>
-  <button data-act="reload">Isi</button>
-  <button data-act="heal">Obat</button>
-  <button data-act="swap">Tukar</button>
+  <button data-act="fire" class="fire">TEMBAK</button>
+  <div class="small">
+    <button data-act="scope">Scope</button>
+    <button data-act="sprint">Lari</button>
+    <button data-act="jump">Lompat</button>
+    <button data-act="pickup">Ambil</button>
+    <button data-act="reload">Isi</button>
+    <button data-act="heal">Obat</button>
+    <button data-act="swap">Tukar</button>
+  </div>
 </div>
 
+<script src="vendor/three.min.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
