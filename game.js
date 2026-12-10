@@ -1382,6 +1382,8 @@ function requestLock() {
     const r = glCanvas.requestPointerLock && glCanvas.requestPointerLock();
     if (r && r.catch) r.catch(() => { lockFailed = true; });
   } catch (e) { lockFailed = true; }
+  // some embedded frames ignore the request silently: fall back to plain mouse movement
+  setTimeout(() => { if (!pointerLocked) lockFailed = true; }, 900);
 }
 document.addEventListener('pointerlockchange', () => { pointerLocked = document.pointerLockElement === glCanvas; if (!pointerLocked) { mouse.down = mouse.right = false; } });
 document.addEventListener('pointerlockerror', () => { lockFailed = true; });
