@@ -48,9 +48,9 @@ function updateBullets(dt) {
       bl.x += bl.vx * sdt; bl.y += bl.vy * sdt; bl.h += bl.vh * sdt;
       bl.dist += stepLen / steps;
       if (bl.x < 0 || bl.y < 0 || bl.x > WORLD || bl.y > WORLD || bl.h > 80) { dead = true; break; }
-      if (bl.h <= 0 || blocked3(bl.x, bl.y, bl.h)) {
+      if (blocked3(bl.x, bl.y, bl.h)) {
         dead = true;
-        addSpark(bl.x, bl.y, Math.max(0.05, bl.h), 0.9, 0.8, 0.55, 3);
+        addSpark(bl.x, bl.y, Math.max(hAt(bl.x, bl.y) + 0.05, bl.h), 0.9, 0.8, 0.55, 3);
         break;
       }
       const car = bulletHitsCar(bl.x, bl.y, bl.h, bl.owner);
@@ -92,7 +92,7 @@ function updateParticles(dt) {
     const p = particles[i];
     p.x += p.vx * dt; p.y += p.vy * dt; p.h += p.vh * dt; p.vh -= 10 * dt;
     p.life -= dt;
-    if (p.life <= 0 || p.h < 0) particles.splice(i, 1);
+    if (p.life <= 0 || p.h < hAt(p.x, p.y)) particles.splice(i, 1);
   }
   for (const f of flashes) if (f.t > 0) { f.t -= dt; if (f.t <= 0) f.s.visible = false; }
 }
@@ -128,7 +128,7 @@ function syncFx() {
     for (let i = 0; i < 25 && s < 200; i++) {
       const ph = (t * 0.4 + i / 25) % 1;
       smokePos[s * 3] = c.x + Math.sin(i * 7.1 + t) * (0.4 + ph * 1.5);
-      smokePos[s * 3 + 1] = 1.2 + ph * 7;
+      smokePos[s * 3 + 1] = hAt(c.x, c.y) + 1.2 + ph * 7;
       smokePos[s * 3 + 2] = c.y + Math.cos(i * 3.3 + t) * (0.4 + ph * 1.5);
       s++;
     }
@@ -148,6 +148,53 @@ function initAudio() {
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   } catch (e) { actx = null; }
+}
+// stereo pan + distance volume relative to the camera
+function spatial(x, y, maxD) {
+  const listener = player.alive ? player : (spectate && spectate.alive ? spectate : player);
+  const d = Math.hypot(x - listener.x, y - listener.y);
+  let vol = clamp(1 - d / maxD, 0, 1); vol *= vol;
+  const a = Math.atan2(y - camera.position.z, x - camera.position.x);
+  const yaw = listener.angle;
+  const pan = d < 1 ? 0 : clamp(Math.sin(a - yaw), -1, 1) * 0.8;
+  return { vol, pan };
+}
+function panNode(pan) {
+  if (!actx.createStereoPanner) return null;
+  const p = actx.createStereoPanner(); p.pan.value = pan; p.connect(actx.destination); return p;
+}
+// footstep: surface-dependent short noise burst
+function footstep(e) {
+  if (!actx || muted || !player || sndBudget > 30) return;
+  const sp = spatial(e.x, e.y, e.isPlayer ? 60 : 45);
+  if (sp.vol < 0.01) return;
+  sndBudget++;
+  const surf = onRoad(e.x, e.y, 0) ? 'road' : buildings.some((b) => e.x > b.x && e.x < b.x + b.w && e.y > b.y && e.y < b.y + b.h) ? 'floor' : 'grass';
+  let loud = e.sprinting ? 1.4 : e.posture === 'crouch' ? 0.45 : e.posture === 'prone' ? 0.25 : 1;
+  if (e.isPlayer) loud *= 0.55;
+  const t = actx.currentTime;
+  const out = panNode(sp.pan) || actx.destination;
+  const g = actx.createGain(); g.connect(out);
+  const src = actx.createBufferSource(); src.buffer = noiseBuf;
+  src.playbackRate.value = rand(0.85, 1.15);
+  const f = actx.createBiquadFilter();
+  let dur, vol;
+  if (surf === 'grass') { f.type = 'bandpass'; f.frequency.value = rand(700, 1300); f.Q.value = 0.7; dur = 0.13; vol = 0.11; }
+  else if (surf === 'road') { f.type = 'highpass'; f.frequency.value = rand(1500, 2400); dur = 0.06; vol = 0.09; }
+  else { f.type = 'bandpass'; f.frequency.value = rand(350, 520); f.Q.value = 1.6; dur = 0.08; vol = 0.2; }
+  src.connect(f); f.connect(g);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol * loud * sp.vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  src.start(t, rand(0, 0.8)); src.stop(t + dur + 0.02);
+  // heel thump on hard floors and roads
+  if (surf !== 'grass') {
+    const o = actx.createOscillator(), og = actx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(surf === 'floor' ? 140 : 110, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.06);
+    o.connect(og); og.connect(out);
+    og.gain.setValueAtTime(0.12 * loud * sp.vol, t); og.gain.exponentialRampToValueAtTime(0.0005, t + 0.07);
+    o.start(t); o.stop(t + 0.08);
+  }
 }
 function sfx(type, x, y, wid) {
   if (!actx || muted || !player) return;
@@ -174,6 +221,18 @@ function sfx(type, x, y, wid) {
     g.gain.setValueAtTime((type === 'boom' ? 0.8 : 0.32) * vol * (big ? 1.3 : 1), t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.start(t); src.stop(t + dur);
+  } else if (type === 'door') {
+    // latch click + low thud
+    const src = actx.createBufferSource(); src.buffer = noiseBuf;
+    const f = actx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2500; f.Q.value = 3;
+    src.connect(f); f.connect(g);
+    g.gain.setValueAtTime(0.18 * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    src.start(t); src.stop(t + 0.06);
+    const o = actx.createOscillator(), og = actx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(120, t + 0.02); o.frequency.exponentialRampToValueAtTime(50, t + 0.18);
+    o.connect(og); og.connect(actx.destination);
+    og.gain.setValueAtTime(0.0001, t); og.gain.linearRampToValueAtTime(0.3 * vol, t + 0.03); og.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    o.start(t); o.stop(t + 0.22);
   } else {
     const o = actx.createOscillator();
     o.type = type === 'hit' ? 'square' : 'triangle';

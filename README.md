@@ -36,7 +36,7 @@ python3 -m http.server 8000
 | Mobil | W/S gas-rem, A/D belok, Spasi rem tangan, F turun |
 
 ### HP / Tablet (mode landscape)
-Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan untuk melihat. Tombol TEMBAK ada di kanan dan kiri. Tombol lainnya: BIDIK, Lompat, Jongkok, Tiarap, Isi, Obat, Lari, Tas, FPP/TPP, dan Naik mobil (muncul saat dekat mobil). Saat menyetir: joystick kiri untuk belok, tombol GAS dan REM di kanan. Ketuk minimap untuk membuka peta besar.
+Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan untuk melihat. Tombol TEMBAK ada di kanan dan kiri. Tombol lainnya: BIDIK, Lompat, Jongkok, Tiarap, Isi, Obat, Lari, Tas, FPP/TPP, dan Naik mobil (muncul saat dekat mobil). Saat menyetir: tombol ◀ ▶ di kiri untuk belok (joystick juga bisa), tombol GAS dan REM/MUNDUR di kanan. Kamera otomatis kembali ke belakang mobil. Ketuk minimap untuk membuka peta besar.
 
 ## Fitur
 - Pulau 500×500 m yang diacak tiap ronde: jalan raya, kota dengan rumah berjendela dan beratap, kontainer, peti, pohon, batu, semak
@@ -45,7 +45,9 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Peluru 3D dengan bullet drop, recoil, headshot, damage berkurang di jarak jauh, mode tembak otomatis/tunggal
 - Red dot dan scope 2x / 3x / 4x / 6x / 8x
 - Helm dan rompi level 1–3 dengan ketahanan, obat (perban, P3K, medkit), minuman energi (boost)
-- Mobil sedan dan pikap yang bisa dikendarai, ditabrakkan, ditembak, dan meledak
+- Mobil sedan, pikap, dan jip yang semuanya bisa dikendarai, ditabrakkan, ditembak, dan meledak; mobil ikut miring di tanjakan
+- Peta berkontur: bukit, lembah, jalan dan rumah di tanah rata, minimap dengan garis kontur
+- Suara langkah kaki (rumput, aspal, lantai), mesin mobil bergigi, decit ban, pintu mobil
 - Zona menyusut 6 fase, minimap, peta besar, kompas, kill feed, mode menonton
 - Bot AI: menjarah, bertarung sambil jongkok/tiarap, memakai scope, lari ke zona, mengobati diri
 - 3 tingkat kesulitan (Mudah 25, Normal 35, Sulit 45 pemain)

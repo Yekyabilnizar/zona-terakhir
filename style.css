@@ -64,6 +64,9 @@ body.touch #pick { left: auto; right: 270px; top: 22%; }
 #touchUI .drive { display: none; }
 body.driving #touchUI .drive { display: block; }
 body.driving #touchUI .combat { display: none; }
-#tGas { right: 30px; bottom: 60px; background: rgba(40, 120, 60, 0.55); }
-#tBrake { right: 140px; bottom: 40px; background: rgba(150, 60, 40, 0.5); }
+#tGas { right: 30px; bottom: 50px; width: 104px; height: 104px; font-size: 16px; background: rgba(40, 120, 60, 0.55); }
+#tBrake { right: 150px; bottom: 30px; width: 76px; height: 76px; font-size: 11px; background: rgba(150, 60, 40, 0.5); }
+#touchUI .steer { width: 92px; height: 82px; border-radius: 14px; font-size: 30px; bottom: 34px; background: rgba(20, 26, 36, 0.5); }
+#tLeft { left: 22px; }
+#tRight { left: 130px; }
 body.driving #tCar { right: 30px; bottom: auto; top: 200px; }

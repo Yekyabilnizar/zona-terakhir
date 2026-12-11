@@ -5,7 +5,7 @@ const keys = {};
 const mouse = { down: false, firedThisPress: false, rightDownT: 0 };
 let adsHold = false, adsToggle = false;
 let isTouch = false, pointerLocked = false, lockFailed = false;
-const touch = { move: null, look: null, fire: false, sprint: false, ads: false, gas: false, brake: false };
+const touch = { move: null, look: null, fire: false, sprint: false, ads: false, gas: false, brake: false, left: false, right: false };
 
 function camForward() {
   return { x: Math.cos(pitch) * Math.cos(player.angle), y: Math.cos(pitch) * Math.sin(player.angle), h: Math.sin(pitch) };
@@ -14,14 +14,14 @@ function camForward() {
 function aimPoint() {
   const f = camForward();
   const cx = camera.position.x, cy = camera.position.z, ch = camera.position.y;
-  const startD = fpMode ? 0.4 : Math.hypot(cx - player.x, cy - player.y, ch - (player.jy + eyeH(player))) + 0.5;
+  const startD = fpMode ? 0.4 : Math.hypot(cx - player.x, cy - player.y, ch - (gH(player) + eyeH(player))) + 0.5;
   const maxD = 700;
   let step = 0.35;
   for (let d = startD; d < maxD; d += step) {
     if (d > 60) step = 0.8;
     const x = cx + f.x * d, y = cy + f.y * d, h = ch + f.h * d;
     if (x < 0 || y < 0 || x > WORLD || y > WORLD) return { x, y, h };
-    if (h <= 0 || blocked3(x, y, h) || bulletHitsCar(x, y, h, player)) return { x, y, h };
+    if (blocked3(x, y, h) || bulletHitsCar(x, y, h, player)) return { x, y, h };
     for (const e of entities) {
       if (!e.alive || e === player || e.vehicle) continue;
       if (hitTest(e, x, y, h)) return { x, y, h };
@@ -36,7 +36,10 @@ function updatePlayer(dt) {
     p.ads = false;
     // camera slowly swings back behind the car while driving
     const c = p.vehicle;
-    if (Math.abs(c.speed) > 3 && performance.now() - lastLookT > 1200) p.angle += angDiff(p.angle, c.speed > 0 ? c.angle : c.angle) * Math.min(1, dt * 2.5);
+    if (Math.abs(c.speed) > 1.5 && performance.now() - lastLookT > 700) {
+      p.angle += angDiff(p.angle, c.angle) * Math.min(1, dt * 3.5);
+      pitch += (-0.12 - pitch) * Math.min(1, dt * 2);
+    }
     return;
   }
   let fwd = 0, side = 0;
@@ -102,24 +105,24 @@ function updateCamera(dt) {
   const rx = -Math.sin(yaw), ry = Math.cos(yaw);
   let px, py, ph;
   if (fpMode) {
-    const eh = f.jy + eyeH(f) + 0.03;
+    const eh = gH(f) + eyeH(f) + 0.03;
     const fwdOff = f.posture === 'prone' ? 0.55 : 0.12;
     px = f.x + Math.cos(yaw) * fwdOff; py = f.y + Math.sin(yaw) * fwdOff; ph = eh;
   } else {
-    let headX = f.x, headY = f.y, headH = f.jy + eyeH(f) + 0.1;
+    let headX = f.x, headY = f.y, headH = gH(f) + eyeH(f) + 0.1;
     let dist = ads ? 1.6 : 3.2, sideOff = ads ? 0.55 : 0.7, up = ads ? 0.2 : 0.35;
     if (f.posture === 'prone') { dist = 2.6; up = 0.5; }
-    if (f.vehicle) { const c = f.vehicle; headX = c.x; headY = c.y; headH = 1.8; dist = 7.5; sideOff = 0; up = 1.4; }
+    if (f.vehicle) { const c = f.vehicle; headX = c.x; headY = c.y; headH = hAt(c.x, c.y) + 1.8; dist = 7.5; sideOff = 0; up = 1.4; }
     let t = 1;
     const steps = 14;
     for (let i = 1; i <= steps; i++) {
       const k = i / steps;
       const x = headX + (-fx * dist + rx * sideOff) * k, y = headY + (-fy * dist + ry * sideOff) * k, h = headH + (-fh * dist + up) * k;
-      if (blocked3(x, y, h) || h < 0.15) { t = Math.max(0.12, (i - 1.5) / steps); break; }
+      if (blocked3(x, y, h) || h < hAt(x, y) + 0.25) { t = Math.max(0.12, (i - 1.5) / steps); break; }
     }
     px = headX + (-fx * dist + rx * sideOff) * t;
     py = headY + (-fy * dist + ry * sideOff) * t;
-    ph = Math.max(0.25, headH + (-fh * dist + up) * t);
+    ph = Math.max(hAt(px, py) + 0.3, headH + (-fh * dist + up) * t);
   }
   // smooth camera position (third person only) so movement doesn't feel rigid
   if (!fpMode && camSmooth.init) {
@@ -132,8 +135,9 @@ function updateCamera(dt) {
   tmpV.set(camera.position.x + fx * 10, camera.position.y + fh * 10, camera.position.z + fy * 10);
   camera.lookAt(tmpV);
   skyDome.position.copy(camera.position);
-  sun.position.set(f.x + SUN_OFF.x, SUN_OFF.y, f.y + SUN_OFF.z);
-  sun.target.position.set(f.x, 0, f.y);
+  const sg = hAt(f.x, f.y);
+  sun.position.set(f.x + SUN_OFF.x, sg + SUN_OFF.y, f.y + SUN_OFF.z);
+  sun.target.position.set(f.x, sg, f.y);
 }
 function syncScene(dt) {
   const cx = camera.position.x, cy = camera.position.z;
@@ -143,7 +147,7 @@ function syncScene(dt) {
     if (!e.alive) { e.deadT += dt; if (e.deadT > 12) { e.mesh.visible = false; continue; } }
     e.mesh.visible = !far;
     if (far) continue;
-    e.mesh.position.set(e.x, e.jy, e.y);
+    e.mesh.position.set(e.x, gH(e), e.y);
     // bots turn their body smoothly; the player follows the camera directly
     if (e.visYaw === undefined) e.visYaw = e.angle;
     e.visYaw += angDiff(e.visYaw, e.vehicle ? e.vehicle.angle : e.angle) * (e === player ? 1 : Math.min(1, dt * 12));
@@ -169,10 +173,10 @@ const zoneWall = new T.Mesh(new T.CylinderGeometry(1, 1, 120, 160, 1, true),
   new T.MeshBasicMaterial({ color: 0x5a3cff, transparent: true, opacity: 0.2, side: T.DoubleSide, depthWrite: false, fog: false }));
 zoneWall.position.y = 59;
 scene.add(zoneWall);
-const ringPts = [];
-for (let i = 0; i <= 160; i++) { const a = (i / 160) * Math.PI * 2; ringPts.push(new T.Vector3(Math.cos(a), 0, Math.sin(a))); }
-const nextRing = new T.Line(new T.BufferGeometry().setFromPoints(ringPts), new T.LineBasicMaterial({ color: 0xffffff, fog: false }));
-nextRing.position.y = 0.2;
+// next safe zone: thin white wall that is visible over hills
+const nextRing = new T.Mesh(new T.CylinderGeometry(1, 1, 60, 160, 1, true),
+  new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, side: T.DoubleSide, depthWrite: false, fog: false }));
+nextRing.position.y = 28;
 scene.add(nextRing);
 
 // ---------- game flow ----------
@@ -232,7 +236,7 @@ function update(dt) {
     updateEntity(e, dt);
   }
   updateCars(dt);
-  updateEngine();
+  updateEngine(dt);
   updateBullets(dt);
   updateParticles(dt);
   for (const f of feed) f.t -= dt;
@@ -442,9 +446,11 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
       case 'car': interactCar(); break;
       case 'gas': touch.gas = true; btn.classList.add('on'); break;
       case 'brake': touch.brake = true; btn.classList.add('on'); break;
+      case 'left': touch.left = true; btn.classList.add('on'); break;
+      case 'right': touch.right = true; btn.classList.add('on'); break;
     }
   }, { passive: false });
-  if (act === 'gas' || act === 'brake') {
+  if (act === 'gas' || act === 'brake' || act === 'left' || act === 'right') {
     const stop = () => { touch[act] = false; btn.classList.remove('on'); };
     btn.addEventListener('touchend', stop);
     btn.addEventListener('touchcancel', stop);

@@ -15,11 +15,8 @@ function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); }
 const font = (px, bold) => `${bold ? '700 ' : ''}${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
 
 function drawMapView(x0, y0, size, s, full) {
-  ctx.fillStyle = '#4f6e3a'; ctx.fillRect(x0, y0, size, size);
-  ctx.fillStyle = '#5a5c60';
-  for (const r of roads) ctx.fillRect(x0 + r.x * s, y0 + r.y * s, Math.max(1, r.w * s), Math.max(1, r.h * s));
-  ctx.fillStyle = 'rgba(200,180,150,0.95)';
-  for (const b of buildings) ctx.fillRect(x0 + b.x * s, y0 + b.y * s, Math.max(1.5, b.w * s), Math.max(1.5, b.h * s));
+  if (contourCanvas) ctx.drawImage(contourCanvas, x0, y0, size, size);
+  else { ctx.fillStyle = '#4f6e3a'; ctx.fillRect(x0, y0, size, size); }
   if (full) {
     ctx.fillStyle = 'rgba(40,70,35,0.8)';
     for (const o of obstacles) if (o.type === 'tree') ctx.fillRect(x0 + o.x * s - 1, y0 + o.y * s - 1, 2, 2);

@@ -14,10 +14,12 @@ function spawnCars() {
       if (r.horiz) { x = rand(20, WORLD - 20); y = r.y + r.h / 2 + (Math.random() < 0.5 ? -2 : 2); angle = Math.random() < 0.5 ? 0 : Math.PI; }
       else { y = rand(20, WORLD - 20); x = r.x + r.w / 2 + (Math.random() < 0.5 ? -2 : 2); angle = Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2; }
     } else { x = rand(20, WORLD - 20); y = rand(20, WORLD - 20); angle = rand(-Math.PI, Math.PI); }
-    if (!circleFree(x, y, 3)) continue;
+    const fx0 = Math.cos(angle), fy0 = Math.sin(angle);
+    if (!CAR_CIRCLES.every((o) => circleFree(x + fx0 * o, y + fy0 * o, CAR_R + 0.6))) continue;
+    if (Math.abs(hAt(x + fx0 * 2, y + fy0 * 2) - hAt(x - fx0 * 2, y - fy0 * 2)) > 1.2 || Math.abs(hAt(x - fy0, y + fx0) - hAt(x + fy0, y - fx0)) > 0.6) continue;
     if (cars.some((c) => d2(c.x, c.y, x, y) < 15 * 15)) continue;
-    const kind = Math.random() < 0.4 ? 'pickup' : 'sedan';
-    const c = { x, y, angle, speed: 0, vx: 0, vy: 0, roll: 0, pitchA: 0, steer: 0, hp: 500, maxHp: 500, driver: null, kind, wreck: false, burnT: 0, lastHit: null, wheelRot: 0 };
+    const kind = weighted({ sedan: 45, pickup: 30, jeep: 25 });
+    const c = { x, y, angle, tp: 0, tr: 0, slip: 0, speed: 0, vx: 0, vy: 0, roll: 0, pitchA: 0, steer: 0, hp: 500, maxHp: 500, driver: null, kind, wreck: false, burnT: 0, lastHit: null, wheelRot: 0 };
     c.mesh = buildCar(kind, pick(CAR_COLORS));
     scene.add(c.mesh);
     cars.push(c);
@@ -34,11 +36,18 @@ function collideWithCar(e, c) {
     if (dd < m * m && dd > 1e-6) { const d = Math.sqrt(dd); e.x = p.x + (dx / d) * m; e.y = p.y + (dy / d) * m; }
   }
 }
+// distance from an entity to a car's body (0 when touching)
+function carDist(e, c) {
+  let m = 1e9;
+  for (const p of carCircles(c)) m = Math.min(m, Math.hypot(e.x - p.x, e.y - p.y) - CAR_R);
+  return Math.max(0, m);
+}
 function nearestCar(e, r) {
-  let best = null, bd = r * r;
+  let best = null, bd = r;
   for (const c of cars) {
     if (c.wreck || c.driver) continue;
-    const d = d2(e.x, e.y, c.x, c.y);
+    if (d2(e.x, e.y, c.x, c.y) > 100) continue;
+    const d = carDist(e, c);
     if (d < bd) { bd = d; best = c; }
   }
   return best;
@@ -46,7 +55,9 @@ function nearestCar(e, r) {
 function enterVehicle(e, c) {
   if (!c || c.wreck || c.driver || e.vehicle) return;
   c.driver = e; e.vehicle = c; e.posture = 'sit'; e.ads = false; e.reloadT = 0; e.healT = 0; e.sprinting = false;
-  if (e.isPlayer) { e.angle = c.angle; pitch = -0.12; startEngine(); announce(isTouch ? 'Joystick kiri untuk gas dan belok' : 'W/S gas-rem, A/D belok, F turun'); }
+  c.speed = 0; c.vx = 0; c.vy = 0;
+  sfx('door', c.x, c.y);
+  if (e.isPlayer) { e.angle = c.angle; pitch = -0.12; lastLookT = 0; startEngine(); announce(isTouch ? 'Tahan GAS untuk jalan, ◀ ▶ untuk belok' : 'W gas · S rem/mundur · A/D belok · F turun'); }
 }
 function exitVehicle(e, force) {
   const c = e.vehicle;
@@ -57,10 +68,15 @@ function exitVehicle(e, force) {
   const sides = [[-fy, fx], [fy, -fx], [-fx, -fy], [fx, fy]];
   for (const [sx, sy] of sides) {
     const x = c.x + sx * 2.1, y = c.y + sy * 2.1;
-    if (!blocked3(x, y, 0.5) && x > 1 && y > 1 && x < WORLD - 1 && y < WORLD - 1) { e.x = x; e.y = y; break; }
+    if (!blocked3(x, y, hAt(x, y) + 0.5) && x > 1 && y > 1 && x < WORLD - 1 && y < WORLD - 1) { e.x = x; e.y = y; break; }
   }
   if (Math.abs(c.speed) > 3) damage(e, Math.abs(c.speed) * 2, null);
-  if (e.isPlayer) stopEngine();
+  sfx('door', c.x, c.y);
+  if (e.isPlayer) {
+    stopEngine();
+    touch.gas = touch.brake = touch.left = touch.right = false;
+    document.querySelectorAll('#touchUI .drive').forEach((b) => b.classList.remove('on'));
+  }
 }
 function damageCar(c, amount, src) {
   if (c.wreck) return;
@@ -72,7 +88,7 @@ function explodeCar(c) {
   c.wreck = true; c.hp = 0; c.speed = 0; c.burnT = 8;
   const u = c.mesh.userData;
   u.paint.color.set(0x1e1b18); u.paint.metalness = 0; u.paint.roughness = 1;
-  for (let i = 0; i < 40; i++) addSpark(c.x + rand(-1, 1), c.y + rand(-1, 1), rand(0.5, 1.5), 1, rand(0.3, 0.7), 0.1, 1, rand(0.4, 1.0), 8);
+  for (let i = 0; i < 40; i++) addSpark(c.x + rand(-1, 1), c.y + rand(-1, 1), hAt(c.x, c.y) + rand(0.5, 1.5), 1, rand(0.3, 0.7), 0.1, 1, rand(0.4, 1.0), 8);
   sfx('boom', c.x, c.y);
   const src = c.lastHit;
   for (const e of entities) {
@@ -89,10 +105,10 @@ function updateCars(dt) {
   for (const c of cars) {
     if (c.burnT > 0) {
       c.burnT -= dt;
-      if (Math.random() < 0.5) addSpark(c.x + rand(-1, 1), c.y + rand(-1.5, 1.5), 1.3, 1, rand(0.35, 0.6), 0.05, 1, rand(0.3, 0.7), 1.5);
+      if (Math.random() < 0.5) addSpark(c.x + rand(-1, 1), c.y + rand(-1.5, 1.5), hAt(c.x, c.y) + 1.3, 1, rand(0.35, 0.6), 0.05, 1, rand(0.3, 0.7), 1.5);
     }
     if (c.wreck) continue;
-    let throttle = 0, steerIn = 0, brake = false;
+    let throttle = 0, steerIn = 0, brake = false, steerUser = false;
     const d = c.driver;
     if (d && d.isPlayer) {
       throttle = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
@@ -100,35 +116,54 @@ function updateCars(dt) {
       brake = !!keys.Space;
       if (touch.move) {
         const dx = touch.move.x - touch.move.ox, dy = touch.move.y - touch.move.oy;
-        if (Math.abs(dx) > 8) steerIn = clamp(dx / 45, -1, 1);
+        if (Math.abs(dx) > 6) steerIn = clamp((dx - Math.sign(dx) * 6) / 38, -1, 1);
         if (!touch.gas && !touch.brake && Math.abs(dy) > 14) throttle = clamp(-dy / 45, -1, 1);
       }
+      if (touch.left) steerIn = -1;
+      if (touch.right) steerIn = 1;
+      if (touch.left && touch.right) steerIn = 0;
       if (touch.gas) throttle = 1;
       if (touch.brake) throttle = -1;
+      steerUser = steerIn !== 0;
     }
-    const roadMul = onRoad(c.x, c.y, 0) ? 1 : 0.72;
-    const maxF = 30 * roadMul, maxR = -8;
-    if (throttle > 0) c.speed += (c.speed < 0 ? 16 : 8.5) * throttle * dt;
-    else if (throttle < 0) c.speed += (c.speed > 0 ? -16 : -6) * -throttle * dt;
-    else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 3.5 * dt);
+    // terrain under the car: pitch (nose up = +) and roll
+    const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
+    const hf = hAt(c.x + fx * 1.4, c.y + fy * 1.4), hb = hAt(c.x - fx * 1.4, c.y - fy * 1.4);
+    const hl = hAt(c.x + fy * 0.8, c.y - fx * 0.8), hr = hAt(c.x - fy * 0.8, c.y + fx * 0.8);
+    const tp = Math.atan2(hf - hb, 2.8), tr = Math.atan2(hl - hr, 1.6);
+    c.tp += (tp - c.tp) * Math.min(1, dt * 10); c.tr += (tr - c.tr) * Math.min(1, dt * 10);
+    const road = onRoad(c.x, c.y, 0.5);
+    const roadMul = road ? 1 : 0.75;
+    const maxF = 30 * roadMul, maxR = -9;
+    if (throttle > 0) c.speed += (c.speed < -0.5 ? 18 : 9 * (1 - Math.max(0, c.speed) / 40)) * throttle * dt;
+    else if (throttle < 0) c.speed += (c.speed > 0.5 ? -18 : -6) * -throttle * dt;
+    else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (road ? 2.5 : 4) * dt);
     if (brake) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 20 * dt);
+    // gravity on slopes (parked cars keep their handbrake on)
+    if (d) c.speed -= GRAV * Math.sin(c.tp) * 0.85 * dt;
     if (c.speed > maxF) c.speed -= Math.min(c.speed - maxF, 10 * dt);
     c.speed = clamp(c.speed, maxR, 34);
-    c.steer += (steerIn * 0.6 - c.steer) * Math.min(1, dt * 6);
-    const turnFactor = 1 / (1 + Math.abs(c.speed) * 0.035);
-    const yawRate = (c.speed * Math.tan(c.steer * turnFactor) / 2.7);
+    // speed-sensitive steering: full lock when slow, gentle at speed, quick self-centering
+    const absS = Math.abs(c.speed);
+    const maxSteer = lerp(0.58, 0.1, clamp(absS / 26, 0, 1));
+    const target = steerIn * maxSteer;
+    c.steer += (target - c.steer) * Math.min(1, dt * (steerUser ? 5 : 9));
+    let yawRate = c.speed * Math.tan(c.steer) / 2.7;
+    const yawMax = Math.min(1.9, (brake ? 20 : 15) / Math.max(absS, 1));   // limit sideways g-force
+    yawRate = clamp(yawRate, -yawMax, yawMax);
     c.angle += yawRate * dt;
-    const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
+    const nfx = Math.cos(c.angle), nfy = Math.sin(c.angle);
     // tyre grip: velocity is pulled toward the heading; low grip = drift
-    const grip = brake ? 1.8 : roadMul === 1 ? 9 : 5.5;
+    const grip = brake ? 2.2 : road ? 12 : 8;
     const k = Math.min(1, grip * dt);
-    c.vx += (fx * c.speed - c.vx) * k; c.vy += (fy * c.speed - c.vy) * k;
+    c.vx += (nfx * c.speed - c.vx) * k; c.vy += (nfy * c.speed - c.vy) * k;
     c.x += c.vx * dt; c.y += c.vy * dt;
+    c.slip = Math.abs(-c.vx * nfy + c.vy * nfx);
     // body roll & pitch for feel
     const accel = (c.speed - (c.prevSpeed || 0)) / dt; c.prevSpeed = c.speed;
-    c.roll += (clamp(-yawRate * Math.abs(c.speed) * 0.006, -0.08, 0.08) - c.roll) * Math.min(1, dt * 5);
-    c.pitchA += (clamp(-accel * 0.006, -0.06, 0.06) - c.pitchA) * Math.min(1, dt * 5);
-    if (brake && Math.abs(c.speed) > 8 && Math.random() < 0.5) addSpark(c.x - fx * 1.4, c.y - fy * 1.4, 0.1, 0.5, 0.5, 0.5, 1, 0.6, 0.5);
+    c.roll += (clamp(-yawRate * absS * 0.006, -0.07, 0.07) - c.roll) * Math.min(1, dt * 5);
+    c.pitchA += (clamp(-accel * 0.005, -0.05, 0.05) - c.pitchA) * Math.min(1, dt * 5);
+    if ((brake || c.slip > 3) && absS > 8 && Math.random() < 0.5) addSpark(c.x - nfx * 1.4, c.y - nfy * 1.4, hAt(c.x, c.y) + 0.1, 0.5, 0.5, 0.5, 1, 0.6, 0.5);
     // collisions with the world
     let hit = 0;
     for (const p of carCircles(c)) {
@@ -178,14 +213,15 @@ function updateCars(dt) {
         }
       }
     }
-    if (d) { d.x = c.x - fx * 0.2 + fy * 0.42; d.y = c.y - fy * 0.2 - fx * 0.42; d.jy = 0.25; d.moving = false; d.spd = 0; d.vx = c.vx; d.vy = c.vy; }
+    if (d) { d.x = c.x - nfx * 0.2 + nfy * 0.42; d.y = c.y - nfy * 0.2 - nfx * 0.42; d.jy = 0.25 + hAt(c.x, c.y) - hAt(d.x, d.y); d.moving = false; d.spd = 0; d.vx = c.vx; d.vy = c.vy; }
     c.wheelRot += c.speed * dt / 0.38;
   }
 }
 function syncCars() {
   for (const c of cars) {
-    c.mesh.position.set(c.x, 0, c.y);
-    c.mesh.rotation.y = Math.PI / 2 - c.angle;
+    c.mesh.position.set(c.x, hAt(c.x, c.y), c.y);
+    c.mesh.rotation.order = 'YXZ';
+    c.mesh.rotation.set(-c.tp, Math.PI / 2 - c.angle, c.tr);
     const b = c.mesh.userData.body;
     b.rotation.z = c.roll; b.rotation.x = c.pitchA;
     b.position.y = Math.abs(c.speed) > 1 && !onRoad(c.x, c.y, 0) ? Math.sin(performance.now() / 70) * 0.015 : 0;
@@ -197,11 +233,12 @@ function syncCars() {
 }
 // does a bullet at (x, y, h) hit a car? returns the car
 function bulletHitsCar(x, y, h, owner) {
-  if (h > 1.65) return null;
   for (const c of cars) {
     if (owner && owner.vehicle === c) continue;
     const dx = x - c.x, dy = y - c.y;
     if (dx * dx + dy * dy > 9) continue;
+    h = h - hAt(c.x, c.y);
+    if (h > 1.65) continue;
     const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
     const along = dx * fx + dy * fy, side = -dx * fy + dy * fx;
     if (Math.abs(along) < 2.15 && Math.abs(side) < 0.95 && h > 0.2) return c;
@@ -209,22 +246,59 @@ function bulletHitsCar(x, y, h, owner) {
   return null;
 }
 
-// ---------- engine sound ----------
-let engineOsc = null, engineGain = null;
+// ---------- engine + tyre sound (player's car) ----------
+let eng = null;
 function startEngine() {
-  if (!actx || muted || engineOsc) return;
-  engineOsc = actx.createOscillator(); engineOsc.type = 'sawtooth';
-  const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 400;
-  engineGain = actx.createGain(); engineGain.gain.value = 0.05;
-  engineOsc.connect(f); f.connect(engineGain); engineGain.connect(actx.destination);
-  engineOsc.frequency.value = 40;
-  engineOsc.start();
+  if (!actx || muted || eng) return;
+  const t = actx.currentTime;
+  const out = actx.createGain(); out.gain.value = 0; out.connect(actx.destination);
+  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 2; lp.connect(out);
+  const o1 = actx.createOscillator(); o1.type = 'sawtooth';
+  const o2 = actx.createOscillator(); o2.type = 'square';
+  const o2g = actx.createGain(); o2g.gain.value = 0.35;
+  o1.connect(lp); o2.connect(o2g); o2g.connect(lp);
+  // low rumble from filtered noise
+  const nz = actx.createBufferSource(); nz.buffer = noiseBuf; nz.loop = true;
+  const nlp = actx.createBiquadFilter(); nlp.type = 'lowpass'; nlp.frequency.value = 180;
+  const ng = actx.createGain(); ng.gain.value = 0.5;
+  nz.connect(nlp); nlp.connect(ng); ng.connect(out);
+  // tyre screech
+  const sk = actx.createBufferSource(); sk.buffer = noiseBuf; sk.loop = true;
+  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 6;
+  const skg = actx.createGain(); skg.gain.value = 0;
+  sk.connect(bp); bp.connect(skg); skg.connect(actx.destination);
+  o1.frequency.value = 30; o2.frequency.value = 15;
+  for (const n of [o1, o2, nz, sk]) n.start(t);
+  // starter crank then idle
+  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(0.07, t + 0.25);
+  o1.frequency.setValueAtTime(18, t); o1.frequency.linearRampToValueAtTime(70, t + 0.3); o1.frequency.linearRampToValueAtTime(34, t + 0.8);
+  eng = { out, lp, o1, o2, nz, sk, skg, rpm: 0.2, gear: 1 };
 }
 function stopEngine() {
-  if (engineOsc) { try { engineOsc.stop(); } catch (e) {} engineOsc = null; }
+  if (!eng) return;
+  const e = eng; eng = null;
+  const t = actx.currentTime;
+  e.out.gain.cancelScheduledValues(t); e.out.gain.setValueAtTime(e.out.gain.value, t); e.out.gain.linearRampToValueAtTime(0, t + 0.4);
+  e.skg.gain.value = 0;
+  for (const n of [e.o1, e.o2, e.nz, e.sk]) { try { n.stop(t + 0.45); } catch (er) {} }
 }
-function updateEngine() {
-  if (!engineOsc || !player.vehicle) return;
-  engineOsc.frequency.value = 38 + Math.abs(player.vehicle.speed) * 3.2;
-  engineGain.gain.value = 0.035 + Math.min(0.04, Math.abs(player.vehicle.speed) * 0.002);
+const GEARS = [0, 7, 13, 19, 25, 40];
+function updateEngine(dt) {
+  if (!eng || !player.vehicle) return;
+  const c = player.vehicle, s = Math.abs(c.speed);
+  let g = 1;
+  while (g < GEARS.length - 1 && s > GEARS[g]) g++;
+  const lo = GEARS[g - 1], hi = GEARS[g];
+  const throttle = (keys.KeyW || keys.ArrowUp || touch.gas) ? 1 : 0;
+  let target = 0.18 + 0.82 * clamp((s - lo) / (hi - lo), 0, 1);
+  if (g === 1) target = 0.18 + 0.7 * clamp(s / hi, 0, 1) + throttle * 0.12;
+  eng.rpm += (target - eng.rpm) * Math.min(1, (dt || 0.016) * 6);
+  const t = actx.currentTime;
+  const f = 32 + eng.rpm * 95;
+  eng.o1.frequency.setTargetAtTime(f, t, 0.05);
+  eng.o2.frequency.setTargetAtTime(f * 0.5, t, 0.05);
+  eng.lp.frequency.setTargetAtTime(350 + eng.rpm * 1300 + throttle * 300, t, 0.05);
+  eng.out.gain.setTargetAtTime(0.05 + eng.rpm * 0.04 + throttle * 0.02, t, 0.08);
+  const skid = c.slip > 2.5 && s > 6 ? clamp((c.slip - 2.5) / 6, 0, 1) * 0.12 : 0;
+  eng.skg.gain.setTargetAtTime(skid, t, 0.05);
 }

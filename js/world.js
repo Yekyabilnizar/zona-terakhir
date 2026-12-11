@@ -1,4 +1,135 @@
 'use strict';
+// ---------- terrain: heightmap with hills, valleys and flat pads for roads/buildings ----------
+const HM_STEP = 2.5, HM_N = Math.round(WORLD / HM_STEP) + 1;
+const ROAD_H = 0.5;
+let HM = null, hillList = [], terrPh = [0, 0, 0, 0];
+const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// exact height of the rendered ground (same triangulation as the PlaneGeometry)
+function hAt(x, y) {
+  if (!HM) return 0;
+  const fx = clamp(x / HM_STEP, 0, HM_N - 1.0001), fy = clamp(y / HM_STEP, 0, HM_N - 1.0001);
+  const ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy;
+  const i = iy * HM_N + ix;
+  const A = HM[i], D = HM[i + 1], B = HM[i + HM_N], C = HM[i + HM_N + 1];
+  if (tx + ty <= 1) return A + (D - A) * tx + (B - A) * ty;
+  return C + (B - C) * (1 - tx) + (D - C) * (1 - ty);
+}
+// feet height of an entity (ground + jump)
+function gH(e) { return hAt(e.x, e.y) + (e.jy || 0); }
+// slope (rise per metre) along a unit direction
+function slopeAlong(x, y, dx, dy) { return (hAt(x + dx * 0.8, y + dy * 0.8) - hAt(x - dx * 0.8, y - dy * 0.8)) / 1.6; }
+function rawHeight(x, y) {
+  let h = 1.3 + 1.1 * Math.sin(x * 0.029 + terrPh[0]) * Math.sin(y * 0.025 + terrPh[1]) + 0.4 * Math.sin(x * 0.087 + terrPh[2]) * Math.cos(y * 0.079 + terrPh[3]);
+  for (const k of hillList) {
+    const dx = x - k.x, dy = y - k.y;
+    const u = (dx * k.c + dy * k.s) / k.rx, v = (-dx * k.s + dy * k.c) / k.ry;
+    const q = u * u + v * v;
+    if (q < 9) h += k.h * Math.exp(-q);
+  }
+  return h;
+}
+function distRect(x, y, rx, ry, rw, rh) {
+  const dx = Math.max(rx - x, 0, x - (rx + rw)), dy = Math.max(ry - y, 0, y - (ry + rh));
+  return Math.hypot(dx, dy);
+}
+function roadDist(x, y) { let d = 1e9; for (const r of roads) d = Math.min(d, distRect(x, y, r.x, r.y, r.w, r.h)); return d; }
+function baseHeight(x, y) { return lerp(ROAD_H, rawHeight(x, y), smooth01(1.2, 20, roadDist(x, y))); }
+function makeHills() {
+  terrPh = [rand(0, 6.3), rand(0, 6.3), rand(0, 6.3), rand(0, 6.3)];
+  hillList = [];
+  let tries = 0;
+  while (hillList.length < 13 && tries++ < 400) {
+    const x = rand(25, WORLD - 25), y = rand(25, WORLD - 25);
+    if (roadDist(x, y) < 26) continue;
+    if (hillList.some((k) => d2(k.x, k.y, x, y) < 55 * 55)) continue;
+    const big = hillList.length < 5;
+    const rx = big ? rand(40, 70) : rand(22, 42), a = rand(0, Math.PI);
+    hillList.push({ x, y, h: big ? rand(14, 26) : rand(5, 12), rx, ry: rx * rand(0.55, 1), c: Math.cos(a), s: Math.sin(a) });
+  }
+}
+function buildHeightmap() {
+  for (const b of buildings) b.gz = baseHeight(b.x + b.w / 2, b.y + b.h / 2);
+  HM = new Float32Array(HM_N * HM_N);
+  for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) {
+    const x = ix * HM_STEP, y = iy * HM_STEP;
+    let h = baseHeight(x, y);
+    let bw = 0, bz = 0;
+    for (const b of buildings) {
+      const w = 1 - smooth01(1.5, 14, distRect(x, y, b.x, b.y, b.w, b.h));
+      if (w > bw) { bw = w; bz = b.gz; }
+    }
+    h = lerp(h, bz, bw);
+    const edge = Math.min(x, y, WORLD - x, WORLD - y);
+    h = lerp(-0.2, h, smooth01(2, 30, edge));
+    HM[iy * HM_N + ix] = h;
+  }
+}
+// rebuild the ground mesh from the heightmap, coloured by height / slope
+function buildGroundMesh() {
+  const seg = HM_N - 1;
+  const geo = new T.PlaneGeometry(WORLD, WORLD, seg, seg);
+  const pos = geo.attributes.position, cols = new Float32Array(pos.count * 3);
+  const cLow = new T.Color(0x9fbf6a), cMid = new T.Color(0xb8b874), cHigh = new T.Color(0xa89a6a), cRock = new T.Color(0x8a8070), cDirt = new T.Color(0xa08a62), tmp = new T.Color();
+  for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) {
+    const i = iy * HM_N + ix, h = HM[i];
+    pos.setZ(i, h);
+    const x = ix * HM_STEP, y = iy * HM_STEP;
+    const gx = (HM[iy * HM_N + Math.min(seg, ix + 1)] - HM[iy * HM_N + Math.max(0, ix - 1)]) / (2 * HM_STEP);
+    const gy = (HM[Math.min(seg, iy + 1) * HM_N + ix] - HM[Math.max(0, iy - 1) * HM_N + ix]) / (2 * HM_STEP);
+    const sl = Math.hypot(gx, gy);
+    tmp.copy(cLow).lerp(cMid, smooth01(3, 12, h)).lerp(cHigh, smooth01(14, 26, h));
+    tmp.lerp(cRock, smooth01(0.35, 0.8, sl));
+    let nearB = 1e9;
+    for (const b of buildings) nearB = Math.min(nearB, distRect(x, y, b.x, b.y, b.w, b.h));
+    tmp.lerp(cDirt, (1 - smooth01(0, 5, nearB)) * 0.7);
+    const n = Math.sin(x * 0.031) * Math.cos(y * 0.027) + Math.sin(x * 0.011 + y * 0.017) * 0.8 + Math.sin(x * 0.07 - y * 0.05) * 0.3;
+    const k = 0.9 + n * 0.06;
+    cols[i * 3] = tmp.r * k; cols[i * 3 + 1] = tmp.g * k; cols[i * 3 + 2] = tmp.b * k;
+  }
+  geo.setAttribute('color', new T.BufferAttribute(cols, 3));
+  geo.computeVertexNormals();
+  ground.geometry.dispose();
+  ground.geometry = geo;
+  buildContourMap();
+}
+// minimap background: hillshade + contour lines, drawn once per round
+let contourCanvas = null;
+function buildContourMap() {
+  const S = 512;
+  if (!contourCanvas) { contourCanvas = document.createElement('canvas'); contourCanvas.width = contourCanvas.height = S; }
+  const g = contourCanvas.getContext('2d');
+  const img = g.createImageData(S, S), d = img.data;
+  const k = WORLD / S;
+  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+    const x = (px + 0.5) * k, y = (py + 0.5) * k;
+    const h = hAt(x, y);
+    const shade = clamp(0.8 + (hAt(x - 1.5, y - 1.5) - hAt(x + 1.5, y + 1.5)) * 0.35, 0.45, 1.25);
+    let r = 92, gg = 128, b = 70;
+    const t = smooth01(2, 24, h);
+    r += t * 60; gg += t * 30; b += t * 30;
+    // contour line every 3 m (darker every 12 m)
+    const c = h / 3, f = c - Math.floor(c);
+    const line = h > 1.2 && (f < 0.09 || f > 0.91);
+    const major = line && Math.round(c) % 4 === 0;
+    const o = (py * S + px) * 4;
+    d[o] = clamp(r * shade * (line ? (major ? 0.62 : 0.8) : 1), 0, 255);
+    d[o + 1] = clamp(gg * shade * (line ? (major ? 0.62 : 0.8) : 1), 0, 255);
+    d[o + 2] = clamp(b * shade * (line ? (major ? 0.62 : 0.8) : 1), 0, 255);
+    d[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  // roads and buildings on top
+  g.fillStyle = '#c9c2a8';
+  for (const r of roads) g.fillRect(r.x / k, r.y / k, Math.max(2, r.w / k), Math.max(2, r.h / k));
+  g.fillStyle = '#6d625a';
+  for (const b of buildings) g.fillRect(b.x / k, b.y / k, b.w / k, b.h / k);
+}
+// ground height for an obstacle (minimum over its footprint, sunk a bit)
+function obsGround(o) {
+  if (o.kind === 'circle') return hAt(o.x, o.y) - (o.type === 'pole' ? 0.3 : o.type === 'rock' ? o.r * 0.25 : 0.4);
+  return Math.min(hAt(o.x, o.y), hAt(o.x + o.w, o.y), hAt(o.x, o.y + o.h), hAt(o.x + o.w, o.y + o.h), hAt(o.x + o.w / 2, o.y + o.h / 2)) - 0.05;
+}
+
 // ---------- grid, tabrakan, pembuatan peta ----------
 
 function gridAdd(o) {
@@ -17,21 +148,22 @@ function cellAt(x, y) {
 }
 // is point (x, y) at height h inside an obstacle?
 function blocked3(x, y, h) {
-  if (h < 0) return true;
+  if (h < hAt(x, y)) return true;
   for (const o of cellAt(x, y)) {
-    if (h > o.ht || h < o.base) continue;
+    const rh = h - o.gy;
+    if (rh > o.ht || rh < o.base) continue;
     if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < o.r * o.r) return true; }
     else if (x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h) return true;
   }
   return false;
 }
-function los(ax, ay, bx, by, h) {
-  h = h === undefined ? 1.5 : h;
+// line of sight between two points with absolute heights
+function los(ax, ay, ah, bx, by, bh) {
   const dist = Math.hypot(bx - ax, by - ay);
   const steps = Math.ceil(dist / 0.7);
   for (let i = 1; i < steps; i++) {
     const t = i / steps;
-    if (blocked3(ax + (bx - ax) * t, ay + (by - ay) * t, h)) return false;
+    if (blocked3(ax + (bx - ax) * t, ay + (by - ay) * t, ah + (bh - ah) * t)) return false;
   }
   return true;
 }
@@ -58,6 +190,7 @@ function rectHitsRoad(x, y, w, h, m) {
 
 function addObs(o) {
   if (o.base === undefined) o.base = 0;
+  o.gy = HM ? obsGround(o) : 0;
   o.solid = o.base < 1.0;
   obstacles.push(o);
   return o;
@@ -91,6 +224,7 @@ function addWallLine(x, y, len, horiz, t, ht, mat, doorAt) {
 }
 function addBuilding(x, y, w, h) {
   const t = 0.3, ht = 3.2;
+  const s0 = obstacles.length, w0 = buildings.windows.length;
   const mat = Math.random() < 0.55 ? 'wall' : 'brick';
   const nx = Math.max(1, Math.round(w / 2.6)), ny = Math.max(1, Math.round(h / 2.6));
   addWallLine(x, y, w, true, t, ht, mat, randi(1, Math.max(1, nx - 2)));
@@ -100,10 +234,10 @@ function addBuilding(x, y, w, h) {
   // interior wall with a doorway
   if (w > 11) addWallLine(x + w * 0.5, y + t, h - 2 * t, false, 0.2, ht, 'wall', randi(0, ny - 1));
   addRect(x - 0.3, y - 0.3, w + 0.6, h + 0.6, ht, ht + 0.3, 'roof', 'roof');
-  buildings.push({ x, y, w, h, mat });
+  buildings.push({ x, y, w, h, mat, obs: obstacles.slice(s0), wins: buildings.windows.slice(w0) });
 }
 function generateMap() {
-  obstacles = []; buildings = []; buildings.windows = []; bushes = []; loot = []; roads = []; cars = [];
+  obstacles = []; buildings = []; buildings.windows = []; bushes = []; loot = []; roads = []; cars = []; HM = null;
   grid = Array.from({ length: GN * GN }, () => []);
   // roads: 2 horizontal + 2 vertical across the island
   const RW = 9;
@@ -127,6 +261,10 @@ function generateMap() {
     if (overlaps(x, y, w, h, 7)) continue;
     addBuilding(x, y, w, h);
   }
+  // terrain: hills between the roads, flat pads under the roads and houses
+  makeHills();
+  buildHeightmap();
+  for (const b of buildings) { for (const o of b.obs) o.gy = b.gz; for (const wn of b.wins) wn.gy = b.gz; }
   const insideBuilding = (x, y, m) => buildings.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
   // shipping containers
   tries = 0; let cont = 0;
@@ -136,6 +274,7 @@ function generateMap() {
     const x = rand(10, WORLD - 10 - w), y = rand(10, WORLD - 10 - h);
     if (rectHitsRoad(x, y, w, h, 2) || insideBuilding(x + w / 2, y + h / 2, 6)) continue;
     if (!circleFree(x + w / 2, y + h / 2, 5)) continue;
+    if (Math.max(hAt(x, y), hAt(x + w, y + h), hAt(x + w, y), hAt(x, y + h)) - Math.min(hAt(x, y), hAt(x + w, y + h), hAt(x + w, y), hAt(x, y + h)) > 1.0) continue;
     const o = addRect(x, y, w, h, 0, 2.6, 'container', 'container');
     o.color = pick([0xa8432e, 0x2e6aa8, 0x3d7a3a, 0xc29a2e, 0x7a7a7a]);
     cont++;
@@ -162,7 +301,7 @@ function generateMap() {
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
     if (onRoad(x, y, r + 2) || insideBuilding(x, y, r + 3)) continue;
     if (!circleFree(x, y, tree ? 2.6 : r + 2.5)) continue;
-    addObs({ kind: 'circle', x, y, r, ht: tree ? 9 : r * 1.15, type: tree ? 'tree' : 'rock', s: tree ? rand(0.8, 1.35) : 1, pine: Math.random() < 0.45 });
+    addObs({ kind: 'circle', x, y, r, ht: tree ? 9.4 : r * 1.4, type: tree ? 'tree' : 'rock', s: tree ? rand(0.8, 1.35) : 1, pine: Math.random() < 0.45 });
     round++;
   }
   // power poles along one side of each road
@@ -188,8 +327,8 @@ function generateMap() {
     const n = randi(4, 7);
     for (let i = 0; i < n; i++) {
       let x, y, k = 0;
-      do { x = rand(b.x + 1, b.x + b.w - 1); y = rand(b.y + 1, b.y + b.h - 1); } while (blocked3(x, y, 0.5) && k++ < 12);
-      if (!blocked3(x, y, 0.5)) spawnRandomLoot(x, y, true);
+      do { x = rand(b.x + 1, b.x + b.w - 1); y = rand(b.y + 1, b.y + b.h - 1); } while (blocked3(x, y, b.gz + 0.5) && k++ < 12);
+      if (!blocked3(x, y, b.gz + 0.5)) spawnRandomLoot(x, y, true);
     }
   }
   tries = 0; let open = 0;
@@ -220,7 +359,7 @@ function spawnRandomLoot(x, y, rich) {
 // ---------- loot ----------
 function addLoot(l) {
   l.mesh = buildLootModel(l);
-  l.mesh.position.set(l.x, 0.02, l.y);
+  l.mesh.position.set(l.x, hAt(l.x, l.y) + 0.02, l.y);
   l.mesh.rotation.y = Math.random() * Math.PI * 2;
   scene.add(l.mesh);
   loot.push(l);
@@ -259,10 +398,22 @@ function buildWorldMeshes() {
   if (worldGroup) { scene.remove(worldGroup); worldGroup.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); }
   worldGroup = new T.Group();
   scene.add(worldGroup);
-  // roads + centre dashes
+  buildGroundMesh();
+  // roads: strips that follow the terrain
   for (const r of roads) {
-    const m = new T.Mesh(GEO.plane, MAT.road);
-    m.rotation.x = -Math.PI / 2; m.position.set(r.x + r.w / 2, 0.02, r.y + r.h / 2); m.scale.set(r.w, r.h, 1);
+    const len = r.horiz ? r.w : r.h, n = Math.ceil(len / 2.5);
+    const geo = new T.PlaneGeometry(1, 1, r.horiz ? n : 2, r.horiz ? 2 : n);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const wx = r.x + r.w / 2 + pos.getX(i) * r.w, wy = r.y + r.h / 2 - pos.getY(i) * r.h;
+      pos.setXYZ(i, wx, -wy, hAt(wx, wy) + 0.03);
+    }
+    // repeat the asphalt texture along the road
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (r.horiz ? r.w / r.h : 1), uv.getY(i) * (r.horiz ? 1 : r.h / r.w));
+    geo.computeVertexNormals();
+    const m = new T.Mesh(geo, MAT.road);
+    m.rotation.x = -Math.PI / 2; // local (x, -y, h) -> world (x, h, y)
     m.receiveShadow = true;
     worldGroup.add(m);
   }
@@ -271,9 +422,17 @@ function buildWorldMeshes() {
     const len = r.horiz ? r.w : r.h;
     for (let a = 2; a < len - 2; a += 8) dashes.push(r.horiz ? { x: r.x + a, y: r.y + r.h / 2, horiz: true } : { x: r.x + r.w / 2, y: r.y + a, horiz: false });
   }
-  instanced(GEO.box, MAT.line, dashes, (d, o) => { o.position.set(d.x, 0.03, d.y); o.scale.set(d.horiz ? 3.5 : 0.18, 0.01, d.horiz ? 0.18 : 3.5); }, false);
-  instanced(GEO.box, MAT.floor, buildings, (b, d) => { d.position.set(b.x + b.w / 2, 0.04, b.y + b.h / 2); d.scale.set(b.w, 0.08, b.h); }, false);
-  const rectSet = (o, d) => { d.position.set(o.x + o.w / 2, (o.base + o.ht) / 2, o.y + o.h / 2); d.scale.set(o.w, o.ht - o.base, o.h); };
+  instanced(GEO.box, MAT.line, dashes, (d, o) => {
+    const ax = d.horiz ? 1.75 : 0, ay = d.horiz ? 0 : 1.75;
+    o.position.set(d.x, (hAt(d.x - ax, d.y - ay) + hAt(d.x + ax, d.y + ay)) / 2 + 0.05, d.y);
+    const tilt = Math.atan2(hAt(d.x + ax, d.y + ay) - hAt(d.x - ax, d.y - ay), 3.5);
+    if (d.horiz) o.rotation.z = tilt; else o.rotation.x = -tilt;
+    o.scale.set(d.horiz ? 3.5 : 0.18, 0.02, d.horiz ? 0.18 : 3.5);
+  }, false);
+  instanced(GEO.box, MAT.floor, buildings, (b, d) => { d.position.set(b.x + b.w / 2, b.gz + 0.04, b.y + b.h / 2); d.scale.set(b.w, 0.08, b.h); }, false);
+  // foundation skirt so houses on slopes don't float
+  instanced(GEO.box, MAT.concrete, buildings, (b, d) => { d.position.set(b.x + b.w / 2, b.gz - 1.5, b.y + b.h / 2); d.scale.set(b.w + 0.4, 3.0, b.h + 0.4); });
+  const rectSet = (o, d) => { d.position.set(o.x + o.w / 2, o.gy + (o.base + o.ht) / 2, o.y + o.h / 2); d.scale.set(o.w, o.ht - o.base, o.h); };
   const byMat = (m) => obstacles.filter((o) => o.kind === 'rect' && o.mat === m);
   instanced(GEO.box, MAT.wall, byMat('wall'), rectSet);
   instanced(GEO.box, MAT.brick, byMat('brick'), rectSet);
@@ -281,11 +440,11 @@ function buildWorldMeshes() {
   instanced(GEO.box, MAT.crate, byMat('crate'), rectSet);
   instanced(GEO.box, MAT.concrete, byMat('concrete'), rectSet);
   instanced(GEO.box, MAT.container, byMat('container'), (o, d) => { rectSet(o, d); return new T.Color(o.color); });
-  instanced(GEO.box, MAT.glass, buildings.windows, (w, d) => { d.position.set(w.x + w.w / 2, 1.55, w.y + w.h / 2); d.scale.set(Math.max(w.w, 0.05) * (w.w > w.h ? 0.92 : 0.3), 1.1, Math.max(w.h, 0.05) * (w.h > w.w ? 0.92 : 0.3)); }, false);
+  instanced(GEO.box, MAT.glass, buildings.windows, (w, d) => { d.position.set(w.x + w.w / 2, w.gy + 1.55, w.y + w.h / 2); d.scale.set(Math.max(w.w, 0.05) * (w.w > w.h ? 0.92 : 0.3), 1.1, Math.max(w.h, 0.05) * (w.h > w.w ? 0.92 : 0.3)); }, false);
   const poles = obstacles.filter((o) => o.type === 'pole');
   const poleMat = std({ color: 0x6b5a46, roughness: 0.9 });
-  instanced(GEO.cyl, poleMat, poles, (o, d) => { d.position.set(o.x, 4, o.y); d.scale.set(0.13, 8, 0.13); });
-  instanced(GEO.box, poleMat, poles, (o, d) => { d.position.set(o.x, 7.4, o.y); d.scale.set(o.horiz ? 0.12 : 1.6, 0.12, o.horiz ? 1.6 : 0.12); });
+  instanced(GEO.cyl, poleMat, poles, (o, d) => { d.position.set(o.x, o.gy + 4.3, o.y); d.scale.set(0.13, 8.6, 0.13); });
+  instanced(GEO.box, poleMat, poles, (o, d) => { d.position.set(o.x, o.gy + 7.7, o.y); d.scale.set(o.horiz ? 0.12 : 1.6, 0.12, o.horiz ? 1.6 : 0.12); });
   // wires between consecutive poles
   const wirePts = [];
   for (let i = 1; i < poles.length; i++) {
@@ -295,29 +454,23 @@ function buildWorldMeshes() {
       const ox = a.horiz ? 0 : off, oy = a.horiz ? off : 0;
       for (let k = 0; k < 8; k++) {
         const t0 = k / 8, t1 = (k + 1) / 8;
-        const sag = (t) => 7.45 - Math.sin(t * Math.PI) * 0.6;
+        const sag = (t) => lerp(a.gy, b.gy, t) + 7.75 - Math.sin(t * Math.PI) * 0.6;
         wirePts.push(new T.Vector3(lerp(a.x, b.x, t0) + ox, sag(t0), lerp(a.y, b.y, t0) + oy), new T.Vector3(lerp(a.x, b.x, t1) + ox, sag(t1), lerp(a.y, b.y, t1) + oy));
       }
     }
   }
   if (wirePts.length) worldGroup.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(wirePts), new T.LineBasicMaterial({ color: 0x222222 })));
-  // dirt patches around houses and under some trees
-  const dirt = [];
-  for (const b of buildings) dirt.push({ x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w + rand(4, 8), h: b.h + rand(4, 8) });
-  for (let i = 0; i < 70; i++) dirt.push({ x: rand(10, WORLD - 10), y: rand(10, WORLD - 10), w: rand(4, 12), h: rand(4, 12), r: rand(0, 3) });
-  const dirtMat = std({ color: 0x7a6a4a, roughness: 1, transparent: true, opacity: 0.55, depthWrite: false });
-  instanced(new T.CircleGeometry(0.5, 14), dirtMat, dirt, (o, d) => { d.position.set(o.x, 0.012, o.y); d.rotation.set(-Math.PI / 2, 0, o.r || 0); d.scale.set(o.w, o.h, 1); }, false);
   const trees = obstacles.filter((o) => o.type === 'tree');
-  instanced(GEO.trunk, MAT.trunk, trees, (o, d) => { d.position.set(o.x, 2.4 * o.s, o.y); d.scale.set(1, 4.8 * o.s, 1); });
+  instanced(GEO.trunk, MAT.trunk, trees, (o, d) => { d.position.set(o.x, o.gy + 2.4 * o.s, o.y); d.scale.set(1, 4.8 * o.s + 0.4, 1); });
   const g1 = new T.Color(0x3a6e30), g2 = new T.Color(0x4f8a3a), g3 = new T.Color(0x2c5e2e), p1 = new T.Color(0x2a5232), p2 = new T.Color(0x33603a);
   const broad = trees.filter((t) => !t.pine), pines = trees.filter((t) => t.pine);
-  instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x, 5.6 * o.s, o.y); d.scale.set(2.5 * o.s, 2.6 * o.s, 2.5 * o.s); d.rotation.y = o.x; return pick([g1, g2, g3]); });
-  instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x + 0.8 * o.s, 4.5 * o.s, o.y - 0.5 * o.s); d.scale.set(1.6 * o.s, 1.6 * o.s, 1.6 * o.s); return pick([g1, g2, g3]); });
-  instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, 4.6 * o.s, o.y); d.scale.set(2.2 * o.s, 4.5 * o.s, 2.2 * o.s); return pick([p1, p2]); });
-  instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, 7.0 * o.s, o.y); d.scale.set(1.5 * o.s, 3.2 * o.s, 1.5 * o.s); return pick([p1, p2]); });
-  instanced(GEO.rock, MAT.rock, obstacles.filter((o) => o.type === 'rock'), (o, d) => { d.position.set(o.x, o.r * 0.45, o.y); d.scale.set(o.r * 1.05, o.r * 0.95, o.r * 1.05); d.rotation.set(o.x, o.y, 0); });
+  instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 5.6 * o.s, o.y); d.scale.set(2.5 * o.s, 2.6 * o.s, 2.5 * o.s); d.rotation.y = o.x; return pick([g1, g2, g3]); });
+  instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x + 0.8 * o.s, o.gy + 0.4 + 4.5 * o.s, o.y - 0.5 * o.s); d.scale.set(1.6 * o.s, 1.6 * o.s, 1.6 * o.s); return pick([g1, g2, g3]); });
+  instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 4.6 * o.s, o.y); d.scale.set(2.2 * o.s, 4.5 * o.s, 2.2 * o.s); return pick([p1, p2]); });
+  instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 7.0 * o.s, o.y); d.scale.set(1.5 * o.s, 3.2 * o.s, 1.5 * o.s); return pick([p1, p2]); });
+  instanced(GEO.rock, MAT.rock, obstacles.filter((o) => o.type === 'rock'), (o, d) => { d.position.set(o.x, o.gy + o.r * 0.25 + o.r * 0.45, o.y); d.scale.set(o.r * 1.05, o.r * 0.95, o.r * 1.05); d.rotation.set(o.x, o.y, 0); });
   const b1 = new T.Color(0x4a8236), b2 = new T.Color(0x3a7032), b3 = new T.Color(0x5a8a3a);
-  instanced(GEO.bush, MAT.bush, bushes, (b, d) => { d.position.set(b.x, b.r * 0.5, b.y); d.scale.set(b.r, b.r * 0.8, b.r); return pick([b1, b2, b3]); }, false);
+  instanced(GEO.bush, MAT.bush, bushes, (b, d) => { d.position.set(b.x, hAt(b.x, b.y) + b.r * 0.4, b.y); d.scale.set(b.r, b.r * 0.8, b.r); return pick([b1, b2, b3]); }, false);
   // small grass tufts for texture near the ground (desktop only)
   {
     const tufts = [];
@@ -328,6 +481,6 @@ function buildWorldMeshes() {
     }
     const tuftGeo = new T.ConeGeometry(0.12, 0.5, 4);
     const t1 = new T.Color(0x4f7a32), t2 = new T.Color(0x6a8a3a);
-    instanced(tuftGeo, MAT.bush, tufts, (t, d) => { d.position.set(t.x, 0.22 * t.s, t.y); d.scale.set(t.s, t.s, t.s); return Math.random() < 0.5 ? t1 : t2; }, false);
+    instanced(tuftGeo, MAT.bush, tufts, (t, d) => { d.position.set(t.x, hAt(t.x, t.y) + 0.2 * t.s, t.y); d.scale.set(t.s, t.s, t.s); return Math.random() < 0.5 ? t1 : t2; }, false);
   }
 }

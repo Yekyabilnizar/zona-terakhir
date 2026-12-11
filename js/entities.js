@@ -35,7 +35,7 @@ function spawnAll(name) {
   }
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   pts.forEach((p, i) => {
-    if (i === 0) entities.push(player = makeEntity(p.x, p.y, name, { skin: 0xd8a47c, shirt: 0x5a6a48, pants: 0x4a4f5a, hair: 0x1a1410 }, true));
+    if (i === 0) entities.push(player = makeEntity(p.x, p.y, name, { skin: 0xd8a47c, shirt: 0x5a6a48, pants: 0x4a4f5a, hair: 0x1a1410, hairStyle: 'short', gloves: true }, true));
     else entities.push(makeEntity(p.x, p.y, names[(i - 1) % names.length] + randi(1, 99), randomLook(), false));
   });
 }
@@ -85,7 +85,7 @@ function bodyTop(e) { return e.posture === 'crouch' ? 1.3 : e.posture === 'prone
 function eyeH(e) { return e.posture === 'crouch' ? 1.12 : e.posture === 'prone' ? 0.38 : 1.62; }
 // returns 0 = miss, 1 = body, 2 = head
 function hitTest(e, x, y, h) {
-  const hh = h - e.jy - (e.vehicle ? 0.1 : 0);
+  const hh = h - gH(e) - (e.vehicle ? 0.1 : 0);
   if (e.posture === 'prone') {
     if (hh < 0 || hh > 0.5) return 0;
     const fx = Math.cos(e.angle), fy = Math.sin(e.angle);
@@ -106,7 +106,7 @@ function muzzle(e) {
   const w = curWeapon(e);
   const len = w ? (w.id === 'p9' ? 0.55 : 1.0) : 0.5;
   const h = e.posture === 'prone' ? 0.3 : e.posture === 'crouch' ? 1.0 : 1.38;
-  return { x: e.x + fx * len - fy * 0.12, y: e.y + fy * len + fx * 0.12, h: e.jy + h };
+  return { x: e.x + fx * len - fy * 0.12, y: e.y + fy * len + fx * 0.12, h: gH(e) + h };
 }
 function canShoot(e) {
   const w = curWeapon(e);
@@ -348,7 +348,13 @@ function move(e, mx, my, dt) {
   const boostMul = e.boost > 60 ? 1.06 : 1;
   const speed = 4.7 * postureMul * boostMul * (e.healT > 0 ? 0.4 : 1) * (e.reloadT > 0 ? 0.85 : 1) * (e.sprinting ? 1.45 : 1) * (e.ads ? 0.55 : 1);
   // smooth acceleration instead of instant start/stop
-  const tvx = mx * speed, tvy = my * speed;
+  // hills: slower uphill, slightly faster downhill
+  let slopeMul = 1;
+  if (wants && !e.vehicle) {
+    const sl = slopeAlong(e.x, e.y, mx / Math.max(len, 0.01), my / Math.max(len, 0.01));
+    slopeMul = sl > 0 ? 1 - Math.min(0.5, sl * 1.1) : 1 + Math.min(0.12, -sl * 0.35);
+  }
+  const tvx = mx * speed * slopeMul, tvy = my * speed * slopeMul;
   const acc = Math.min(1, dt * (wants ? 8 : 11) * (e.jy > 0 ? 0.25 : 1));
   e.mvx = (e.mvx || 0) + (tvx - (e.mvx || 0)) * acc;
   e.mvy = (e.mvy || 0) + (tvy - (e.mvy || 0)) * acc;
@@ -359,7 +365,11 @@ function move(e, mx, my, dt) {
   e.vx = (e.x - ox) / dt; e.vy = (e.y - oy) / dt;
   e.spd = Math.hypot(e.vx, e.vy);
   e.moving = e.spd > 0.4;
-  if (e.moving) e.walkPh += dt * e.spd * (e.posture === 'prone' ? 2.2 : e.posture === 'crouch' ? 2.6 : 1.85);
+  if (e.moving) {
+    const before = Math.floor(e.walkPh / Math.PI);
+    e.walkPh += dt * e.spd * (e.posture === 'prone' ? 2.2 : e.posture === 'crouch' ? 2.6 : 1.85);
+    if (Math.floor(e.walkPh / Math.PI) !== before && e.jy <= 0) footstep(e);
+  }
   // turn rate (for leaning)
   const da = angDiff(e.prevAngle === undefined ? e.angle : e.prevAngle, e.angle);
   e.turnRate = lerp(e.turnRate || 0, da / dt, Math.min(1, dt * 8));
@@ -376,7 +386,7 @@ function jump(e) {
 }
 function setPosture(e, p) {
   if (e.vehicle || e.posture === p) return;
-  if (p === 'stand' && blocked3(e.x, e.y, 1.7)) return;
+  if (p === 'stand' && blocked3(e.x, e.y, gH(e) + 1.7)) return;
   e.posture = p;
 }
 
@@ -436,7 +446,7 @@ function botThink(b) {
     if (gameTime < 25) range = Math.min(range, 15);
     if (e === b.alert && b.alertT > 0) range = Math.max(range, 140);
     const d = d2(b.x, b.y, e.x, e.y);
-    if (d < range * range && d < bd && los(b.x, b.y, e.x, e.y, 1.4)) { bd = d; best = e; }
+    if (d < range * range && d < bd && los(b.x, b.y, gH(b) + 1.4, e.x, e.y, gH(e) + 1.4)) { bd = d; best = e; }
   }
   if (best !== b.target) { b.target = best; b.react = diff.react * rand(0.7, 1.3); }
   const s = botBestSlot(b);
@@ -512,11 +522,11 @@ function updateBot(b, dt) {
       if (b.react <= 0 && dist < D.range * 1.05 && Math.abs(angDiff(b.angle, wantAngle)) < 0.15) {
         const aim = b.angle + b.aimNoise;
         const drop = 0.5 * GRAV * flight * flight;
-        const th = t.jy + (t.posture === 'prone' ? 0.25 : t.posture === 'crouch' ? 0.85 : t.vehicle ? 1.3 : 1.2) + drop + b.aimNoiseP * dist;
+        const th = gH(t) + (t.posture === 'prone' ? 0.25 : t.posture === 'crouch' ? 0.85 : t.vehicle ? 1.3 : 1.2) + drop + b.aimNoiseP * dist;
         shootAt = { x: b.x + Math.cos(aim) * dist, y: b.y + Math.sin(aim) * dist, h: th };
       }
     }
-    wantPitch = Math.atan2((t.jy + 1.2) - (b.jy + 1.38), dist);
+    wantPitch = Math.atan2((gH(t) + 1.2) - (gH(b) + 1.38), dist);
   } else {
     if (b.posture !== 'stand' && b.postureT <= 0) setPosture(b, 'stand');
     const h = bestHeal(b);
