@@ -1,0 +1,299 @@
+'use strict';
+// ---------- grid, tabrakan, pembuatan peta ----------
+
+function gridAdd(o) {
+  const m = 2.5;
+  let x0, y0, x1, y1;
+  if (o.kind === 'circle') { x0 = o.x - o.r - m; y0 = o.y - o.r - m; x1 = o.x + o.r + m; y1 = o.y + o.r + m; }
+  else { x0 = o.x - m; y0 = o.y - m; x1 = o.x + o.w + m; y1 = o.y + o.h + m; }
+  const cx0 = clamp(Math.floor(x0 / CELL), 0, GN - 1), cx1 = clamp(Math.floor(x1 / CELL), 0, GN - 1);
+  const cy0 = clamp(Math.floor(y0 / CELL), 0, GN - 1), cy1 = clamp(Math.floor(y1 / CELL), 0, GN - 1);
+  for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) grid[cy * GN + cx].push(o);
+}
+const EMPTY = [];
+function cellAt(x, y) {
+  if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return EMPTY;
+  return grid[Math.floor(y / CELL) * GN + Math.floor(x / CELL)];
+}
+// is point (x, y) at height h inside an obstacle?
+function blocked3(x, y, h) {
+  if (h < 0) return true;
+  for (const o of cellAt(x, y)) {
+    if (h > o.ht || h < o.base) continue;
+    if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < o.r * o.r) return true; }
+    else if (x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h) return true;
+  }
+  return false;
+}
+function los(ax, ay, bx, by, h) {
+  h = h === undefined ? 1.5 : h;
+  const dist = Math.hypot(bx - ax, by - ay);
+  const steps = Math.ceil(dist / 0.7);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (blocked3(ax + (bx - ax) * t, ay + (by - ay) * t, h)) return false;
+  }
+  return true;
+}
+function circleFree(x, y, r) {
+  if (x < r || y < r || x > WORLD - r || y > WORLD - r) return false;
+  for (const o of obstacles) {
+    if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < (r + o.r) * (r + o.r)) return false; }
+    else {
+      const cx = clamp(x, o.x, o.x + o.w), cy = clamp(y, o.y, o.y + o.h);
+      if (d2(x, y, cx, cy) < r * r) return false;
+    }
+  }
+  return true;
+}
+function onRoad(x, y, m) {
+  m = m || 0;
+  for (const r of roads) if (x > r.x - m && x < r.x + r.w + m && y > r.y - m && y < r.y + r.h + m) return true;
+  return false;
+}
+function rectHitsRoad(x, y, w, h, m) {
+  for (const r of roads) if (x < r.x + r.w + m && x + w + m > r.x && y < r.y + r.h + m && y + h + m > r.y) return true;
+  return false;
+}
+
+function addObs(o) {
+  if (o.base === undefined) o.base = 0;
+  o.solid = o.base < 1.0;
+  obstacles.push(o);
+  return o;
+}
+function addRect(x, y, w, h, base, ht, type, mat) { return addObs({ kind: 'rect', x, y, w, h, base, ht, type, mat }); }
+
+// a wall from (x, y) running along +x (horiz) or +y, split into window / door / solid pieces
+function addWallLine(x, y, len, horiz, t, ht, mat, doorAt) {
+  const n = Math.max(1, Math.round(len / 2.6));
+  const seg = len / n;
+  for (let i = 0; i < n; i++) {
+    const a = i * seg;
+    const px = horiz ? x + a : x, py = horiz ? y : y + a;
+    const w = horiz ? seg : t, h = horiz ? t : seg;
+    let kind = 'solid';
+    if (i === doorAt) kind = 'door';
+    else if (i > 0 && i < n - 1 && Math.random() < 0.45) kind = 'window';
+    if (kind === 'solid') addRect(px, py, w, h, 0, ht, 'wall', mat);
+    else if (kind === 'window') {
+      addRect(px, py, w, h, 0, 1.0, 'wall', mat);
+      addRect(px, py, w, h, 2.1, ht, 'wall', mat);
+      // window glass frame (visual only)
+      buildings.windows.push({ x: px, y: py, w, h });
+    } else {
+      // door: leave a 1.4 m gap in the middle of the segment
+      const gap = Math.min(1.5, seg - 0.4), side = (seg - gap) / 2;
+      if (horiz) { addRect(px, py, side, h, 0, ht, 'wall', mat); addRect(px + side + gap, py, side, h, 0, ht, 'wall', mat); addRect(px + side, py, gap, h, 2.3, ht, 'wall', mat); }
+      else { addRect(px, py, w, side, 0, ht, 'wall', mat); addRect(px, py + side + gap, w, side, 0, ht, 'wall', mat); addRect(px, py + side, w, gap, 2.3, ht, 'wall', mat); }
+    }
+  }
+}
+function addBuilding(x, y, w, h) {
+  const t = 0.3, ht = 3.2;
+  const mat = Math.random() < 0.55 ? 'wall' : 'brick';
+  const nx = Math.max(1, Math.round(w / 2.6)), ny = Math.max(1, Math.round(h / 2.6));
+  addWallLine(x, y, w, true, t, ht, mat, randi(1, Math.max(1, nx - 2)));
+  addWallLine(x, y + h - t, w, true, t, ht, mat, Math.random() < 0.6 ? randi(1, Math.max(1, nx - 2)) : -1);
+  addWallLine(x, y + t, h - 2 * t, false, t, ht, mat, Math.random() < 0.5 ? randi(0, ny - 1) : -1);
+  addWallLine(x + w - t, y + t, h - 2 * t, false, t, ht, mat, -1);
+  // interior wall with a doorway
+  if (w > 11) addWallLine(x + w * 0.5, y + t, h - 2 * t, false, 0.2, ht, 'wall', randi(0, ny - 1));
+  addRect(x - 0.3, y - 0.3, w + 0.6, h + 0.6, ht, ht + 0.3, 'roof', 'roof');
+  buildings.push({ x, y, w, h, mat });
+}
+function generateMap() {
+  obstacles = []; buildings = []; buildings.windows = []; bushes = []; loot = []; roads = []; cars = [];
+  grid = Array.from({ length: GN * GN }, () => []);
+  // roads: 2 horizontal + 2 vertical across the island
+  const RW = 9;
+  const hs = [rand(90, 200), rand(300, 410)], vs = [rand(90, 200), rand(300, 410)];
+  for (const y of hs) roads.push({ x: 0, y: y - RW / 2, w: WORLD, h: RW, horiz: true });
+  for (const x of vs) roads.push({ x: x - RW / 2, y: 0, w: RW, h: WORLD, horiz: false });
+
+  // buildings: most of them line the roads (towns), some scattered
+  let tries = 0;
+  const overlaps = (x, y, w, h, m) => buildings.some((b) => x < b.x + b.w + m && x + w + m > b.x && y < b.y + b.h + m && y + h + m > b.y);
+  while (buildings.length < 46 && tries++ < 3000) {
+    const w = rand(8, 16), h = rand(7, 12);
+    let x, y;
+    if (Math.random() < 0.72) {
+      const r = pick(roads), side = Math.random() < 0.5 ? -1 : 1, gap = rand(4, 12);
+      if (r.horiz) { x = rand(15, WORLD - 15 - w); y = side < 0 ? r.y - gap - h : r.y + r.h + gap; }
+      else { y = rand(15, WORLD - 15 - h); x = side < 0 ? r.x - gap - w : r.x + r.w + gap; }
+    } else { x = rand(15, WORLD - 15 - w); y = rand(15, WORLD - 15 - h); }
+    if (x < 10 || y < 10 || x + w > WORLD - 10 || y + h > WORLD - 10) continue;
+    if (rectHitsRoad(x, y, w, h, 3)) continue;
+    if (overlaps(x, y, w, h, 7)) continue;
+    addBuilding(x, y, w, h);
+  }
+  const insideBuilding = (x, y, m) => buildings.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
+  // shipping containers
+  tries = 0; let cont = 0;
+  while (cont < 22 && tries++ < 1500) {
+    const long = 6.1, short = 2.45, rot = Math.random() < 0.5;
+    const w = rot ? long : short, h = rot ? short : long;
+    const x = rand(10, WORLD - 10 - w), y = rand(10, WORLD - 10 - h);
+    if (rectHitsRoad(x, y, w, h, 2) || insideBuilding(x + w / 2, y + h / 2, 6)) continue;
+    if (!circleFree(x + w / 2, y + h / 2, 5)) continue;
+    const o = addRect(x, y, w, h, 0, 2.6, 'container', 'container');
+    o.color = pick([0xa8432e, 0x2e6aa8, 0x3d7a3a, 0xc29a2e, 0x7a7a7a]);
+    cont++;
+  }
+  // crates & low cover walls
+  tries = 0; let crates = 0;
+  while (crates < 170 && tries++ < 4000) {
+    const s = rand(1.2, 2.0);
+    const low = Math.random() < 0.35;
+    let w = low ? s * 2.6 : s, h = low ? 0.5 : s;
+    if (low && Math.random() < 0.5) [w, h] = [h, w];
+    const x = rand(5, WORLD - 5 - w), y = rand(5, WORLD - 5 - h);
+    if (rectHitsRoad(x, y, w, h, 1)) continue;
+    if (insideBuilding(x + w / 2, y + h / 2, 3)) continue;
+    if (!circleFree(x + w / 2, y + h / 2, Math.max(w, h) / 2 + 2.5)) continue;
+    addRect(x, y, w, h, 0, low ? 1.1 : rand(1.0, 1.9), low ? 'cover' : 'crate', low ? 'concrete' : 'crate');
+    crates++;
+  }
+  // trees & rocks
+  tries = 0; let round = 0;
+  while (round < 620 && tries++ < 8000) {
+    const tree = Math.random() < 0.68;
+    const r = tree ? rand(0.25, 0.42) : rand(0.7, 2.3);
+    const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
+    if (onRoad(x, y, r + 2) || insideBuilding(x, y, r + 3)) continue;
+    if (!circleFree(x, y, tree ? 2.6 : r + 2.5)) continue;
+    addObs({ kind: 'circle', x, y, r, ht: tree ? 9 : r * 1.15, type: tree ? 'tree' : 'rock', s: tree ? rand(0.8, 1.35) : 1, pine: Math.random() < 0.45 });
+    round++;
+  }
+  for (const o of obstacles) gridAdd(o);
+  tries = 0;
+  while (bushes.length < 320 && tries++ < 6000) {
+    const r = rand(0.9, 1.7);
+    const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
+    if (onRoad(x, y, r) || insideBuilding(x, y, r)) continue;
+    if (!circleFree(x, y, 0.5)) continue;
+    if (bushes.some((b) => d2(b.x, b.y, x, y) < (b.r + r) ** 2)) continue;
+    bushes.push({ x, y, r });
+  }
+  for (const b of buildings) {
+    const n = randi(4, 7);
+    for (let i = 0; i < n; i++) {
+      let x, y, k = 0;
+      do { x = rand(b.x + 1, b.x + b.w - 1); y = rand(b.y + 1, b.y + b.h - 1); } while (blocked3(x, y, 0.5) && k++ < 12);
+      if (!blocked3(x, y, 0.5)) spawnRandomLoot(x, y, true);
+    }
+  }
+  tries = 0; let open = 0;
+  while (open < 200 && tries++ < 4000) {
+    const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
+    if (!circleFree(x, y, 1)) continue;
+    spawnRandomLoot(x, y, false);
+    open++;
+  }
+}
+function spawnRandomLoot(x, y, rich) {
+  const type = weighted(rich ? { weapon: 32, ammo: 20, heal: 20, helmet: 8, vest: 8, scope: 12 } : { weapon: 26, ammo: 28, heal: 22, helmet: 8, vest: 8, scope: 8 });
+  const lvl = () => +weighted({ 1: 55, 2: 35, 3: 10 });
+  if (type === 'weapon') {
+    const id = weighted(rich ? { p9: 8, smg: 18, sg: 14, ar5: 20, rk7: 16, dmr: 9, sr: 5 } : { p9: 18, smg: 22, sg: 16, ar5: 16, rk7: 14, dmr: 6, sr: 3 });
+    const D = WEAPONS[id];
+    addLoot({ x, y, type, id, mag: 0 });
+    addLoot({ x: x + rand(-0.8, 0.8), y: y + rand(-0.8, 0.8), type: 'ammo', ammo: D.ammo, amount: AMMO[D.ammo].box * randi(1, 2) });
+  } else if (type === 'ammo') {
+    const a = weighted({ '9mm': 30, '556': 28, '762': 24, '12g': 12, '300': 6 });
+    addLoot({ x, y, type, ammo: a, amount: AMMO[a].box * randi(1, 2) });
+  } else if (type === 'heal') addLoot({ x, y, type, id: weighted({ bandage: 45, fak: 25, medkit: 8, drink: 22 }), amount: 1 });
+  else if (type === 'helmet') addLoot({ x, y, type, level: lvl() });
+  else if (type === 'vest') addLoot({ x, y, type, level: lvl() });
+  else addLoot({ x, y, type, level: +weighted({ 1: 30, 2: 22, 3: 15, 4: 18, 6: 9, 8: 6 }) });
+}
+
+// ---------- loot ----------
+function addLoot(l) {
+  l.mesh = buildLootModel(l);
+  l.mesh.position.set(l.x, 0.02, l.y);
+  l.mesh.rotation.y = Math.random() * Math.PI * 2;
+  scene.add(l.mesh);
+  loot.push(l);
+  return l;
+}
+function removeLootAt(i) {
+  const l = loot[i];
+  scene.remove(l.mesh);
+  loot.splice(i, 1);
+}
+function clearLoot() { if (loot) for (const l of loot) scene.remove(l.mesh); }
+function lootLabel(l) {
+  if (l.type === 'weapon') return WEAPONS[l.id].name;
+  if (l.type === 'ammo') return `Peluru ${AMMO[l.ammo].name} ×${l.amount}`;
+  if (l.type === 'heal') return HEALS[l.id].name;
+  if (l.type === 'helmet') return `Helm Lv.${l.level}`;
+  if (l.type === 'vest') return `Rompi Lv.${l.level}`;
+  return SCOPES[l.level];
+}
+
+// ---------- world meshes ----------
+let worldGroup = null;
+function instanced(geo, mat, list, setter, shadow) {
+  if (!list.length) return;
+  const m = new T.InstancedMesh(geo, mat, list.length);
+  list.forEach((o, i) => {
+    dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+    const col = setter(o, dummy);
+    dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
+    if (col) m.setColorAt(i, col);
+  });
+  m.castShadow = shadow !== false; m.receiveShadow = true;
+  worldGroup.add(m);
+}
+function buildWorldMeshes() {
+  if (worldGroup) { scene.remove(worldGroup); worldGroup.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); }
+  worldGroup = new T.Group();
+  scene.add(worldGroup);
+  // roads + centre dashes
+  for (const r of roads) {
+    const m = new T.Mesh(GEO.plane, MAT.road);
+    m.rotation.x = -Math.PI / 2; m.position.set(r.x + r.w / 2, 0.02, r.y + r.h / 2); m.scale.set(r.w, r.h, 1);
+    m.receiveShadow = true;
+    worldGroup.add(m);
+  }
+  const dashes = [];
+  for (const r of roads) {
+    const len = r.horiz ? r.w : r.h;
+    for (let a = 2; a < len - 2; a += 8) dashes.push(r.horiz ? { x: r.x + a, y: r.y + r.h / 2, horiz: true } : { x: r.x + r.w / 2, y: r.y + a, horiz: false });
+  }
+  instanced(GEO.box, MAT.line, dashes, (d, o) => { o.position.set(d.x, 0.03, d.y); o.scale.set(d.horiz ? 3.5 : 0.18, 0.01, d.horiz ? 0.18 : 3.5); }, false);
+  instanced(GEO.box, MAT.floor, buildings, (b, d) => { d.position.set(b.x + b.w / 2, 0.04, b.y + b.h / 2); d.scale.set(b.w, 0.08, b.h); }, false);
+  const rectSet = (o, d) => { d.position.set(o.x + o.w / 2, (o.base + o.ht) / 2, o.y + o.h / 2); d.scale.set(o.w, o.ht - o.base, o.h); };
+  const byMat = (m) => obstacles.filter((o) => o.kind === 'rect' && o.mat === m);
+  instanced(GEO.box, MAT.wall, byMat('wall'), rectSet);
+  instanced(GEO.box, MAT.brick, byMat('brick'), rectSet);
+  instanced(GEO.box, MAT.roof, byMat('roof'), rectSet);
+  instanced(GEO.box, MAT.crate, byMat('crate'), rectSet);
+  instanced(GEO.box, MAT.concrete, byMat('concrete'), rectSet);
+  instanced(GEO.box, MAT.container, byMat('container'), (o, d) => { rectSet(o, d); return new T.Color(o.color); });
+  instanced(GEO.box, MAT.glass, buildings.windows, (w, d) => { d.position.set(w.x + w.w / 2, 1.55, w.y + w.h / 2); d.scale.set(Math.max(w.w, 0.05) * (w.w > w.h ? 0.92 : 0.3), 1.1, Math.max(w.h, 0.05) * (w.h > w.w ? 0.92 : 0.3)); }, false);
+  const trees = obstacles.filter((o) => o.type === 'tree');
+  instanced(GEO.trunk, MAT.trunk, trees, (o, d) => { d.position.set(o.x, 2.4 * o.s, o.y); d.scale.set(1, 4.8 * o.s, 1); });
+  const g1 = new T.Color(0x3a6e30), g2 = new T.Color(0x4f8a3a), g3 = new T.Color(0x2c5e2e), p1 = new T.Color(0x2a5232), p2 = new T.Color(0x33603a);
+  const broad = trees.filter((t) => !t.pine), pines = trees.filter((t) => t.pine);
+  instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x, 5.6 * o.s, o.y); d.scale.set(2.5 * o.s, 2.6 * o.s, 2.5 * o.s); d.rotation.y = o.x; return pick([g1, g2, g3]); });
+  instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x + 0.8 * o.s, 4.5 * o.s, o.y - 0.5 * o.s); d.scale.set(1.6 * o.s, 1.6 * o.s, 1.6 * o.s); return pick([g1, g2, g3]); });
+  instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, 4.6 * o.s, o.y); d.scale.set(2.2 * o.s, 4.5 * o.s, 2.2 * o.s); return pick([p1, p2]); });
+  instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, 7.0 * o.s, o.y); d.scale.set(1.5 * o.s, 3.2 * o.s, 1.5 * o.s); return pick([p1, p2]); });
+  instanced(GEO.rock, MAT.rock, obstacles.filter((o) => o.type === 'rock'), (o, d) => { d.position.set(o.x, o.r * 0.45, o.y); d.scale.set(o.r * 1.05, o.r * 0.95, o.r * 1.05); d.rotation.set(o.x, o.y, 0); });
+  const b1 = new T.Color(0x4a8236), b2 = new T.Color(0x3a7032), b3 = new T.Color(0x5a8a3a);
+  instanced(GEO.bush, MAT.bush, bushes, (b, d) => { d.position.set(b.x, b.r * 0.5, b.y); d.scale.set(b.r, b.r * 0.8, b.r); return pick([b1, b2, b3]); }, false);
+  // small grass tufts for texture near the ground (desktop only)
+  if (!MOBILE) {
+    const tufts = [];
+    for (let i = 0; i < 9000; i++) {
+      const x = rand(2, WORLD - 2), y = rand(2, WORLD - 2);
+      if (onRoad(x, y, 0.5)) continue;
+      tufts.push({ x, y, s: rand(0.5, 1.1) });
+    }
+    const tuftGeo = new T.ConeGeometry(0.12, 0.5, 4);
+    const t1 = new T.Color(0x4f7a32), t2 = new T.Color(0x6a8a3a);
+    instanced(tuftGeo, MAT.bush, tufts, (t, d) => { d.position.set(t.x, 0.22 * t.s, t.y); d.scale.set(t.s, t.s, t.s); return Math.random() < 0.5 ? t1 : t2; }, false);
+  }
+}

@@ -1,0 +1,474 @@
+'use strict';
+// ---------- kamera, loop utama, input ----------
+
+const keys = {};
+const mouse = { down: false, firedThisPress: false, rightDownT: 0 };
+let adsHold = false, adsToggle = false;
+let isTouch = false, pointerLocked = false, lockFailed = false;
+const touch = { move: null, look: null, fire: false, sprint: false, ads: false };
+
+function camForward() {
+  return { x: Math.cos(pitch) * Math.cos(player.angle), y: Math.cos(pitch) * Math.sin(player.angle), h: Math.sin(pitch) };
+}
+// march from the camera along the view ray to find what the crosshair points at
+function aimPoint() {
+  const f = camForward();
+  const cx = camera.position.x, cy = camera.position.z, ch = camera.position.y;
+  const startD = fpMode ? 0.4 : Math.hypot(cx - player.x, cy - player.y, ch - (player.jy + eyeH(player))) + 0.5;
+  const maxD = 700;
+  let step = 0.35;
+  for (let d = startD; d < maxD; d += step) {
+    if (d > 60) step = 0.8;
+    const x = cx + f.x * d, y = cy + f.y * d, h = ch + f.h * d;
+    if (x < 0 || y < 0 || x > WORLD || y > WORLD) return { x, y, h };
+    if (h <= 0 || blocked3(x, y, h) || bulletHitsCar(x, y, h, player)) return { x, y, h };
+    for (const e of entities) {
+      if (!e.alive || e === player || e.vehicle) continue;
+      if (hitTest(e, x, y, h)) return { x, y, h };
+    }
+  }
+  return { x: cx + f.x * maxD, y: cy + f.y * maxD, h: ch + f.h * maxD };
+}
+function updatePlayer(dt) {
+  const p = player;
+  p.pitch = pitch;
+  if (p.vehicle) {
+    p.ads = false;
+    // camera slowly swings back behind the car while driving
+    const c = p.vehicle;
+    if (Math.abs(c.speed) > 3 && performance.now() - lastLookT > 1200) p.angle += angDiff(p.angle, c.speed > 0 ? c.angle : c.angle) * Math.min(1, dt * 2.5);
+    return;
+  }
+  let fwd = 0, side = 0;
+  if (keys.KeyW || keys.ArrowUp) fwd += 1;
+  if (keys.KeyS || keys.ArrowDown) fwd -= 1;
+  if (keys.KeyD || keys.ArrowRight) side += 1;
+  if (keys.KeyA || keys.ArrowLeft) side -= 1;
+  let stickRun = false;
+  if (touch.move) {
+    const dx = touch.move.x - touch.move.ox, dy = touch.move.y - touch.move.oy;
+    if (Math.hypot(dx, dy) > 8) { side = clamp(dx / 55, -1, 1); fwd = clamp(-dy / 55, -1, 1); stickRun = dy < -75; }
+  }
+  const fx = Math.cos(p.angle), fy = Math.sin(p.angle);
+  const mx = fx * fwd - fy * side, my = fy * fwd + fx * side;
+  const firing = mouse.down || touch.fire;
+  p.ads = (adsHold || adsToggle || touch.ads) && p.healT <= 0 && !!curWeapon(p);
+  if (!p.ads) adsToggle = adsToggle && !!curWeapon(p);
+  p.wantSprint = (keys.ShiftLeft || keys.ShiftRight || touch.sprint || stickRun) && !firing && fwd > 0.3;
+  if (p.wantSprint && p.posture === 'crouch') setPosture(p, 'stand');
+  move(p, mx, my, dt);
+  const w = curWeapon(p);
+  if (firing) {
+    if (!w) { if (!mouse.firedThisPress || touch.fire) { punch(p); mouse.firedThisPress = true; } }
+    else if (canShoot(p) && (w.auto || !mouse.firedThisPress)) {
+      if (w.mag <= 0) { startReload(p); mouse.firedThisPress = true; }
+      else {
+        const a = aimPoint();
+        if (tryShoot(p, a.x, a.y, a.h)) mouse.firedThisPress = true;
+      }
+    }
+  }
+  // recoil recovery
+  if (recoilKick > 0) {
+    const r = Math.min(recoilKick, dt * 0.25);
+    recoilKick -= r; pitch -= r * 0.55;
+  }
+}
+
+// ---------- camera ----------
+function focusEntity() {
+  if (player.alive) return player;
+  if (spectate && spectate.alive) return spectate;
+  const alive = entities.filter((e) => e.alive);
+  spectate = alive.length ? alive[0] : null;
+  return spectate || player;
+}
+const tmpV = new T.Vector3();
+function updateCamera(dt) {
+  const f = focusEntity();
+  const isMe = f === player && player.alive;
+  const yaw = f.angle;
+  const pit = isMe ? pitch : -0.12;
+  const ads = isMe && player.ads;
+  const inCar = isMe && player.vehicle;
+  fpMode = isMe && !inCar && ((ads && player.scope >= 1) || fppView);
+  let targetFov = 72;
+  if (ads) targetFov = player.scope >= 1 ? SCOPE_FOV[player.scope] : (fpMode ? 55 : 52);
+  if (inCar) targetFov = 75;
+  curFov += (targetFov - curFov) * Math.min(1, dt * 14);
+  if (Math.abs(camera.fov - curFov) > 0.01) { camera.fov = curFov; camera.updateProjectionMatrix(); }
+  const fx = Math.cos(pit) * Math.cos(yaw), fy = Math.cos(pit) * Math.sin(yaw), fh = Math.sin(pit);
+  const rx = -Math.sin(yaw), ry = Math.cos(yaw);
+  let px, py, ph;
+  if (fpMode) {
+    const eh = f.jy + eyeH(f) + 0.03;
+    const fwdOff = f.posture === 'prone' ? 0.55 : 0.12;
+    px = f.x + Math.cos(yaw) * fwdOff; py = f.y + Math.sin(yaw) * fwdOff; ph = eh;
+  } else {
+    let headX = f.x, headY = f.y, headH = f.jy + eyeH(f) + 0.1;
+    let dist = ads ? 1.6 : 3.2, sideOff = ads ? 0.55 : 0.7, up = ads ? 0.2 : 0.35;
+    if (f.posture === 'prone') { dist = 2.6; up = 0.5; }
+    if (f.vehicle) { const c = f.vehicle; headX = c.x; headY = c.y; headH = 1.8; dist = 7.5; sideOff = 0; up = 1.4; }
+    let t = 1;
+    const steps = 14;
+    for (let i = 1; i <= steps; i++) {
+      const k = i / steps;
+      const x = headX + (-fx * dist + rx * sideOff) * k, y = headY + (-fy * dist + ry * sideOff) * k, h = headH + (-fh * dist + up) * k;
+      if (blocked3(x, y, h) || h < 0.15) { t = Math.max(0.12, (i - 1.5) / steps); break; }
+    }
+    px = headX + (-fx * dist + rx * sideOff) * t;
+    py = headY + (-fy * dist + ry * sideOff) * t;
+    ph = Math.max(0.25, headH + (-fh * dist + up) * t);
+  }
+  const sh = camShake;
+  camera.position.set(px + rand(-sh, sh), ph + rand(-sh, sh), py + rand(-sh, sh));
+  tmpV.set(camera.position.x + fx * 10, camera.position.y + fh * 10, camera.position.z + fy * 10);
+  camera.lookAt(tmpV);
+  skyDome.position.copy(camera.position);
+  sun.position.set(f.x + SUN_OFF.x, SUN_OFF.y, f.y + SUN_OFF.z);
+  sun.target.position.set(f.x, 0, f.y);
+}
+function syncScene(dt) {
+  const cx = camera.position.x, cy = camera.position.z;
+  if (entities) for (const e of entities) {
+    const u = e.mesh.userData;
+    const far = d2(e.x, e.y, cx, cy) > 260 * 260;
+    if (!e.alive) { e.deadT += dt; if (e.deadT > 12) { e.mesh.visible = false; continue; } }
+    e.mesh.visible = !far;
+    if (far) continue;
+    e.mesh.position.set(e.x, e.jy, e.y);
+    e.mesh.rotation.y = Math.PI / 2 - e.angle;
+    if (e.vehicle) e.mesh.rotation.y = Math.PI / 2 - e.vehicle.angle;
+    syncGunModel(u, e);
+    poseHuman(u, e, dt);
+    u.head.visible = !(e === player && fpMode);
+    if (e === player && fpMode && player.ads && player.scope >= 2) e.mesh.visible = false;
+  }
+  for (const l of loot) l.mesh.visible = d2(l.x, l.y, cx, cy) < 75 * 75;
+  syncCars();
+  zoneWall.scale.set(Math.max(zone.r, 0.01), 1, Math.max(zone.r, 0.01));
+  zoneWall.position.x = zone.x; zoneWall.position.z = zone.y;
+  nextRing.visible = zone.stage !== 'done';
+  nextRing.scale.set(Math.max(zone.toR, 0.01), 1, Math.max(zone.toR, 0.01));
+  nextRing.position.x = zone.toX; nextRing.position.z = zone.toY;
+  syncFx();
+}
+
+// zone visuals
+const zoneWall = new T.Mesh(new T.CylinderGeometry(1, 1, 120, 160, 1, true),
+  new T.MeshBasicMaterial({ color: 0x5a3cff, transparent: true, opacity: 0.2, side: T.DoubleSide, depthWrite: false, fog: false }));
+zoneWall.position.y = 59;
+scene.add(zoneWall);
+const ringPts = [];
+for (let i = 0; i <= 160; i++) { const a = (i / 160) * Math.PI * 2; ringPts.push(new T.Vector3(Math.cos(a), 0, Math.sin(a))); }
+const nextRing = new T.Line(new T.BufferGeometry().setFromPoints(ringPts), new T.LineBasicMaterial({ color: 0xffffff, fog: false }));
+nextRing.position.y = 0.2;
+scene.add(nextRing);
+
+// ---------- game flow ----------
+function newWorld() {
+  clearLoot();
+  bullets = []; particles = []; feed = []; announces = [];
+  generateMap();
+  buildWorldMeshes();
+  spawnCars();
+}
+function startGame() {
+  initAudio();
+  if (actx && actx.state === 'suspended') actx.resume();
+  if (isTouch) goLandscape();
+  diff = DIFFS[selectedDiff];
+  const name = ($('#nameInput').value || 'Pemain').trim().slice(0, 14) || 'Pemain';
+  try { localStorage.setItem('zt_name', name); } catch (e) {}
+  stopEngine();
+  newWorld();
+  spawnAll(name);
+  initZone();
+  gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.06; recoilKick = 0; dmgFlash = 0;
+  adsToggle = adsHold = false; mapOpen = false; toggleBag(false);
+  touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null;
+  document.querySelectorAll('#touchUI .t').forEach((x) => x.classList.remove('on'));
+  state = 'play';
+  $('#menu').classList.add('hidden');
+  $('#end').classList.add('hidden');
+  $('#touchUI').classList.toggle('hidden', !isTouch);
+  announce(`${entities.length} pemain di pulau. Cari senjata!`);
+  requestLock();
+}
+function showEnd(win) {
+  if (state !== 'play') return;
+  state = win ? 'won' : 'lost';
+  const mins = Math.floor(gameTime / 60), secs = Math.floor(gameTime % 60).toString().padStart(2, '0');
+  $('#endTitle').textContent = win ? 'JUARA #1!' : `PERINGKAT #${playerRank}`;
+  $('#endTitle').style.color = win ? '#f2c14e' : '#ff7a6b';
+  $('#endStats').innerHTML = (win ? 'Kamu yang terakhir bertahan di pulau.' : 'Kamu tersingkir. Coba lagi!') +
+    `<br>Eliminasi: <b>${player.kills}</b> · Waktu bertahan: <b>${mins}:${secs}</b> · Kesulitan: ${diff.name}`;
+  $('#end').classList.remove('hidden');
+  $('#touchUI').classList.add('hidden');
+  touch.move = touch.look = null; touch.fire = false;
+  mouse.down = false; adsHold = adsToggle = false;
+  stopEngine();
+  if (document.exitPointerLock && pointerLocked) document.exitPointerLock();
+}
+function update(dt) {
+  gameTime += dt;
+  sndBudget = Math.max(0, sndBudget - dt * 40);
+  updateZone(dt);
+  for (const l of loot) if (l.cool > 0) l.cool -= dt;
+  if (player.alive && state === 'play') updatePlayer(dt);
+  for (const e of entities) {
+    if (!e.alive) continue;
+    if (!e.isPlayer) updateBot(e, dt);
+    updateEntity(e, dt);
+  }
+  updateCars(dt);
+  updateEngine();
+  updateBullets(dt);
+  updateParticles(dt);
+  for (const f of feed) f.t -= dt;
+  for (const a of announces) a.t -= dt;
+  announces = announces.filter((a) => a.t > 0);
+  hitMarker -= dt; dmgFlash = Math.max(0, dmgFlash - dt);
+  camShake *= 0.85;
+}
+
+// ---------- main loop ----------
+let last = performance.now();
+let menuT = 0;
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  try {
+    if (state !== 'menu' && entities) {
+      update(dt);
+      updateCamera(dt);
+      syncScene(dt);
+    } else {
+      menuT += dt * 0.04;
+      camera.fov = 60; camera.updateProjectionMatrix();
+      camera.position.set(WORLD / 2 + Math.cos(menuT) * 190, 75, WORLD / 2 + Math.sin(menuT) * 190);
+      camera.lookAt(WORLD / 2, 0, WORLD / 2);
+      skyDome.position.copy(camera.position);
+      sun.position.set(WORLD / 2 + SUN_OFF.x, SUN_OFF.y, WORLD / 2 + SUN_OFF.z); sun.target.position.set(WORLD / 2, 0, WORLD / 2);
+      if (cars) syncCars();
+      if (zone) { zoneWall.visible = false; nextRing.visible = false; }
+    }
+    if (state !== 'menu') zoneWall.visible = true;
+    renderer.render(scene, camera);
+    drawHUD();
+    updateHtmlHud(dt);
+    $('#lockHint').classList.toggle('hidden', !(state === 'play' && !isTouch && !pointerLocked && !lockFailed && player && player.alive && !bagOpen));
+    $('#rotate').classList.toggle('hidden', !(isTouch && innerHeight > innerWidth));
+  } catch (err) {
+    console.error(err);
+  }
+  requestAnimationFrame(loop);
+}
+
+// ---------- desktop input ----------
+function requestLock() {
+  if (isTouch || lockFailed) return;
+  try {
+    const r = glCanvas.requestPointerLock && glCanvas.requestPointerLock();
+    if (r && r.catch) r.catch(() => { lockFailed = true; });
+  } catch (e) { lockFailed = true; }
+  setTimeout(() => { if (!pointerLocked && state === 'play') lockFailed = true; }, 900);
+}
+document.addEventListener('pointerlockchange', () => { pointerLocked = document.pointerLockElement === glCanvas; if (!pointerLocked) { mouse.down = false; adsHold = false; } });
+document.addEventListener('pointerlockerror', () => { lockFailed = true; });
+function interact() {
+  if (!player.alive) return;
+  if (player.vehicle) { exitVehicle(player); return; }
+  const c = nearestCar(player, 3.6);
+  const items = nearbyLoot(player, 2.4).filter((l) => l.type === 'weapon' || !lootWanted(player, l));
+  if (c && (!items.length || d2(player.x, player.y, c.x, c.y) < d2(player.x, player.y, items[0].x, items[0].y))) { enterVehicle(player, c); return; }
+  if (items.length) playerTake(items[0]);
+}
+function useHeal(id) { if (player.alive) startHeal(player, id); }
+function toggleFireMode() {
+  const w = curWeapon(player);
+  if (!w || !WEAPONS[w.id].auto) return;
+  w.auto = !w.auto;
+  announce(w.auto ? 'Mode tembak: otomatis' : 'Mode tembak: tunggal');
+}
+addEventListener('keydown', (e) => {
+  if (e.code === 'Tab') e.preventDefault();
+  keys[e.code] = true;
+  if (state !== 'play' || !player || e.repeat) return;
+  if (e.code === 'KeyM') mapOpen = !mapOpen;
+  if (e.code === 'Escape') { mapOpen = false; toggleBag(false); }
+  if (!player.alive) return;
+  switch (e.code) {
+    case 'KeyR': startReload(player); break;
+    case 'KeyF': interact(); break;
+    case 'KeyC': setPosture(player, player.posture === 'crouch' ? 'stand' : 'crouch'); break;
+    case 'KeyZ': setPosture(player, player.posture === 'prone' ? 'stand' : 'prone'); break;
+    case 'Space': if (!player.vehicle) jump(player); break;
+    case 'KeyB': toggleFireMode(); break;
+    case 'Digit1': switchSlot(player, 0); break;
+    case 'Digit2': switchSlot(player, 1); break;
+    case 'Digit3': switchSlot(player, 2); break;
+    case 'KeyX': switchSlot(player, -1); break;
+    case 'Digit7': useHeal('bandage'); break;
+    case 'Digit8': useHeal('fak'); break;
+    case 'Digit9': useHeal('medkit'); break;
+    case 'Digit0': useHeal('drink'); break;
+    case 'Tab': toggleBag(); break;
+    case 'KeyV': fppView = !fppView; break;
+    case 'KeyN': muted = !muted; if (muted) stopEngine(); break;
+  }
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; adsHold = false; });
+const SENS = 0.0022;
+let lastLookT = 0;
+function look(dx, dy, mul) {
+  if (state !== 'play' || !player || !player.alive || bagOpen) return;
+  if (Math.abs(dx) > 1) lastLookT = performance.now();
+  const zoomMul = curFov / 72;
+  player.angle += dx * SENS * mul * zoomMul;
+  pitch = clamp(pitch - dy * SENS * mul * zoomMul, -1.3, 1.1);
+}
+glCanvas.addEventListener('mousemove', (e) => {
+  if (isTouch) return;
+  if (pointerLocked || lockFailed) look(e.movementX, e.movementY, 1);
+});
+glCanvas.addEventListener('mousedown', (e) => {
+  if (isTouch || state !== 'play') return;
+  if (mapOpen) { mapOpen = false; return; }
+  if (!pointerLocked && !lockFailed) { requestLock(); return; }
+  if (e.button === 0) { mouse.down = true; mouse.firedThisPress = false; }
+  if (e.button === 2) { adsHold = true; mouse.rightDownT = performance.now(); }
+});
+addEventListener('mouseup', (e) => {
+  if (e.button === 0) { mouse.down = false; mouse.firedThisPress = false; }
+  if (e.button === 2 && adsHold) {
+    adsHold = false;
+    if (performance.now() - mouse.rightDownT < 250) adsToggle = !adsToggle;
+    else adsToggle = false;
+  }
+});
+glCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+glCanvas.addEventListener('wheel', (e) => {
+  if (state !== 'play' || !player.alive) return;
+  const order = [0, 1, 2].filter((s) => player.weapons[s]);
+  if (!order.length) return;
+  let i = order.indexOf(player.slot);
+  i = (i + (e.deltaY > 0 ? 1 : -1) + order.length) % order.length;
+  switchSlot(player, order[i]);
+}, { passive: true });
+document.querySelectorAll('#slots .slot').forEach((el) => {
+  const act = (ev) => { ev.preventDefault(); ev.stopPropagation(); if (player && player.alive) switchSlot(player, +el.dataset.slot); };
+  el.addEventListener('mousedown', act);
+  el.addEventListener('touchstart', act, { passive: false });
+});
+$('#bagClose').addEventListener('click', () => toggleBag(false));
+
+// ---------- touch input ----------
+function enableTouch() {
+  if (isTouch) return;
+  isTouch = true;
+  document.body.classList.add('touch');
+  if (state === 'play') $('#touchUI').classList.remove('hidden');
+}
+function goLandscape() {
+  const el = document.documentElement;
+  try {
+    const p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null;
+    const lock = () => { try { const r = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
+    if (p && p.then) p.then(lock).catch(lock); else lock();
+  } catch (e) {}
+}
+function inMinimap(x, y) { const m = Math.min(W, H) < 500 ? 120 : 175; return x > W - m - 10 && y < m + 10; }
+glCanvas.addEventListener('touchstart', (e) => {
+  enableTouch();
+  e.preventDefault();
+  if (state !== 'play') return;
+  for (const t of e.changedTouches) {
+    if (mapOpen) { mapOpen = false; continue; }
+    if (inMinimap(t.clientX, t.clientY)) { mapOpen = true; continue; }
+    if (t.clientX < W * 0.4 && t.clientY > H * 0.3 && !touch.move) touch.move = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: t.clientX, y: t.clientY };
+    else if (!touch.look) touch.look = { id: t.identifier, x: t.clientX, y: t.clientY };
+  }
+}, { passive: false });
+glCanvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (touch.move && touch.move.id === t.identifier) { touch.move.x = t.clientX; touch.move.y = t.clientY; }
+    if (touch.look && touch.look.id === t.identifier) {
+      look(t.clientX - touch.look.x, t.clientY - touch.look.y, 1.7);
+      touch.look.x = t.clientX; touch.look.y = t.clientY;
+    }
+  }
+}, { passive: false });
+function touchEnd(e) {
+  for (const t of e.changedTouches) {
+    if (touch.move && touch.move.id === t.identifier) touch.move = null;
+    if (touch.look && touch.look.id === t.identifier) touch.look = null;
+  }
+}
+glCanvas.addEventListener('touchend', touchEnd);
+glCanvas.addEventListener('touchcancel', touchEnd);
+for (const btn of document.querySelectorAll('#touchUI .t')) {
+  const act = btn.dataset.act;
+  const drag = { id: null, x: 0, y: 0 };
+  btn.addEventListener('touchstart', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (state !== 'play' || !player.alive) return;
+    const t = e.changedTouches[0]; drag.id = t.identifier; drag.x = t.clientX; drag.y = t.clientY;
+    switch (act) {
+      case 'fire': touch.fire = true; mouse.firedThisPress = false; break;
+      case 'aim': touch.ads = !touch.ads; btn.classList.toggle('on', touch.ads); break;
+      case 'jump': jump(player); break;
+      case 'crouch': setPosture(player, player.posture === 'crouch' ? 'stand' : 'crouch'); break;
+      case 'prone': setPosture(player, player.posture === 'prone' ? 'stand' : 'prone'); break;
+      case 'reload': startReload(player); break;
+      case 'heal': { const h = bestHeal(player) || Object.keys(HEALS).find((k) => canHeal(player, k)); if (h) startHeal(player, h); else announce('Tidak ada obat yang bisa dipakai'); break; }
+      case 'sprint': touch.sprint = !touch.sprint; btn.classList.toggle('on', touch.sprint); break;
+      case 'bag': toggleBag(); break;
+      case 'view': fppView = !fppView; btn.classList.toggle('on', fppView); break;
+      case 'car': interactCar(); break;
+    }
+  }, { passive: false });
+  if (act === 'fire') {
+    btn.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier !== drag.id) continue;
+        look(t.clientX - drag.x, t.clientY - drag.y, 1.7);
+        drag.x = t.clientX; drag.y = t.clientY;
+      }
+    }, { passive: false });
+    const stop = () => { touch.fire = false; mouse.firedThisPress = false; };
+    btn.addEventListener('touchend', stop);
+    btn.addEventListener('touchcancel', stop);
+  }
+}
+function interactCar() {
+  if (player.vehicle) exitVehicle(player);
+  else { const c = nearestCar(player, 3.6); if (c) enterVehicle(player, c); }
+}
+if (MOBILE) enableTouch();
+
+// ---------- menu ----------
+for (const b of document.querySelectorAll('.diff button')) {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.diff button').forEach((x) => x.classList.remove('active'));
+    b.classList.add('active');
+    selectedDiff = b.dataset.diff;
+  });
+}
+try { $('#nameInput').value = localStorage.getItem('zt_name') || 'Pemain'; } catch (e) {}
+$('#startBtn').addEventListener('click', startGame);
+$('#againBtn').addEventListener('click', startGame);
+$('#menuBtn').addEventListener('click', () => {
+  state = 'menu';
+  $('#end').classList.add('hidden');
+  $('#menu').classList.remove('hidden');
+});
+
+// world behind the menu
+newWorld();
+zone = { x: WORLD / 2, y: WORLD / 2, r: WORLD * 0.72, toX: WORLD / 2, toY: WORLD / 2, toR: WORLD * 0.36, stage: 'wait', t: 0 };
+requestAnimationFrame(loop);

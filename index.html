@@ -2,19 +2,49 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="screen-orientation" content="landscape">
 <title>Zona Terakhir — Battle Royale 3D</title>
-<meta name="claude:search" content="Game battle royale 3D orang ketiga yang dimainkan di browser. Pemain diterjunkan ke pulau bersama bot, mencari senjata, scope dan loot, lalu bertahan di dalam zona yang menyusut sampai tinggal satu yang hidup. Grafis low-poly dengan bangunan, pohon, batu, peti dan semak; bisa lari, lompat, membidik dan memakai scope.">
+<meta name="claude:search" content="Game battle royale 3D orang ketiga yang dimainkan di browser, di PC atau HP mode landscape. Pemain diterjunkan ke pulau bersama bot, mencari senjata, peluru, helm, rompi, scope dan obat, mengendarai mobil, lalu bertahan di dalam zona yang menyusut sampai tinggal satu yang hidup. Karakter manusia bersendi, kota dengan jalan raya, bangunan berjendela, pohon dan kontainer.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="game"></canvas>
 <canvas id="hud"></canvas>
 
+<div id="slots" class="hidden">
+  <div class="slot" data-slot="0"></div>
+  <div class="slot" data-slot="1"></div>
+  <div class="slot" data-slot="2"></div>
+</div>
+<div id="pick" class="hidden"></div>
+
+<div id="bag" class="hidden">
+  <div class="bagHead"><b>Tas</b><button id="bagClose">Tutup</button></div>
+  <div id="bagBody"></div>
+</div>
+
+<div id="touchUI" class="hidden">
+  <button class="t round big" id="tFire" data-act="fire">TEMBAK</button>
+  <button class="t round mid" id="tFireL" data-act="fire">TEMBAK</button>
+  <button class="t round" id="tAim" data-act="aim">BIDIK</button>
+  <button class="t round" id="tJump" data-act="jump">Lompat</button>
+  <button class="t round" id="tCrouch" data-act="crouch">Jongkok</button>
+  <button class="t round" id="tProne" data-act="prone">Tiarap</button>
+  <button class="t round" id="tReload" data-act="reload">Isi</button>
+  <button class="t round" id="tHeal" data-act="heal">Obat</button>
+  <button class="t" id="tSprint" data-act="sprint">Lari</button>
+  <button class="t" id="tBag" data-act="bag">Tas</button>
+  <button class="t" id="tView" data-act="view">FPP/TPP</button>
+  <button class="t wide hidden" id="tCar" data-act="car">Naik mobil</button>
+</div>
+
 <div id="menu" class="overlay">
   <div class="panel">
     <h1>ZONA TERAKHIR</h1>
-    <p class="sub">Battle royale 3D. Cari senjata dan scope, bertahan di dalam zona, jadilah yang terakhir hidup.</p>
+    <p class="sub">Battle royale 3D. Terjun ke pulau, cari senjata dan perlengkapan, naik mobil, bertahan di dalam zona.</p>
     <label>Nama kamu
       <input id="nameInput" maxlength="14" value="Pemain">
     </label>
@@ -25,14 +55,17 @@
       <button data-diff="hard">Sulit</button>
     </div>
     <button id="startBtn" class="big">MAIN</button>
-    <div class="help">
-      <b>Kontrol (PC)</b>, klik layar untuk mengunci mouse<br>
-      WASD gerak · Mouse lihat/arahkan · Klik kiri tembak<br>
-      Klik kanan (tahan) bidik/scope · Shift lari · Spasi lompat<br>
-      R isi peluru · E ambil/tukar senjata · Q medkit<br>
-      1/2 atau scroll ganti senjata · M suara · Esc lepas mouse<br>
-      <b>HP / Tablet</b>: joystick kiri gerak, geser layar kanan untuk melihat, tombol TEMBAK, Scope, Lari, Lompat
-    </div>
+    <details class="help">
+      <summary>Kontrol</summary>
+      <b>PC</b> (klik layar untuk mengunci mouse)<br>
+      WASD gerak · Shift lari · Spasi lompat · C jongkok · Z tiarap<br>
+      Klik kiri tembak · Klik kanan bidik/scope (klik = tetap, tahan = sementara)<br>
+      R isi peluru · B mode tembak · F ambil / naik-turun mobil<br>
+      1 2 3 senjata · X simpan senjata · 7 8 9 0 obat<br>
+      Tab tas · M peta · V orang pertama/ketiga · Esc lepas mouse<br>
+      Mobil: W/S gas-rem · A/D belok · Spasi rem tangan<br>
+      <b>HP (landscape)</b>: joystick kiri gerak, geser layar kanan untuk melihat, tombol di kanan untuk tembak, bidik, lompat, jongkok, tiarap
+    </details>
   </div>
 </div>
 
@@ -45,22 +78,20 @@
   </div>
 </div>
 
-<div id="lockHint" class="hidden">Klik layar untuk mengunci mouse</div>
-
-<div id="touchButtons" class="hidden">
-  <button data-act="fire" class="fire">TEMBAK</button>
-  <div class="small">
-    <button data-act="scope">Scope</button>
-    <button data-act="sprint">Lari</button>
-    <button data-act="jump">Lompat</button>
-    <button data-act="pickup">Ambil</button>
-    <button data-act="reload">Isi</button>
-    <button data-act="heal">Obat</button>
-    <button data-act="swap">Tukar</button>
-  </div>
+<div id="rotate" class="overlay hidden">
+  <div class="panel"><h1 style="font-size:26px">Putar HP</h1><p class="sub">Game ini dimainkan dalam mode landscape. Putar HP-mu ke samping.</p></div>
 </div>
 
+<div id="lockHint" class="hidden">Klik layar untuk mengunci mouse</div>
+
 <script src="vendor/three.min.js"></script>
-<script src="game.js"></script>
+<script src="js/core.js"></script>
+<script src="js/models.js"></script>
+<script src="js/world.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/vehicles.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>

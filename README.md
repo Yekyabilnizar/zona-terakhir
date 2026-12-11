@@ -2,7 +2,7 @@
 
 Game **battle royale 3D orang ketiga** yang bisa langsung dimainkan di browser. Dibuat dengan [Three.js](https://threejs.org) (sudah disertakan di `vendor/`), tanpa proses build.
 
-Kamu diterjunkan ke sebuah pulau bersama 20–40 bot. Cari senjata, scope, peluru, medkit, dan rompi. Zona aman terus menyusut, dan di luar zona HP-mu berkurang. Jadilah yang terakhir bertahan!
+Kamu diterjunkan ke sebuah pulau bersama 24–44 bot. Cari senjata, peluru, helm, rompi, scope, dan obat, lalu naik mobil untuk mengejar zona. Zona aman terus menyusut, dan di luar zona HP-mu berkurang. Jadilah yang terakhir bertahan!
 
 ## Cara main
 
@@ -17,34 +17,48 @@ python3 -m http.server 8000
 | Tombol | Aksi |
 |---|---|
 | WASD | Gerak |
-| Mouse | Melihat / membidik |
-| Klik kiri (tahan) | Tembak |
-| Klik kanan (tahan) | Bidik (ADS). Kalau punya scope 2x/4x/8x, masuk ke tampilan scope orang pertama |
-| Shift (tahan) | Lari (menguras stamina) |
+| Shift | Lari |
 | Spasi | Lompat |
+| C / Z | Jongkok / tiarap |
+| Mouse | Melihat / membidik |
+| Klik kiri | Tembak (tahan untuk otomatis) |
+| Klik kanan | Bidik / scope (klik = tetap, tahan = sementara) |
 | R | Isi peluru |
-| E | Ambil / tukar senjata |
-| Q | Pakai medkit (+50 HP) |
-| 1 / 2 / scroll | Ganti senjata |
-| M | Suara on/off |
-| Esc | Lepas mouse |
+| B | Ganti mode tembak (otomatis / tunggal) |
+| F | Ambil barang / naik-turun mobil |
+| 1 / 2 / 3, scroll | Ganti senjata |
+| X | Simpan senjata (tangan kosong) |
+| 7 / 8 / 9 / 0 | Perban / P3K / Medkit / Minuman energi |
+| Tab | Tas |
+| M | Peta |
+| V | Orang pertama / orang ketiga |
+| N | Suara on/off |
+| Mobil | W/S gas-rem, A/D belok, Spasi rem tangan, F turun |
 
-### HP / Tablet
-Joystick kiri untuk gerak, geser di layar kanan untuk melihat. Tombol TEMBAK (bisa digeser sambil menembak untuk membidik), Scope, Lari, Lompat, Ambil, Isi, Obat, Tukar.
+### HP / Tablet (mode landscape)
+Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan untuk melihat. Tombol TEMBAK ada di kanan dan kiri. Tombol lainnya: BIDIK, Lompat, Jongkok, Tiarap, Isi, Obat, Lari, Tas, FPP/TPP, dan Naik mobil (muncul saat dekat mobil). Ketuk minimap untuk membuka peta besar.
 
 ## Fitur
-- Pulau 400×400 m yang diacak setiap ronde: bangunan, peti, dinding perlindungan, batu, pohon, dan semak untuk bersembunyi
-- Kamera orang ketiga di atas bahu, dan scope orang pertama dengan zoom 2x / 4x / 8x
-- 5 senjata: Pistol, SMG, Shotgun, Senapan Serbu, Sniper. Peluru bergerak dalam 3D, dan headshot memberi damage 1,8×
-- Lari dengan stamina, lompat, akurasi lebih baik saat membidik dan diam
-- Loot: peluru, medkit, rompi pelindung, scope
-- Zona menyusut dalam 6 fase dengan damage yang makin besar
-- Bot AI: menjarah, bertarung sambil bergerak ke samping, memakai scope, lari ke zona, kabur saat sekarat
-- 3 tingkat kesulitan (Mudah 20, Normal 30, Sulit 40 pemain)
-- Minimap, kompas, kill feed, dan mode menonton setelah tersingkir
+- Pulau 500×500 m yang diacak tiap ronde: jalan raya, kota dengan rumah berjendela dan beratap, kontainer, peti, pohon, batu, semak
+- Karakter manusia bersendi (kepala, badan, lengan, kaki) dengan helm, rompi, tas, dan animasi jalan, lari, jongkok, tiarap, mengemudi
+- 7 senjata dengan 5 jenis peluru: Pistol P9, SMG Kilat, Shotgun S12, Senapan AR-5, Senapan RK-7, DMR Garuda, Sniper Elang
+- Peluru 3D dengan bullet drop, recoil, headshot, damage berkurang di jarak jauh, mode tembak otomatis/tunggal
+- Red dot dan scope 2x / 3x / 4x / 6x / 8x
+- Helm dan rompi level 1–3 dengan ketahanan, obat (perban, P3K, medkit), minuman energi (boost)
+- Mobil sedan dan pikap yang bisa dikendarai, ditabrakkan, ditembak, dan meledak
+- Zona menyusut 6 fase, minimap, peta besar, kompas, kill feed, mode menonton
+- Bot AI: menjarah, bertarung sambil jongkok/tiarap, memakai scope, lari ke zona, mengobati diri
+- 3 tingkat kesulitan (Mudah 25, Normal 35, Sulit 45 pemain)
 
 ## Struktur
 - `index.html`: halaman dan menu
-- `style.css`: tampilan menu dan tombol sentuh
-- `game.js`: seluruh logika game dan grafis 3D
+- `style.css`: tampilan menu, HUD, dan tombol sentuh
+- `js/core.js`: renderer, data senjata/peluru/obat, langit, tekstur
+- `js/models.js`: model manusia, senjata, mobil, dan item buatan kode
+- `js/world.js`: pembuatan peta, tabrakan, loot
+- `js/entities.js`: pemain, bot AI, zona, pertarungan
+- `js/vehicles.js`: mobil
+- `js/fx.js`: peluru, efek, suara
+- `js/hud.js`: HUD, peta, tas
+- `js/main.js`: kamera, loop utama, kontrol PC dan HP
 - `vendor/three.min.js`: Three.js r158 (lisensi MIT, lihat `vendor/three-LICENSE`)
