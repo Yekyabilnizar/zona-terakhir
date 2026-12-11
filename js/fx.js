@@ -139,11 +139,12 @@ function syncFx() {
 function announce(text) { announces.push({ text, t: 2.6 }); if (announces.length > 3) announces.shift(); }
 
 // ---------- audio ----------
-let actx = null, noiseBuf = null, muted = false, sndBudget = 0;
+let actx = null, noiseBuf = null, muted = false, sndBudget = 0, AOUT = null;
 function initAudio() {
   if (actx) return;
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
+    AOUT = actx.createGain(); AOUT.gain.value = opts.vol / 100; AOUT.connect(actx.destination);
     noiseBuf = actx.createBuffer(1, actx.sampleRate * 1.0, actx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -161,7 +162,7 @@ function spatial(x, y, maxD) {
 }
 function panNode(pan) {
   if (!actx.createStereoPanner) return null;
-  const p = actx.createStereoPanner(); p.pan.value = pan; p.connect(actx.destination); return p;
+  const p = actx.createStereoPanner(); p.pan.value = pan; p.connect(AOUT); return p;
 }
 // footstep: surface-dependent short noise burst
 function footstep(e) {
@@ -173,7 +174,7 @@ function footstep(e) {
   let loud = e.sprinting ? 1.4 : e.posture === 'crouch' ? 0.45 : e.posture === 'prone' ? 0.25 : 1;
   if (e.isPlayer) loud *= 0.55;
   const t = actx.currentTime;
-  const out = panNode(sp.pan) || actx.destination;
+  const out = panNode(sp.pan) || AOUT;
   const g = actx.createGain(); g.connect(out);
   const src = actx.createBufferSource(); src.buffer = noiseBuf;
   src.playbackRate.value = rand(0.85, 1.15);
@@ -210,7 +211,7 @@ function sfx(type, x, y, wid) {
   }
   const t = actx.currentTime;
   const g = actx.createGain();
-  g.connect(actx.destination);
+  g.connect(AOUT);
   if (type === 'shot' || type === 'death' || type === 'boom' || type === 'crash') {
     const src = actx.createBufferSource(); src.buffer = noiseBuf;
     const f = actx.createBiquadFilter(); f.type = 'lowpass';
@@ -230,7 +231,7 @@ function sfx(type, x, y, wid) {
     src.start(t); src.stop(t + 0.06);
     const o = actx.createOscillator(), og = actx.createGain();
     o.type = 'sine'; o.frequency.setValueAtTime(120, t + 0.02); o.frequency.exponentialRampToValueAtTime(50, t + 0.18);
-    o.connect(og); og.connect(actx.destination);
+    o.connect(og); og.connect(AOUT);
     og.gain.setValueAtTime(0.0001, t); og.gain.linearRampToValueAtTime(0.3 * vol, t + 0.03); og.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
     o.start(t); o.stop(t + 0.22);
   } else {

@@ -39,7 +39,7 @@ function drawArrow(x, y, a, r, color) {
 function drawHUD() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  if (state === 'menu' || !entities) return;
+  if (state === 'menu' || state === 'lobby' || !entities) return;
   const f = focusEntity();
   const small = Math.min(W, H) < 500;
   ctx.textBaseline = 'middle';

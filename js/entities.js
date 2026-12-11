@@ -35,7 +35,7 @@ function spawnAll(name) {
   }
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   pts.forEach((p, i) => {
-    if (i === 0) entities.push(player = makeEntity(p.x, p.y, name, { skin: 0xd8a47c, shirt: 0x5a6a48, pants: 0x4a4f5a, hair: 0x1a1410, hairStyle: 'short', gloves: true }, true));
+    if (i === 0) entities.push(player = makeEntity(p.x, p.y, name, playerLook(), true));
     else entities.push(makeEntity(p.x, p.y, names[(i - 1) % names.length] + randi(1, 99), randomLook(), false));
   });
 }

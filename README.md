@@ -48,6 +48,8 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Mobil sedan, pikap, dan jip yang semuanya bisa dikendarai, ditabrakkan, ditembak, dan meledak; mobil ikut miring di tanjakan
 - Peta berkontur: bukit, lembah, jalan dan rumah di tanah rata, minimap dengan garis kontur
 - Suara langkah kaki (rumput, aspal, lantai), mesin mobil bergigi, decit ban, pintu mobil
+- Layar masuk dan lobby: karakter 3D, statistik, level/XP, ganti baju, pilih tingkat kesulitan
+- Menu Opsi: sensitivitas kamera dan bidik, volume, kualitas grafis, ukuran dan transparansi tombol, atur posisi tombol HP dengan cara digeser
 - Zona menyusut 6 fase, minimap, peta besar, kompas, kill feed, mode menonton
 - Bot AI: menjarah, bertarung sambil jongkok/tiarap, memakai scope, lari ke zona, mengobati diri
 - 3 tingkat kesulitan (Mudah 25, Normal 35, Sulit 45 pemain)
@@ -62,5 +64,6 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/vehicles.js`: mobil
 - `js/fx.js`: peluru, efek, suara
 - `js/hud.js`: HUD, peta, tas
+- `js/lobby.js`: login, lobby, opsi, pengaturan tombol
 - `js/main.js`: kamera, loop utama, kontrol PC dan HP
 - `vendor/three.min.js`: Three.js r158 (lisensi MIT, lihat `vendor/three-LICENSE`)

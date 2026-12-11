@@ -49,36 +49,103 @@
   <div class="panel">
     <h1>ZONA TERAKHIR</h1>
     <p class="sub">Battle royale 3D. Terjun ke pulau, cari senjata dan perlengkapan, naik mobil, bertahan di dalam zona.</p>
-    <label>Nama kamu
-      <input id="nameInput" maxlength="14" value="Pemain">
+    <label>Nama pemain
+      <input id="nameInput" maxlength="14" value="Pemain" autocomplete="off">
     </label>
-    <div class="label">Tingkat kesulitan</div>
-    <div class="diff">
-      <button data-diff="easy">Mudah</button>
-      <button data-diff="normal" class="active">Normal</button>
-      <button data-diff="hard">Sulit</button>
+    <button id="loginBtn" class="big">MASUK</button>
+    <p class="tiny">Data pemain (nama, statistik, pengaturan) disimpan di perangkat ini.</p>
+  </div>
+</div>
+
+<div id="lobby" class="hidden">
+  <div class="lbTop">
+    <div class="lbName"><span class="lvl" id="lbLvl">1</span><div><b id="lbPlayer">Pemain</b><small id="lbXp">0 / 100 XP</small><div class="xpbar"><i id="lbXpBar"></i></div></div></div>
+    <div class="lbBtns">
+      <button id="lbOpt">⚙ Opsi</button>
+      <button id="lbLogout">Keluar</button>
     </div>
-    <button id="startBtn" class="big">MAIN</button>
-    <details class="help">
+  </div>
+  <div class="lbLeft">
+    <div class="card">
+      <div class="cardT">Statistik</div>
+      <div class="stats">
+        <div><b id="stGames">0</b><span>Main</span></div>
+        <div><b id="stWins">0</b><span>Juara</span></div>
+        <div><b id="stKills">0</b><span>Eliminasi</span></div>
+        <div><b id="stBest">-</b><span>Peringkat terbaik</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="cardT">Penampilan</div>
+      <button id="lbLook" class="wideBtn">🎲 Ganti baju &amp; gaya</button>
+    </div>
+    <details class="card help">
       <summary>Kontrol</summary>
       <b>PC</b> (klik layar untuk mengunci mouse)<br>
       WASD gerak · Shift lari · Spasi lompat · C jongkok · Z tiarap<br>
-      Klik kiri tembak · Klik kanan bidik/scope (klik = tetap, tahan = sementara)<br>
+      Klik kiri tembak · Klik kanan bidik/scope<br>
       R isi peluru · B mode tembak · F ambil / naik-turun mobil<br>
       1 2 3 senjata · X simpan senjata · 7 8 9 0 obat<br>
-      Tab tas · M peta · V orang pertama/ketiga · Esc lepas mouse<br>
+      Tab tas · M peta · V orang pertama/ketiga · O opsi · Esc lepas mouse<br>
       Mobil: W/S gas-rem · A/D belok · Spasi rem tangan<br>
-      <b>HP (landscape)</b>: joystick kiri gerak, geser layar kanan untuk melihat, tombol di kanan untuk tembak, bidik, lompat, jongkok, tiarap
+      <b>HP</b>: joystick kiri gerak, geser layar kanan untuk melihat. Posisi tombol bisa diatur di Opsi.
     </details>
   </div>
+  <div class="lbRight">
+    <div class="card">
+      <div class="cardT">Mode</div>
+      <div class="mode">Solo · Pulau Berbukit (500 × 500 m)</div>
+      <div class="label">Tingkat kesulitan</div>
+      <div class="diff">
+        <button data-diff="easy">Mudah</button>
+        <button data-diff="normal" class="active">Normal</button>
+        <button data-diff="hard">Sulit</button>
+      </div>
+      <div class="tiny" id="lbBots">34 bot</div>
+    </div>
+    <button id="startBtn" class="big play">MULAI</button>
+  </div>
 </div>
+
+<div id="options" class="overlay hidden">
+  <div class="panel opt">
+    <h2>Opsi</h2>
+    <div class="row"><span>Sensitivitas kamera</span><input type="range" id="oSens" min="0.3" max="2.5" step="0.05"><em id="oSensV"></em></div>
+    <div class="row"><span>Sensitivitas saat bidik</span><input type="range" id="oAds" min="0.3" max="2" step="0.05"><em id="oAdsV"></em></div>
+    <div class="row"><span>Volume suara</span><input type="range" id="oVol" min="0" max="100" step="1"><em id="oVolV"></em></div>
+    <div class="row"><span>Kualitas grafis</span>
+      <div class="seg" id="oGfx"><button data-v="low">Rendah</button><button data-v="mid">Sedang</button><button data-v="high">Tinggi</button></div>
+    </div>
+    <div class="row"><span>Tombol HP</span><button id="oLayout">Atur posisi tombol</button></div>
+    <div class="row"><span>Ukuran semua tombol</span><input type="range" id="oBtnSize" min="0.7" max="1.4" step="0.05"><em id="oBtnSizeV"></em></div>
+    <div class="row"><span>Transparansi tombol</span><input type="range" id="oBtnAlpha" min="0.3" max="1" step="0.05"><em id="oBtnAlphaV"></em></div>
+    <div class="optBtns">
+      <button id="oQuit" class="danger hidden">Keluar ke lobby</button>
+      <button id="oClose" class="primary">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<div id="layoutBar" class="hidden">
+  <div class="lbar">
+    <b>Atur tombol</b>
+    <div class="seg" id="lMode"><button data-v="foot" class="active">Jalan kaki</button><button data-v="drive">Menyetir</button></div>
+    <span class="lsel" id="lSel">Geser tombol untuk memindahkan</span>
+    <label class="lsz">Ukuran <input type="range" id="lSize" min="0.6" max="1.8" step="0.05" disabled></label>
+    <button id="lReset">Reset</button>
+    <button id="lCancel">Batal</button>
+    <button id="lSave" class="primary">Simpan</button>
+  </div>
+</div>
+
+<button id="tOpt" class="hidden" title="Opsi (O)">⚙</button>
 
 <div id="end" class="overlay hidden">
   <div class="panel">
     <h1 id="endTitle">JUARA #1</h1>
     <p id="endStats" class="sub"></p>
     <button id="againBtn" class="big">MAIN LAGI</button>
-    <button id="menuBtn">Menu</button>
+    <button id="menuBtn">Kembali ke lobby</button>
   </div>
 </div>
 
@@ -96,6 +163,7 @@
 <script src="js/entities.js"></script>
 <script src="js/vehicles.js"></script>
 <script src="js/hud.js"></script>
+<script src="js/lobby.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

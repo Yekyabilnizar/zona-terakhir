@@ -204,7 +204,9 @@ function startGame() {
   document.querySelectorAll('#touchUI .t').forEach((x) => x.classList.remove('on'));
   state = 'play';
   $('#menu').classList.add('hidden');
+  $('#lobby').classList.add('hidden');
   $('#end').classList.add('hidden');
+  closeOptions();
   $('#touchUI').classList.toggle('hidden', !isTouch);
   announce(`${entities.length} pemain di pulau. Cari senjata!`);
   requestLock();
@@ -212,11 +214,12 @@ function startGame() {
 function showEnd(win) {
   if (state !== 'play') return;
   state = win ? 'won' : 'lost';
+  const xp = recordMatch(win, win ? 1 : playerRank, player.kills);
   const mins = Math.floor(gameTime / 60), secs = Math.floor(gameTime % 60).toString().padStart(2, '0');
   $('#endTitle').textContent = win ? 'JUARA #1!' : `PERINGKAT #${playerRank}`;
   $('#endTitle').style.color = win ? '#f2c14e' : '#ff7a6b';
   $('#endStats').innerHTML = (win ? 'Kamu yang terakhir bertahan di pulau.' : 'Kamu tersingkir. Coba lagi!') +
-    `<br>Eliminasi: <b>${player.kills}</b> · Waktu bertahan: <b>${mins}:${secs}</b> · Kesulitan: ${diff.name}`;
+    `<br>Eliminasi: <b>${player.kills}</b> · Waktu bertahan: <b>${mins}:${secs}</b> · Kesulitan: ${diff.name}<br>+${xp} XP`;
   $('#end').classList.remove('hidden');
   $('#touchUI').classList.add('hidden');
   touch.move = touch.look = null; touch.fire = false;
@@ -254,7 +257,9 @@ function loop(now) {
   last = now;
   try {
     for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > WORLD + 600) c.position.x = -600; }
-    if (state !== 'menu' && entities) {
+    if (state === 'lobby') {
+      updateLobby(dt);
+    } else if (state !== 'menu' && entities) {
       update(dt);
       updateCamera(dt);
       syncScene(dt);
@@ -269,8 +274,9 @@ function loop(now) {
       if (zone) { zoneWall.visible = false; nextRing.visible = false; }
     }
     if (state !== 'menu') zoneWall.visible = true;
-    renderer.render(scene, camera);
+    if (state !== 'lobby') renderer.render(scene, camera);
     drawHUD();
+    $('#tOpt').classList.toggle('hidden', state !== 'play');
     updateHtmlHud(dt);
     $('#lockHint').classList.toggle('hidden', !(state === 'play' && !isTouch && !pointerLocked && !lockFailed && player && player.alive && !bagOpen));
     $('#rotate').classList.toggle('hidden', !(isTouch && innerHeight > innerWidth));
@@ -341,7 +347,7 @@ let lastLookT = 0;
 function look(dx, dy, mul) {
   if (state !== 'play' || !player || !player.alive || bagOpen) return;
   if (Math.abs(dx) > 1) lastLookT = performance.now();
-  const zoomMul = curFov / 72;
+  const zoomMul = curFov / 72 * opts.sens * (player.ads ? opts.ads : 1);
   player.angle += dx * SENS * mul * zoomMul;
   pitch = clamp(pitch - dy * SENS * mul * zoomMul, -1.3, 1.1);
 }
@@ -430,6 +436,7 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
   const drag = { id: null, x: 0, y: 0 };
   btn.addEventListener('touchstart', (e) => {
     e.preventDefault(); e.stopPropagation();
+    if (editing) return;
     if (state !== 'play' || !player.alive) return;
     const t = e.changedTouches[0]; drag.id = t.identifier; drag.x = t.clientX; drag.y = t.clientY;
     switch (act) {
@@ -486,11 +493,7 @@ for (const b of document.querySelectorAll('.diff button')) {
 try { $('#nameInput').value = localStorage.getItem('zt_name') || 'Pemain'; } catch (e) {}
 $('#startBtn').addEventListener('click', startGame);
 $('#againBtn').addEventListener('click', startGame);
-$('#menuBtn').addEventListener('click', () => {
-  state = 'menu';
-  $('#end').classList.add('hidden');
-  $('#menu').classList.remove('hidden');
-});
+$('#menuBtn').addEventListener('click', enterLobby);
 
 // world behind the menu
 newWorld();

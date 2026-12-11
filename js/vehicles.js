@@ -251,7 +251,7 @@ let eng = null;
 function startEngine() {
   if (!actx || muted || eng) return;
   const t = actx.currentTime;
-  const out = actx.createGain(); out.gain.value = 0; out.connect(actx.destination);
+  const out = actx.createGain(); out.gain.value = 0; out.connect(AOUT);
   const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 2; lp.connect(out);
   const o1 = actx.createOscillator(); o1.type = 'sawtooth';
   const o2 = actx.createOscillator(); o2.type = 'square';
@@ -266,7 +266,7 @@ function startEngine() {
   const sk = actx.createBufferSource(); sk.buffer = noiseBuf; sk.loop = true;
   const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 6;
   const skg = actx.createGain(); skg.gain.value = 0;
-  sk.connect(bp); bp.connect(skg); skg.connect(actx.destination);
+  sk.connect(bp); bp.connect(skg); skg.connect(AOUT);
   o1.frequency.value = 30; o2.frequency.value = 15;
   for (const n of [o1, o2, nz, sk]) n.start(t);
   // starter crank then idle

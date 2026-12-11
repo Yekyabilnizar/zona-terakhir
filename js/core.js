@@ -16,11 +16,11 @@ renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = MOBILE ? T.BasicShadowMap : T.PCFSoftShadowMap;
 const camera = new T.PerspectiveCamera(70, 1, 0.08, 1400);
-let W = 0, H = 0, DPR = 1;
+let W = 0, H = 0, DPR = 1, gfxDpr = MOBILE ? 1.25 : 1.75;
 function resize() {
   W = innerWidth; H = innerHeight;
   DPR = Math.min(window.devicePixelRatio || 1, 2);
-  renderer.setPixelRatio(Math.min(DPR, MOBILE ? 1.25 : 1.75));
+  renderer.setPixelRatio(Math.min(DPR, gfxDpr));
   renderer.setSize(W, H, false);
   glCanvas.style.width = W + 'px'; glCanvas.style.height = H + 'px';
   hudCanvas.width = W * DPR; hudCanvas.height = H * DPR;

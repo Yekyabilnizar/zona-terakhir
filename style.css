@@ -70,3 +70,79 @@ body.driving #touchUI .combat { display: none; }
 #tLeft { left: 22px; }
 #tRight { left: 130px; }
 body.driving #tCar { right: 30px; bottom: auto; top: 200px; }
+
+/* ---------- login / lobby ---------- */
+.tiny { font-size: 11px; color: #8c9bb2; margin: 6px 0 0; }
+#lobby { position: fixed; inset: 0; z-index: 18; pointer-events: none; }
+#lobby > * { pointer-events: auto; }
+.lbTop { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 12px 14px; background: linear-gradient(rgba(6,10,16,.75), rgba(6,10,16,0)); pointer-events: none; }
+.lbTop > * { pointer-events: auto; }
+.lbName { display: flex; gap: 10px; align-items: center; }
+.lbName b { display: block; font-size: 18px; }
+.lbName small { color: #9fb0c8; font-size: 11px; }
+.lvl { width: 42px; height: 42px; border-radius: 50%; background: #e0922b; color: #1b1205; font-weight: 800; font-size: 18px; display: flex; align-items: center; justify-content: center; border: 2px solid #ffd08a; }
+.xpbar { width: 150px; height: 5px; background: rgba(255,255,255,.15); border-radius: 3px; margin-top: 3px; overflow: hidden; }
+.xpbar i { display: block; height: 100%; width: 0; background: #f2c14e; }
+.lbBtns { display: flex; gap: 8px; }
+.lbLeft { position: absolute; left: 14px; top: 78px; width: 250px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100% - 90px); overflow: auto; }
+.lbRight { position: absolute; right: 14px; bottom: 14px; width: 280px; display: flex; flex-direction: column; gap: 4px; }
+.card { background: rgba(16, 22, 32, 0.82); border: 1px solid #34425a; border-radius: 10px; padding: 10px 12px; }
+.card.help { margin: 0; }
+.cardT { font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: #f2c14e; font-weight: 700; margin-bottom: 8px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stats div { background: rgba(255,255,255,.05); border-radius: 6px; padding: 6px 8px; }
+.stats b { display: block; font-size: 20px; }
+.stats span { font-size: 11px; color: #9fb0c8; }
+.wideBtn { width: 100%; }
+.mode { font-size: 14px; margin-bottom: 4px; }
+button.play { margin: 6px 0 0; font-size: 26px; padding: 16px; }
+@media (max-height: 460px) {
+  .lbLeft { top: 66px; width: 215px; gap: 6px; }
+  .card { padding: 7px 9px; }
+  .stats b { font-size: 16px; }
+  .lbRight { width: 240px; bottom: 8px; }
+  button.play { font-size: 22px; padding: 11px; }
+  .lbTop { padding: 8px 10px; }
+}
+
+/* ---------- options ---------- */
+.panel.opt { max-width: 520px; text-align: left; }
+.opt h2 { margin: 0 0 10px; color: #f2c14e; letter-spacing: 2px; }
+.opt .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.opt .row > span { flex: 0 0 170px; font-size: 14px; color: #cfd8e6; }
+.opt .row input[type=range] { flex: 1; margin: 0; padding: 0; accent-color: #e0922b; }
+.opt .row em { flex: 0 0 44px; text-align: right; font-style: normal; color: #f2c14e; font-size: 13px; }
+.seg { display: flex; gap: 4px; flex: 1; }
+.seg button { flex: 1; padding: 7px 6px; font-size: 13px; }
+.seg button.active { background: #3d6fd6; border-color: #6c95ee; }
+.optBtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+button.primary { background: #e0922b; border-color: #ffbe5c; color: #1b1205; }
+button.danger { background: #8a2c24; border-color: #c95a4f; margin-right: auto; }
+#tOpt { position: fixed; left: 10px; top: 92px; z-index: 8; width: 40px; height: 34px; padding: 0; font-size: 18px; background: rgba(20, 26, 36, 0.6); }
+
+/* ---------- button layout editor ---------- */
+#layoutBar { position: fixed; left: 0; right: 0; top: 0; z-index: 30; display: flex; justify-content: center; padding: 6px; pointer-events: none; }
+.lbar { pointer-events: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(16, 22, 32, 0.95); border: 1px solid #3b4a63; border-radius: 10px; padding: 6px 10px; max-width: 98vw; }
+.lbar .seg { flex: 0 0 auto; }
+.lbar button { padding: 6px 10px; font-size: 13px; }
+.lsel { font-size: 12px; color: #9fb0c8; min-width: 120px; }
+.lsz { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; }
+.lsz input { width: 110px; margin: 0; padding: 0; accent-color: #e0922b; }
+body.editing #touchUI { display: block !important; }
+body.editing #touchUI .t { cursor: grab; outline: 1px dashed rgba(255,255,255,.5); }
+body.editing #touchUI .t.sel { outline: 2px solid #f2c14e; box-shadow: 0 0 12px #f2c14e; }
+body.editing.foot #touchUI .combat, body.editing.foot #tBag, body.editing.foot #tView, body.editing.foot #tCar { display: block !important; }
+body.editing.foot #touchUI .drive { display: none !important; }
+body.editing.drive #touchUI .drive, body.editing.drive #tCar, body.editing.drive #tBag, body.editing.drive #tView { display: block !important; }
+body.editing.drive #touchUI .combat { display: none !important; }
+#editShade { position: fixed; inset: 0; z-index: 6; background: rgba(8,12,20,.35); }
+#editShade .stickHint { position: absolute; left: 4%; bottom: 12%; width: 32%; height: 50%; border: 2px dashed rgba(255,255,255,.25); border-radius: 16px; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.5); font-size: 13px; text-align: center; }
+body.editing #lobby, body.editing #end, body.editing #tOpt { display: none !important; }
+@media (max-height: 460px) {
+  .panel.opt { padding: 12px 16px; }
+  .opt h2 { font-size: 18px; margin-bottom: 4px; }
+  .opt .row { padding: 4px 0; }
+  .opt .row > span { font-size: 12px; flex-basis: 150px; }
+  .seg button, .opt .row > button { padding: 5px 8px; font-size: 12px; }
+  .optBtns { margin-top: 8px; }
+}
