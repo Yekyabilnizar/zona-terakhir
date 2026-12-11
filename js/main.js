@@ -5,7 +5,7 @@ const keys = {};
 const mouse = { down: false, firedThisPress: false, rightDownT: 0 };
 let adsHold = false, adsToggle = false;
 let isTouch = false, pointerLocked = false, lockFailed = false;
-const touch = { move: null, look: null, fire: false, sprint: false, ads: false };
+const touch = { move: null, look: null, fire: false, sprint: false, ads: false, gas: false, brake: false };
 
 function camForward() {
   return { x: Math.cos(pitch) * Math.cos(player.angle), y: Math.cos(pitch) * Math.sin(player.angle), h: Math.sin(pitch) };
@@ -84,6 +84,7 @@ function focusEntity() {
   return spectate || player;
 }
 const tmpV = new T.Vector3();
+const camSmooth = { x: 0, y: 0, h: 0, init: false };
 function updateCamera(dt) {
   const f = focusEntity();
   const isMe = f === player && player.alive;
@@ -120,6 +121,12 @@ function updateCamera(dt) {
     py = headY + (-fy * dist + ry * sideOff) * t;
     ph = Math.max(0.25, headH + (-fh * dist + up) * t);
   }
+  // smooth camera position (third person only) so movement doesn't feel rigid
+  if (!fpMode && camSmooth.init) {
+    const k = 1 - Math.exp(-dt * (f.vehicle ? 10 : 22));
+    px = lerp(camSmooth.x, px, k); py = lerp(camSmooth.y, py, k); ph = lerp(camSmooth.h, ph, k);
+  }
+  camSmooth.x = px; camSmooth.y = py; camSmooth.h = ph; camSmooth.init = true;
   const sh = camShake;
   camera.position.set(px + rand(-sh, sh), ph + rand(-sh, sh), py + rand(-sh, sh));
   tmpV.set(camera.position.x + fx * 10, camera.position.y + fh * 10, camera.position.z + fy * 10);
@@ -137,8 +144,11 @@ function syncScene(dt) {
     e.mesh.visible = !far;
     if (far) continue;
     e.mesh.position.set(e.x, e.jy, e.y);
-    e.mesh.rotation.y = Math.PI / 2 - e.angle;
-    if (e.vehicle) e.mesh.rotation.y = Math.PI / 2 - e.vehicle.angle;
+    // bots turn their body smoothly; the player follows the camera directly
+    if (e.visYaw === undefined) e.visYaw = e.angle;
+    e.visYaw += angDiff(e.visYaw, e.vehicle ? e.vehicle.angle : e.angle) * (e === player ? 1 : Math.min(1, dt * 12));
+    e.mesh.rotation.y = Math.PI / 2 - e.visYaw;
+    if (!e.alive) e.spd = 0;
     syncGunModel(u, e);
     poseHuman(u, e, dt);
     u.head.visible = !(e === player && fpMode);
@@ -185,7 +195,7 @@ function startGame() {
   spawnAll(name);
   initZone();
   gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.06; recoilKick = 0; dmgFlash = 0;
-  adsToggle = adsHold = false; mapOpen = false; toggleBag(false);
+  adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false;
   touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null;
   document.querySelectorAll('#touchUI .t').forEach((x) => x.classList.remove('on'));
   state = 'play';
@@ -239,6 +249,7 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   try {
+    for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > WORLD + 600) c.position.x = -600; }
     if (state !== 'menu' && entities) {
       update(dt);
       updateCamera(dt);
@@ -279,7 +290,7 @@ document.addEventListener('pointerlockerror', () => { lockFailed = true; });
 function interact() {
   if (!player.alive) return;
   if (player.vehicle) { exitVehicle(player); return; }
-  const c = nearestCar(player, 3.6);
+  const c = nearestCar(player, 5);
   const items = nearbyLoot(player, 2.4).filter((l) => l.type === 'weapon' || !lootWanted(player, l));
   if (c && (!items.length || d2(player.x, player.y, c.x, c.y) < d2(player.x, player.y, items[0].x, items[0].y))) { enterVehicle(player, c); return; }
   if (items.length) playerTake(items[0]);
@@ -429,8 +440,15 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
       case 'bag': toggleBag(); break;
       case 'view': fppView = !fppView; btn.classList.toggle('on', fppView); break;
       case 'car': interactCar(); break;
+      case 'gas': touch.gas = true; btn.classList.add('on'); break;
+      case 'brake': touch.brake = true; btn.classList.add('on'); break;
     }
   }, { passive: false });
+  if (act === 'gas' || act === 'brake') {
+    const stop = () => { touch[act] = false; btn.classList.remove('on'); };
+    btn.addEventListener('touchend', stop);
+    btn.addEventListener('touchcancel', stop);
+  }
   if (act === 'fire') {
     btn.addEventListener('touchmove', (e) => {
       e.preventDefault();
@@ -447,7 +465,7 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
 }
 function interactCar() {
   if (player.vehicle) exitVehicle(player);
-  else { const c = nearestCar(player, 3.6); if (c) enterVehicle(player, c); }
+  else { const c = nearestCar(player, 5); if (c) enterVehicle(player, c); }
 }
 if (MOBILE) enableTouch();
 

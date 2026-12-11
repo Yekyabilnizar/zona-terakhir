@@ -61,3 +61,9 @@ body.touch .slot .a b { font-size: 13px; }
 body.touch #pick { left: auto; right: 270px; top: 22%; }
 
 #lockHint { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 8px 14px; border-radius: 8px; font-size: 14px; pointer-events: none; z-index: 4; }
+#touchUI .drive { display: none; }
+body.driving #touchUI .drive { display: block; }
+body.driving #touchUI .combat { display: none; }
+#tGas { right: 30px; bottom: 60px; background: rgba(40, 120, 60, 0.55); }
+#tBrake { right: 140px; bottom: 40px; background: rgba(150, 60, 40, 0.5); }
+body.driving #tCar { right: 30px; bottom: auto; top: 200px; }

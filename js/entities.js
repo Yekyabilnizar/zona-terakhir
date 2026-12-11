@@ -337,22 +337,33 @@ function collide(e) {
   for (const c of cars) collideWithCar(e, c);
 }
 function move(e, mx, my, dt) {
-  const len = Math.hypot(mx, my);
-  if (len > 1) { mx /= len; my /= len; }
-  e.moving = len > 0.1;
+  let len = Math.hypot(mx, my);
+  if (len > 1) { mx /= len; my /= len; len = 1; }
+  const wants = len > 0.1;
   const canRun = e.posture === 'stand' && !e.ads && e.healT <= 0 && e.stamina > 0 && !(!e.sprinting && e.stamina < 15);
-  e.sprinting = e.wantSprint && e.moving && canRun;
-  if (e.sprinting) e.stamina = Math.max(0, e.stamina - 14 * dt);
-  else e.stamina = Math.min(100, e.stamina + (e.moving ? 8 : 15) * dt);
+  e.sprinting = e.wantSprint && wants && canRun;
+  if (e.sprinting) e.stamina = Math.max(0, e.stamina - 12 * dt);
+  else e.stamina = Math.min(100, e.stamina + (wants ? 8 : 15) * dt);
   const postureMul = e.posture === 'crouch' ? 0.6 : e.posture === 'prone' ? 0.22 : 1;
   const boostMul = e.boost > 60 ? 1.06 : 1;
   const speed = 4.7 * postureMul * boostMul * (e.healT > 0 ? 0.4 : 1) * (e.reloadT > 0 ? 0.85 : 1) * (e.sprinting ? 1.45 : 1) * (e.ads ? 0.55 : 1);
+  // smooth acceleration instead of instant start/stop
+  const tvx = mx * speed, tvy = my * speed;
+  const acc = Math.min(1, dt * (wants ? 8 : 11) * (e.jy > 0 ? 0.25 : 1));
+  e.mvx = (e.mvx || 0) + (tvx - (e.mvx || 0)) * acc;
+  e.mvy = (e.mvy || 0) + (tvy - (e.mvy || 0)) * acc;
   const ox = e.x, oy = e.y;
-  e.x += mx * speed * dt * len;
-  e.y += my * speed * dt * len;
+  e.x += e.mvx * dt;
+  e.y += e.mvy * dt;
   collide(e);
   e.vx = (e.x - ox) / dt; e.vy = (e.y - oy) / dt;
-  if (e.moving) e.walkPh += dt * (e.sprinting ? 11 : e.posture === 'prone' ? 4 : 8) * Math.min(1, len + 0.3);
+  e.spd = Math.hypot(e.vx, e.vy);
+  e.moving = e.spd > 0.4;
+  if (e.moving) e.walkPh += dt * e.spd * (e.posture === 'prone' ? 2.2 : e.posture === 'crouch' ? 2.6 : 1.85);
+  // turn rate (for leaning)
+  const da = angDiff(e.prevAngle === undefined ? e.angle : e.prevAngle, e.angle);
+  e.turnRate = lerp(e.turnRate || 0, da / dt, Math.min(1, dt * 8));
+  e.prevAngle = e.angle;
   if (e.jy > 0 || e.jv > 0) {
     e.jv -= 20 * dt; e.jy += e.jv * dt;
     if (e.jy <= 0) { e.jy = 0; e.jv = 0; }

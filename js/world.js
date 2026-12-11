@@ -165,6 +165,15 @@ function generateMap() {
     addObs({ kind: 'circle', x, y, r, ht: tree ? 9 : r * 1.15, type: tree ? 'tree' : 'rock', s: tree ? rand(0.8, 1.35) : 1, pine: Math.random() < 0.45 });
     round++;
   }
+  // power poles along one side of each road
+  for (const r of roads) {
+    const len = r.horiz ? r.w : r.h;
+    for (let a = 12; a < len - 12; a += 32) {
+      const x = r.horiz ? r.x + a : r.x - 1.2, y = r.horiz ? r.y - 1.2 : r.y + a;
+      if (!circleFree(x, y, 0.8)) continue;
+      addObs({ kind: 'circle', x, y, r: 0.14, ht: 8, type: 'pole', horiz: r.horiz });
+    }
+  }
   for (const o of obstacles) gridAdd(o);
   tries = 0;
   while (bushes.length < 320 && tries++ < 6000) {
@@ -273,6 +282,31 @@ function buildWorldMeshes() {
   instanced(GEO.box, MAT.concrete, byMat('concrete'), rectSet);
   instanced(GEO.box, MAT.container, byMat('container'), (o, d) => { rectSet(o, d); return new T.Color(o.color); });
   instanced(GEO.box, MAT.glass, buildings.windows, (w, d) => { d.position.set(w.x + w.w / 2, 1.55, w.y + w.h / 2); d.scale.set(Math.max(w.w, 0.05) * (w.w > w.h ? 0.92 : 0.3), 1.1, Math.max(w.h, 0.05) * (w.h > w.w ? 0.92 : 0.3)); }, false);
+  const poles = obstacles.filter((o) => o.type === 'pole');
+  const poleMat = std({ color: 0x6b5a46, roughness: 0.9 });
+  instanced(GEO.cyl, poleMat, poles, (o, d) => { d.position.set(o.x, 4, o.y); d.scale.set(0.13, 8, 0.13); });
+  instanced(GEO.box, poleMat, poles, (o, d) => { d.position.set(o.x, 7.4, o.y); d.scale.set(o.horiz ? 0.12 : 1.6, 0.12, o.horiz ? 1.6 : 0.12); });
+  // wires between consecutive poles
+  const wirePts = [];
+  for (let i = 1; i < poles.length; i++) {
+    const a = poles[i - 1], b = poles[i];
+    if (a.horiz !== b.horiz || Math.hypot(a.x - b.x, a.y - b.y) > 40) continue;
+    for (const off of [-0.7, 0.7]) {
+      const ox = a.horiz ? 0 : off, oy = a.horiz ? off : 0;
+      for (let k = 0; k < 8; k++) {
+        const t0 = k / 8, t1 = (k + 1) / 8;
+        const sag = (t) => 7.45 - Math.sin(t * Math.PI) * 0.6;
+        wirePts.push(new T.Vector3(lerp(a.x, b.x, t0) + ox, sag(t0), lerp(a.y, b.y, t0) + oy), new T.Vector3(lerp(a.x, b.x, t1) + ox, sag(t1), lerp(a.y, b.y, t1) + oy));
+      }
+    }
+  }
+  if (wirePts.length) worldGroup.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(wirePts), new T.LineBasicMaterial({ color: 0x222222 })));
+  // dirt patches around houses and under some trees
+  const dirt = [];
+  for (const b of buildings) dirt.push({ x: b.x + b.w / 2, y: b.y + b.h / 2, w: b.w + rand(4, 8), h: b.h + rand(4, 8) });
+  for (let i = 0; i < 70; i++) dirt.push({ x: rand(10, WORLD - 10), y: rand(10, WORLD - 10), w: rand(4, 12), h: rand(4, 12), r: rand(0, 3) });
+  const dirtMat = std({ color: 0x7a6a4a, roughness: 1, transparent: true, opacity: 0.55, depthWrite: false });
+  instanced(new T.CircleGeometry(0.5, 14), dirtMat, dirt, (o, d) => { d.position.set(o.x, 0.012, o.y); d.rotation.set(-Math.PI / 2, 0, o.r || 0); d.scale.set(o.w, o.h, 1); }, false);
   const trees = obstacles.filter((o) => o.type === 'tree');
   instanced(GEO.trunk, MAT.trunk, trees, (o, d) => { d.position.set(o.x, 2.4 * o.s, o.y); d.scale.set(1, 4.8 * o.s, 1); });
   const g1 = new T.Color(0x3a6e30), g2 = new T.Color(0x4f8a3a), g3 = new T.Color(0x2c5e2e), p1 = new T.Color(0x2a5232), p2 = new T.Color(0x33603a);
@@ -285,9 +319,9 @@ function buildWorldMeshes() {
   const b1 = new T.Color(0x4a8236), b2 = new T.Color(0x3a7032), b3 = new T.Color(0x5a8a3a);
   instanced(GEO.bush, MAT.bush, bushes, (b, d) => { d.position.set(b.x, b.r * 0.5, b.y); d.scale.set(b.r, b.r * 0.8, b.r); return pick([b1, b2, b3]); }, false);
   // small grass tufts for texture near the ground (desktop only)
-  if (!MOBILE) {
+  {
     const tufts = [];
-    for (let i = 0; i < 9000; i++) {
+    for (let i = 0; i < (MOBILE ? 5000 : 16000); i++) {
       const x = rand(2, WORLD - 2), y = rand(2, WORLD - 2);
       if (onRoad(x, y, 0.5)) continue;
       tufts.push({ x, y, s: rand(0.5, 1.1) });

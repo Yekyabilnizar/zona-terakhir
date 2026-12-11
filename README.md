@@ -36,7 +36,7 @@ python3 -m http.server 8000
 | Mobil | W/S gas-rem, A/D belok, Spasi rem tangan, F turun |
 
 ### HP / Tablet (mode landscape)
-Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan untuk melihat. Tombol TEMBAK ada di kanan dan kiri. Tombol lainnya: BIDIK, Lompat, Jongkok, Tiarap, Isi, Obat, Lari, Tas, FPP/TPP, dan Naik mobil (muncul saat dekat mobil). Ketuk minimap untuk membuka peta besar.
+Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan untuk melihat. Tombol TEMBAK ada di kanan dan kiri. Tombol lainnya: BIDIK, Lompat, Jongkok, Tiarap, Isi, Obat, Lari, Tas, FPP/TPP, dan Naik mobil (muncul saat dekat mobil). Saat menyetir: joystick kiri untuk belok, tombol GAS dan REM di kanan. Ketuk minimap untuk membuka peta besar.
 
 ## Fitur
 - Pulau 500×500 m yang diacak tiap ronde: jalan raya, kota dengan rumah berjendela dan beratap, kontainer, peti, pohon, batu, semak

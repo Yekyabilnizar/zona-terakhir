@@ -103,66 +103,90 @@ function cap(mat, r, len) { const m = new T.Mesh(new T.CapsuleGeometry(r, len, 4
 
 function buildHuman(opts) {
   const mats = {
-    skin: std({ color: opts.skin, roughness: 0.75 }),
-    shirt: std({ color: opts.shirt, roughness: 0.9, emissive: 0xff2200, emissiveIntensity: 0 }),
+    skin: std({ color: opts.skin, roughness: 0.7 }),
+    shirt: std({ color: opts.shirt, roughness: 0.92, emissive: 0xff2200, emissiveIntensity: 0 }),
     pants: std({ color: opts.pants, roughness: 0.95 }),
-    boot: std({ color: 0x241c15, roughness: 0.8 }),
-    vest: std({ color: 0x3e4a33, roughness: 0.85 }),
-    helmet: std({ color: 0x4a5236, roughness: 0.6, metalness: 0.15 }),
+    boot: std({ color: 0x2a2018, roughness: 0.75 }),
+    sole: std({ color: 0x111111, roughness: 0.9 }),
+    vest: std({ color: 0x46503a, roughness: 0.88 }),
+    strap: std({ color: 0x2b2f26, roughness: 0.9 }),
+    helmet: std({ color: 0x4d553a, roughness: 0.55, metalness: 0.15 }),
     hair: std({ color: opts.hair, roughness: 1 }),
-    glove: std({ color: 0x2a2620, roughness: 0.9 }),
+    glove: std({ color: 0x262420, roughness: 0.85 }),
     pack: std({ color: 0x5a5036, roughness: 0.9 }),
+    eye: std({ color: 0xf2f2f2, roughness: 0.4 }),
+    iris: std({ color: 0x2a1c12, roughness: 0.3 }),
+    lip: std({ color: new T.Color(opts.skin).multiplyScalar(0.78), roughness: 0.6 }),
   };
-  const root = new T.Group();           // positioned in world, yaw
-  const body = new T.Group();           // posture rotation (prone/dead)
-  root.add(body);
+  const S = GEO.sphere;
+  const root = new T.Group();
+  const body = new T.Group(); root.add(body);
   const hips = new T.Group(); hips.position.y = 0.95; body.add(hips);
-  hips.add(Object.assign(part(GEO.box, mats.pants, 0.34, 0.2, 0.22, 0, 0, 0)));
-  // belt
-  hips.add(part(GEO.box, mats.boot, 0.35, 0.04, 0.23, 0, 0.09, 0));
-  const spine = new T.Group(); spine.position.y = 0.1; hips.add(spine);
-  const torso = part(GEO.box, mats.shirt, 0.38, 0.5, 0.23, 0, 0.26, 0); spine.add(torso);
-  // chest taper
-  spine.add(part(GEO.box, mats.shirt, 0.42, 0.18, 0.24, 0, 0.44, 0));
+  hips.add(part(S, mats.pants, 0.165, 0.11, 0.115, 0, -0.01, 0));
+  hips.add(part(GEO.cyl, mats.strap, 0.16, 0.045, 0.115, 0, 0.07, 0));                   // belt
+  hips.add(part(GEO.box, mats.strap, 0.07, 0.08, 0.05, 0.13, 0.02, 0.07));               // pouch
+  hips.add(part(GEO.box, mats.strap, 0.05, 0.12, 0.06, -0.17, -0.02, 0, 0, 0, 0.1));     // holster
+  const spine = new T.Group(); spine.position.y = 0.07; hips.add(spine);
+  const abd = cap(mats.shirt, 0.135, 0.12); abd.scale.z = 0.78; abd.position.y = 0.12; spine.add(abd);
+  const chest = cap(mats.shirt, 0.165, 0.12); chest.scale.set(1.12, 1, 0.72); chest.position.y = 0.33; spine.add(chest);
+  spine.add(part(S, mats.shirt, 0.08, 0.075, 0.075, -0.2, 0.43, 0));                     // shoulders
+  spine.add(part(S, mats.shirt, 0.08, 0.075, 0.075, 0.2, 0.43, 0));
+  spine.add(part(GEO.cyl, mats.shirt, 0.075, 0.05, 0.065, 0, 0.5, 0));                   // collar
   const vest = new T.Group(); spine.add(vest);
-  vest.add(part(GEO.box, mats.vest, 0.4, 0.42, 0.27, 0, 0.3, 0));
-  vest.add(part(GEO.box, mats.vest, 0.1, 0.1, 0.05, -0.1, 0.2, 0.14));
-  vest.add(part(GEO.box, mats.vest, 0.1, 0.1, 0.05, 0.1, 0.2, 0.14));
+  const vb = cap(mats.vest, 0.17, 0.16); vb.scale.set(1.12, 1, 0.8); vb.position.y = 0.3; vest.add(vb);
+  for (const x of [-0.09, 0, 0.09]) vest.add(part(GEO.box, mats.vest, 0.075, 0.1, 0.05, x, 0.2, 0.135));
+  vest.add(part(GEO.box, mats.strap, 0.05, 0.3, 0.02, -0.12, 0.38, 0.12, 0.1, 0, 0));
+  vest.add(part(GEO.box, mats.strap, 0.05, 0.3, 0.02, 0.12, 0.38, 0.12, 0.1, 0, 0));
   const pack = new T.Group(); spine.add(pack);
-  pack.add(part(GEO.box, mats.pack, 0.28, 0.36, 0.14, 0, 0.32, -0.19));
-  pack.add(part(GEO.box, mats.boot, 0.3, 0.05, 0.17, 0, 0.12, -0.2));
-  const neck = part(GEO.cyl, mats.skin, 0.06, 0.1, 0.06, 0, 0.58, 0); spine.add(neck);
-  const head = new T.Group(); head.position.y = 0.72; spine.add(head);
-  head.add(part(GEO.sphere, mats.skin, 0.105, 0.125, 0.115, 0, 0, 0));
-  head.add(part(GEO.box, mats.skin, 0.03, 0.04, 0.03, 0, -0.01, 0.115));                // nose
-  head.add(part(GEO.box, mats.skin, 0.13, 0.06, 0.08, 0, -0.08, 0.05));                 // jaw
-  head.add(part(GEO.sphere, mats.boot, 0.014, 0.014, 0.01, -0.04, 0.025, 0.105));       // eyes
-  head.add(part(GEO.sphere, mats.boot, 0.014, 0.014, 0.01, 0.04, 0.025, 0.105));
-  head.add(part(GEO.sphere, mats.skin, 0.025, 0.035, 0.02, -0.105, 0, 0));              // ears
-  head.add(part(GEO.sphere, mats.skin, 0.025, 0.035, 0.02, 0.105, 0, 0));
-  const hair = part(GEO.sphere, mats.hair, 0.11, 0.09, 0.12, 0, 0.045, -0.01); head.add(hair);
+  const pk = cap(mats.pack, 0.13, 0.2); pk.scale.set(1.05, 1, 0.6); pk.position.set(0, 0.32, -0.19); pack.add(pk);
+  pack.add(part(GEO.cyl, mats.strap, 0.07, 0.26, 0.07, 0, 0.5, -0.19, 0, 0, Math.PI / 2));   // bedroll
+  pack.add(part(GEO.box, mats.strap, 0.04, 0.34, 0.02, -0.11, 0.36, 0.11));
+  pack.add(part(GEO.box, mats.strap, 0.04, 0.34, 0.02, 0.11, 0.36, 0.11));
+  const neck = part(GEO.cyl, mats.skin, 0.055, 0.1, 0.055, 0, 0.55, 0.005); spine.add(neck);
+  const head = new T.Group(); head.position.set(0, 0.68, 0.01); spine.add(head);
+  head.add(part(S, mats.skin, 0.1, 0.118, 0.11, 0, 0.01, -0.005));                       // skull
+  head.add(part(S, mats.skin, 0.082, 0.07, 0.088, 0, -0.055, 0.025));                     // jaw / cheeks
+  head.add(part(S, mats.skin, 0.03, 0.025, 0.03, 0, -0.1, 0.06));                        // chin
+  head.add(part(GEO.box, mats.skin, 0.026, 0.045, 0.04, 0, -0.012, 0.11, -0.25, 0, 0));   // nose
+  head.add(part(GEO.box, mats.lip, 0.045, 0.01, 0.01, 0, -0.06, 0.1));                   // mouth
+  for (const x of [-0.037, 0.037]) {
+    head.add(part(S, mats.eye, 0.017, 0.011, 0.008, x, 0.018, 0.097));
+    head.add(part(S, mats.iris, 0.008, 0.008, 0.006, x, 0.018, 0.103));
+    head.add(part(GEO.box, mats.hair, 0.038, 0.009, 0.012, x, 0.042, 0.1, 0, 0, x > 0 ? -0.12 : 0.12));
+    head.add(part(S, mats.skin, 0.016, 0.03, 0.022, x * 2.75, 0, -0.005));               // ears
+  }
+  const hair = part(S, mats.hair, 0.106, 0.1, 0.115, 0, 0.04, -0.015); head.add(hair);
   const helmet = new T.Group(); head.add(helmet);
-  helmet.add(part(new T.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), mats.helmet, 0.135, 0.12, 0.145, 0, 0.02, -0.005));
-  helmet.add(part(GEO.box, mats.helmet, 0.27, 0.025, 0.3, 0, 0.02, -0.005));
-  // arms: aim group rotates with pitch
-  const aim = new T.Group(); aim.position.y = 0.48; spine.add(aim);
+  helmet.add(part(new T.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 1.85), mats.helmet, 0.128, 0.128, 0.14, 0, 0.025, -0.01));
+  helmet.add(part(GEO.box, mats.strap, 0.012, 0.09, 0.012, -0.095, -0.05, 0.02));
+  helmet.add(part(GEO.box, mats.strap, 0.012, 0.09, 0.012, 0.095, -0.05, 0.02));
+  helmet.add(part(GEO.box, mats.strap, 0.07, 0.035, 0.03, 0, 0.09, 0.1));               // NV mount
+  const aim = new T.Group(); aim.position.y = 0.43; spine.add(aim);
   const mkArm = (side) => {
-    const sh = new T.Group(); sh.position.set(side * 0.24, 0, 0); aim.add(sh);
-    const up = cap(mats.shirt, 0.055, 0.2); up.position.y = -0.14; sh.add(up);
-    const el = new T.Group(); el.position.y = -0.29; sh.add(el);
-    const fo = cap(mats.skin, 0.045, 0.2); fo.position.y = -0.13; el.add(fo);
-    const hand = part(GEO.box, mats.glove, 0.06, 0.09, 0.05, 0, -0.27, 0); el.add(hand);
+    const sh = new T.Group(); sh.position.set(side * 0.215, 0, 0); aim.add(sh);
+    const up = cap(mats.shirt, 0.056, 0.19); up.position.y = -0.13; sh.add(up);
+    const el = new T.Group(); el.position.y = -0.28; sh.add(el);
+    const fo = cap(mats.shirt, 0.048, 0.17); fo.position.y = -0.12; el.add(fo);
+    el.add(part(GEO.cyl, mats.skin, 0.04, 0.05, 0.04, 0, -0.235, 0));                    // wrist
+    const hand = new T.Group(); hand.position.y = -0.29; el.add(hand);
+    hand.add(part(GEO.box, mats.glove, 0.05, 0.085, 0.035, 0, -0.01, 0));
+    hand.add(part(GEO.box, mats.glove, 0.018, 0.045, 0.02, side * -0.03, 0.005, 0.02, 0, 0, side * 0.5));
     return { sh, el, hand };
   };
   const armR = mkArm(-1), armL = mkArm(1);
-  const gunMount = new T.Group(); gunMount.position.set(-0.12, -0.06, 0.38); aim.add(gunMount);
+  const gunMount = new T.Group(); gunMount.position.set(-0.13, -0.05, 0.36); aim.add(gunMount);
   const mkLeg = (side) => {
-    const hip = new T.Group(); hip.position.set(side * 0.1, -0.06, 0); hips.add(hip);
-    const th = cap(mats.pants, 0.075, 0.3); th.position.y = -0.22; hip.add(th);
-    const kn = new T.Group(); kn.position.y = -0.44; hip.add(kn);
-    const sh = cap(mats.pants, 0.062, 0.3); sh.position.y = -0.2; kn.add(sh);
-    const boot = part(GEO.box, mats.boot, 0.1, 0.1, 0.24, 0, -0.42, 0.04); kn.add(boot);
-    return { hip, kn };
+    const hip = new T.Group(); hip.position.set(side * 0.09, -0.05, 0); hips.add(hip);
+    const th = cap(mats.pants, 0.082, 0.27); th.position.y = -0.21; hip.add(th);
+    hip.add(part(GEO.box, mats.pants, 0.05, 0.12, 0.09, side * 0.085, -0.2, 0.01));      // cargo pocket
+    const kn = new T.Group(); kn.position.y = -0.43; hip.add(kn);
+    kn.add(part(S, mats.strap, 0.06, 0.06, 0.04, 0, 0, 0.06));                           // knee pad
+    const shn = cap(mats.pants, 0.064, 0.29); shn.position.y = -0.2; kn.add(shn);
+    const foot = new T.Group(); foot.position.y = -0.43; kn.add(foot);
+    const bt = cap(mats.boot, 0.06, 0.14); bt.rotation.x = Math.PI / 2; bt.scale.set(1.05, 1, 0.9); bt.position.set(0, -0.01, 0.05); foot.add(bt);
+    foot.add(part(GEO.cyl, mats.boot, 0.068, 0.12, 0.068, 0, 0.04, 0));
+    foot.add(part(GEO.box, mats.sole, 0.11, 0.025, 0.27, 0, -0.065, 0.05));
+    return { hip, kn, foot };
   };
   const legR = mkLeg(-1), legL = mkLeg(1);
   root.userData = { mats, body, hips, spine, head, aim, armR, armL, legR, legL, gunMount, helmet, vest, pack, hair, gun: null, gunKey: '' };
@@ -175,50 +199,82 @@ function randomLook() {
 
 // pose the humanoid. posture: stand|crouch|prone|sit|dead
 function poseHuman(u, e, dt) {
-  const moving = e.moving, run = e.sprinting;
-  const k = Math.min(1, dt * 12);
-  let hipsY = 0.95, bodyRx = 0, spineRx = 0, legAmp = 0, kneeBase = 0, hipBase = 0;
-  if (e.posture === 'crouch') { hipsY = 0.62; hipBase = -1.15; kneeBase = 1.9; spineRx = 0.25; }
-  if (e.posture === 'prone') { hipsY = 0.2; bodyRx = Math.PI / 2; hipBase = 0; kneeBase = 0.1; }
-  if (e.posture === 'sit') { hipsY = 0.55; hipBase = -1.5; kneeBase = 1.4; }
-  if (e.posture === 'dead') { hipsY = 0.14; bodyRx = -Math.PI / 2; }
-  if (moving && e.posture !== 'sit' && e.posture !== 'dead') legAmp = e.posture === 'prone' ? 0.25 : run ? 0.95 : 0.6;
-  if (moving && e.posture === 'stand') spineRx = run ? 0.28 : 0.06;
+  const k = Math.min(1, dt * 10), kf = Math.min(1, dt * 16);
+  const spd = e.spd || 0;
+  const moving = spd > 0.4 && e.posture !== 'sit' && e.posture !== 'dead';
+  const run = e.sprinting;
+  const t = performance.now() / 1000;
+  // movement direction relative to facing (for strafing / walking backwards)
+  let rel = 0;
+  if (moving) rel = angDiff(e.angle, Math.atan2(e.vy, e.vx));
+  const back = Math.abs(rel) > Math.PI * 0.6;
+  let legYaw = back ? angDiff(Math.PI, rel) : rel;      // where the legs point relative to the chest
+  legYaw = clamp(legYaw, -0.9, 0.9);
+  if (!moving || e.posture === 'prone') legYaw = 0;
+  const dir = back ? -1 : 1;
+  let hipsY = 0.95, bodyRx = 0, spineRx = 0, legAmp = 0, kneeBase = 0.05, hipBase = 0;
+  if (e.posture === 'crouch') { hipsY = 0.6; hipBase = -1.2; kneeBase = 2.0; spineRx = 0.3; }
+  if (e.posture === 'prone') { hipsY = 0.18; bodyRx = Math.PI / 2; kneeBase = 0.1; }
+  if (e.posture === 'sit') { hipsY = 0.55; hipBase = -1.45; kneeBase = 1.35; }
+  if (e.posture === 'dead') { hipsY = 0.13; bodyRx = -Math.PI / 2; }
+  const strideK = clamp(spd / 4.7, 0, 1.5);
+  if (moving) legAmp = e.posture === 'prone' ? 0.35 : run ? 0.9 : 0.55 * Math.max(0.5, strideK);
+  if (moving && e.posture === 'stand') spineRx = run ? 0.32 : 0.07;
+  // jumping: tuck legs
+  if (e.jy > 0.05) { hipBase = -0.6; kneeBase = 1.0; legAmp = 0; }
   const ph = e.walkPh;
-  u.hips.position.y = lerp(u.hips.position.y, hipsY + (moving && e.posture === 'stand' ? Math.abs(Math.sin(ph)) * (run ? 0.06 : 0.03) : 0), k);
-  u.body.rotation.x = lerp(u.body.rotation.x, bodyRx, k);
-  u.spine.rotation.x = lerp(u.spine.rotation.x, spineRx, k);
-  const crouchWalk = e.posture === 'crouch' ? 0.5 : 1;
-  u.legR.hip.rotation.x = hipBase + Math.sin(ph) * legAmp * crouchWalk;
-  u.legL.hip.rotation.x = hipBase - Math.sin(ph) * legAmp * crouchWalk;
-  u.legR.kn.rotation.x = kneeBase + Math.max(0, Math.sin(ph + 1.6)) * legAmp * 1.3;
-  u.legL.kn.rotation.x = kneeBase + Math.max(0, Math.sin(ph + 1.6 + Math.PI)) * legAmp * 1.3;
+  const bob = moving && e.posture === 'stand' ? Math.abs(Math.sin(ph)) * (run ? 0.07 : 0.035) : 0;
+  const breathe = Math.sin(t * 2.2 + e.x) * 0.006;
+  u.hips.position.y = lerp(u.hips.position.y, hipsY + bob, kf);
+  u.hips.rotation.y = lerp(u.hips.rotation.y, -legYaw, k);
+  u.hips.rotation.z = moving && e.posture === 'stand' ? Math.sin(ph) * 0.05 : lerp(u.hips.rotation.z, 0, k);
+  u.body.rotation.x = lerp(u.body.rotation.x, bodyRx, Math.min(1, dt * 7));
+  u.spine.rotation.x = lerp(u.spine.rotation.x, spineRx + breathe, k);
+  u.spine.rotation.y = lerp(u.spine.rotation.y, legYaw, k);
+  // lean into turns
+  const turn = e.turnRate || 0;
+  u.spine.rotation.z = lerp(u.spine.rotation.z, clamp(turn * 0.04, -0.15, 0.15) * (moving ? 1 : 0.3), k);
+  const cw = e.posture === 'crouch' ? 0.55 : 1;
+  const sw = Math.sin(ph) * legAmp * cw * dir;
+  u.legR.hip.rotation.x = lerp(u.legR.hip.rotation.x, hipBase + sw, kf);
+  u.legL.hip.rotation.x = lerp(u.legL.hip.rotation.x, hipBase - sw, kf);
+  const kr = Math.max(0, Math.sin(ph + 1.7 * dir)) * legAmp * 1.4, kl = Math.max(0, Math.sin(ph + 1.7 * dir + Math.PI)) * legAmp * 1.4;
+  u.legR.kn.rotation.x = lerp(u.legR.kn.rotation.x, kneeBase + kr, kf);
+  u.legL.kn.rotation.x = lerp(u.legL.kn.rotation.x, kneeBase + kl, kf);
+  u.legR.foot.rotation.x = -u.legR.kn.rotation.x * 0.3 - u.legR.hip.rotation.x * 0.3;
+  u.legL.foot.rotation.x = -u.legL.kn.rotation.x * 0.3 - u.legL.hip.rotation.x * 0.3;
   // arms
   const armed = !!curWeapon(e);
   const P = e.posture === 'prone' ? 0 : (e.pitch || 0);
   const sprintNoAim = run && e.posture === 'stand';
-  u.aim.rotation.x = lerp(u.aim.rotation.x, e.posture === 'prone' ? -Math.PI / 2 - P * 0.6 : (sprintNoAim ? 0.5 : -P - spineRx), k);
-  if (e.posture === 'dead') {
-    u.armR.sh.rotation.set(-0.3, 0, -0.9); u.armL.sh.rotation.set(-0.3, 0, 0.9);
-    u.armR.el.rotation.x = u.armL.el.rotation.x = -0.2;
-  } else if (e.posture === 'sit') {
-    u.aim.rotation.x = 0;
-    u.armR.sh.rotation.set(-1.0, 0, 0.15); u.armL.sh.rotation.set(-1.0, 0, -0.15);
-    u.armR.el.rotation.x = u.armL.el.rotation.x = -0.4;
-  } else if (armed) {
-    u.armR.sh.rotation.set(-1.35, 0.0, 0.35); u.armR.el.rotation.x = -0.9;
-    u.armL.sh.rotation.set(-1.45, 0.0, -0.55); u.armL.el.rotation.x = -0.35;
+  const gunBob = moving ? Math.sin(ph * 2) * (run ? 0.06 : 0.025) : breathe * 2;
+  let aimX = e.posture === 'prone' ? -Math.PI / 2 - P * 0.5 : sprintNoAim ? 0.55 : -P - spineRx + gunBob;
+  if (e.reloadT > 0) aimX += 0.35;
+  u.aim.rotation.x = lerp(u.aim.rotation.x, aimX, kf);
+  u.aim.rotation.y = lerp(u.aim.rotation.y, sprintNoAim ? 0.5 : 0, k);
+  const setArm = (a, x, y, z, el) => {
+    a.sh.rotation.x = lerp(a.sh.rotation.x, x, kf); a.sh.rotation.y = lerp(a.sh.rotation.y, y, kf); a.sh.rotation.z = lerp(a.sh.rotation.z, z, kf);
+    a.el.rotation.x = lerp(a.el.rotation.x, el, kf);
+  };
+  if (e.posture === 'dead') { setArm(u.armR, -0.3, 0, -1.0, -0.2); setArm(u.armL, -0.3, 0, 1.0, -0.2); }
+  else if (e.posture === 'sit') { u.aim.rotation.x = 0; setArm(u.armR, -1.05, 0, 0.18, -0.45); setArm(u.armL, -1.05, 0, -0.18, -0.45); }
+  else if (e.healT > 0) { setArm(u.armR, -0.9, 0, 0.5, -1.4); setArm(u.armL, -0.9, 0, -0.5, -1.4); }
+  else if (armed) {
+    const pistol = curWeapon(e).id === 'p9';
+    if (pistol) { setArm(u.armR, -1.5, 0, 0.2, -0.15); setArm(u.armL, -1.5, 0, -0.35, -0.2); }
+    else { setArm(u.armR, -1.3, 0, 0.32, -0.95); setArm(u.armL, -1.45, 0, -0.55, -0.4); }
   } else {
-    const sw = moving ? Math.sin(ph) * legAmp * 0.8 : 0;
-    u.armR.sh.rotation.set(-sw, 0, 0.08); u.armL.sh.rotation.set(sw, 0, -0.08);
-    u.armR.el.rotation.x = u.armL.el.rotation.x = -0.3 - (run ? 0.8 : 0);
-    if (e.punchT > 0) { u.armR.sh.rotation.set(-1.5, 0, 0.1); u.armR.el.rotation.x = -0.1; }
+    const swing = moving ? Math.sin(ph) * legAmp * 0.9 * dir : Math.sin(t * 1.3) * 0.02;
+    setArm(u.armR, -swing, 0, 0.1, -0.25 - (run ? 0.9 : 0.15));
+    setArm(u.armL, swing, 0, -0.1, -0.25 - (run ? 0.9 : 0.15));
+    if (e.punchT > 0) { u.armR.sh.rotation.set(-1.55, 0, 0.15); u.armR.el.rotation.x = -0.05; }
   }
-  u.gunMount.visible = armed && e.posture !== 'sit' && e.posture !== 'dead';
+  u.head.rotation.x = lerp(u.head.rotation.x, e.posture === 'prone' ? -1.2 : -(e.pitch || 0) * 0.35, k);
+  u.gunMount.visible = armed && e.posture !== 'sit' && e.posture !== 'dead' && e.healT <= 0;
   u.helmet.visible = e.helmet > 0;
   u.hair.visible = e.helmet <= 0;
   u.vest.visible = e.vest > 0;
-  u.mats.shirt.emissiveIntensity = e.hitT > 0 ? 0.6 : 0;
+  u.mats.shirt.emissiveIntensity = e.hitT > 0 ? 0.5 : 0;
 }
 function syncGunModel(u, e) {
   const w = curWeapon(e);
@@ -233,44 +289,76 @@ function syncGunModel(u, e) {
 const CAR_COLORS = [0xb03a2e, 0x2e5ea8, 0xd8d8d8, 0x2a2a2a, 0x3c6e3a, 0xd9a53a, 0x6b6f75];
 function buildCar(kind, color) {
   const g = new T.Group();
-  const paint = std({ color, metalness: 0.45, roughness: 0.35 });
+  const body = new T.Group(); g.add(body);
+  const paint = std({ color, metalness: 0.55, roughness: 0.32 });
   const dark = std({ color: 0x1b1b1d, roughness: 0.8 });
-  const chrome = std({ color: 0xcccccc, metalness: 0.9, roughness: 0.2 });
-  const L = 4.3, Wd = 1.9;
+  const trim = std({ color: 0x2a2a2c, roughness: 0.5, metalness: 0.3 });
+  const chrome = std({ color: 0xd0d0d0, metalness: 0.95, roughness: 0.18 });
+  const L = 4.4, Wd = 1.86;
+  const B = (m, sx, sy, sz, x, y, z, rx, ry, rz) => body.add(part(GEO.box, m, sx, sy, sz, x, y, z, rx, ry, rz));
+  // chassis / lower body
+  B(trim, Wd - 0.04, 0.22, L - 0.1, 0, 0.42, 0);
+  B(paint, Wd, 0.42, L - 0.5, 0, 0.72, 0);
+  // bumpers
+  B(trim, Wd - 0.02, 0.22, 0.28, 0, 0.55, L / 2 - 0.12);
+  B(trim, Wd - 0.02, 0.22, 0.28, 0, 0.55, -L / 2 + 0.12);
+  B(paint, Wd - 0.04, 0.2, 0.3, 0, 0.78, L / 2 - 0.28, 0.25, 0, 0);
+  // grille & lights
+  B(dark, 0.9, 0.16, 0.04, 0, 0.72, L / 2 - 0.12);
+  const lightM = new T.MeshStandardMaterial({ color: 0xfff6d0, emissive: 0xfff2c0, emissiveIntensity: 0.5, roughness: 0.2 });
+  B(lightM, 0.34, 0.12, 0.05, -0.66, 0.76, L / 2 - 0.13);
+  B(lightM, 0.34, 0.12, 0.05, 0.66, 0.76, L / 2 - 0.13);
+  const tailM = new T.MeshStandardMaterial({ color: 0x8a1010, emissive: 0x500000, emissiveIntensity: 0.6, roughness: 0.3 });
+  B(tailM, 0.3, 0.14, 0.05, -0.68, 0.8, -L / 2 + 0.11);
+  B(tailM, 0.3, 0.14, 0.05, 0.68, 0.8, -L / 2 + 0.11);
+  B(chrome, 0.5, 0.1, 0.03, 0, 0.5, -L / 2 - 0.02);
+  // wheel arches
+  for (const z of [1.38, -1.38]) for (const x of [-1, 1]) B(dark, 0.08, 0.42, 0.95, x * (Wd / 2 + 0.005), 0.55, z);
   if (kind === 'pickup') {
-    g.add(part(GEO.box, paint, Wd, 0.55, L, 0, 0.75, 0));
-    g.add(part(GEO.box, paint, Wd - 0.1, 0.6, 1.6, 0, 1.3, 0.35));
-    g.add(part(GEO.box, MAT.glass, Wd - 0.06, 0.45, 0.04, 0, 1.33, 1.17, -0.25, 0, 0));
-    g.add(part(GEO.box, MAT.glass, Wd - 0.04, 0.4, 1.4, 0, 1.35, 0.35));
-    g.add(part(GEO.box, dark, Wd - 0.1, 0.35, 0.06, 0, 1.15, -1.55));
-    g.add(part(GEO.box, dark, 0.06, 0.35, 1.6, -Wd / 2 + 0.05, 1.15, -1.0));
-    g.add(part(GEO.box, dark, 0.06, 0.35, 1.6, Wd / 2 - 0.05, 1.15, -1.0));
+    B(paint, Wd - 0.08, 0.18, 1.3, 0, 0.99, 1.45, -0.05, 0, 0);          // hood
+    B(paint, Wd - 0.1, 0.62, 1.45, 0, 1.24, 0.25);                       // cab
+    B(MAT.glass, Wd - 0.16, 0.5, 0.05, 0, 1.27, 1.0, -0.35, 0, 0);       // windscreen
+    B(MAT.glass, Wd - 0.06, 0.38, 1.1, 0, 1.3, 0.25);                    // side windows
+    B(paint, Wd - 0.1, 0.06, 1.3, 0, 1.58, 0.2);                         // roof
+    B(dark, Wd - 0.08, 0.05, 1.7, 0, 0.94, -1.25);                       // bed floor
+    B(paint, 0.07, 0.4, 1.8, -Wd / 2 + 0.04, 1.12, -1.25);
+    B(paint, 0.07, 0.4, 1.8, Wd / 2 - 0.04, 1.12, -1.25);
+    B(paint, Wd - 0.08, 0.4, 0.07, 0, 1.12, -2.12);
+    B(trim, Wd - 0.1, 0.08, 0.08, 0, 1.36, -0.5);
   } else {
-    g.add(part(GEO.box, paint, Wd, 0.6, L, 0, 0.72, 0));
-    g.add(part(GEO.box, paint, Wd - 0.12, 0.55, 2.1, 0, 1.27, -0.15));
-    g.add(part(GEO.box, MAT.glass, Wd - 0.08, 0.42, 0.04, 0, 1.28, 0.93, -0.45, 0, 0));
-    g.add(part(GEO.box, MAT.glass, Wd - 0.08, 0.4, 0.04, 0, 1.28, -1.23, 0.45, 0, 0));
-    g.add(part(GEO.box, MAT.glass, Wd - 0.06, 0.36, 1.7, 0, 1.3, -0.15));
+    B(paint, Wd - 0.08, 0.12, 1.15, 0, 0.97, 1.55, -0.06, 0, 0);         // hood
+    B(paint, Wd - 0.08, 0.12, 0.8, 0, 0.98, -1.75, 0.08, 0, 0);          // trunk
+    B(paint, Wd - 0.16, 0.08, 1.3, 0, 1.52, -0.2);                       // roof
+    B(MAT.glass, Wd - 0.2, 0.52, 0.05, 0, 1.24, 0.72, -0.85, 0, 0);      // windscreen
+    B(MAT.glass, Wd - 0.2, 0.48, 0.05, 0, 1.24, -1.12, 0.8, 0, 0);       // rear glass
+    B(MAT.glass, Wd - 0.1, 0.42, 1.5, 0, 1.25, -0.2);                    // side windows
+    B(paint, 0.06, 0.48, 0.08, -Wd / 2 + 0.06, 1.26, -0.2);              // B pillars
+    B(paint, 0.06, 0.48, 0.08, Wd / 2 - 0.06, 1.26, -0.2);
   }
-  g.add(part(GEO.box, chrome, Wd - 0.1, 0.12, 0.08, 0, 0.55, L / 2));
-  g.add(part(GEO.box, chrome, Wd - 0.1, 0.12, 0.08, 0, 0.55, -L / 2));
-  const lightM = new T.MeshStandardMaterial({ color: 0xfff6d0, emissive: 0xfff2c0, emissiveIntensity: 0.6 });
-  g.add(part(GEO.box, lightM, 0.3, 0.12, 0.04, -0.62, 0.82, L / 2 + 0.01));
-  g.add(part(GEO.box, lightM, 0.3, 0.12, 0.04, 0.62, 0.82, L / 2 + 0.01));
-  const tailM = new T.MeshStandardMaterial({ color: 0x8a1010, emissive: 0x600000, emissiveIntensity: 0.5 });
-  g.add(part(GEO.box, tailM, 0.25, 0.1, 0.04, -0.68, 0.85, -L / 2 - 0.01));
-  g.add(part(GEO.box, tailM, 0.25, 0.1, 0.04, 0.68, 0.85, -L / 2 - 0.01));
-  const tyre = std({ color: 0x151515, roughness: 0.9 });
+  // mirrors, handles
+  B(paint, 0.18, 0.1, 0.08, -Wd / 2 - 0.08, 1.12, 0.62);
+  B(paint, 0.18, 0.1, 0.08, Wd / 2 + 0.08, 1.12, 0.62);
+  B(chrome, 0.02, 0.03, 0.14, -Wd / 2 - 0.01, 0.98, 0.1);
+  B(chrome, 0.02, 0.03, 0.14, Wd / 2 + 0.01, 0.98, 0.1);
+  // seat & steering wheel (visible through the glass)
+  B(dark, 0.5, 0.5, 0.1, 0.42, 1.0, -0.3, -0.15, 0, 0);
+  B(dark, 0.5, 0.5, 0.1, -0.42, 1.0, -0.3, -0.15, 0, 0);
+  body.add(part(new T.TorusGeometry(0.17, 0.025, 6, 16), dark, 1, 1, 1, 0.42, 1.1, 0.38, -0.5, 0, 0));
+  const tyre = std({ color: 0x141414, roughness: 0.95 });
+  const rim = std({ color: 0x9a9da2, metalness: 0.85, roughness: 0.3 });
+  const tyreGeo = new T.CylinderGeometry(0.37, 0.37, 0.27, 20);
+  const rimGeo = new T.CylinderGeometry(0.22, 0.22, 0.28, 10);
   const wheels = [];
-  for (const [x, z] of [[-0.92, 1.35], [0.92, 1.35], [-0.92, -1.35], [0.92, -1.35]]) {
-    const pivot = new T.Group(); pivot.position.set(x, 0.38, z); g.add(pivot);
+  for (const [x, z] of [[-0.9, 1.38], [0.9, 1.38], [-0.9, -1.38], [0.9, -1.38]]) {
+    const pivot = new T.Group(); pivot.position.set(x, 0.37, z); g.add(pivot);
     const wheel = new T.Group(); pivot.add(wheel);
-    wheel.add(part(GEO.cyl, tyre, 0.38, 0.26, 0.38, 0, 0, 0, 0, 0, Math.PI / 2));
-    wheel.add(part(GEO.cyl, chrome, 0.2, 0.27, 0.2, 0, 0, 0, 0, 0, Math.PI / 2));
+    wheel.add(part(tyreGeo, tyre, 1, 1, 1, 0, 0, 0, 0, 0, Math.PI / 2));
+    wheel.add(part(rimGeo, rim, 1, 1, 1, 0, 0, 0, 0, 0, Math.PI / 2));
+    for (let i = 0; i < 5; i++) wheel.add(part(GEO.box, trim, 0.29, 0.04, 0.3, 0, 0, 0, i * Math.PI / 5, 0, 0));
     wheels.push({ pivot, wheel, front: z > 0 });
   }
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  g.userData = { wheels, paint };
+  g.userData = { wheels, paint, body };
   return g;
 }
 

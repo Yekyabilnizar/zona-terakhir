@@ -243,11 +243,12 @@ function drawHUD() {
   // vehicle info
   if (player.vehicle) {
     const c = player.vehicle;
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; roundRect(20, H - 130, 150, 54, 6); ctx.fill();
+    const vy = isTouch ? 90 : H - 130;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; roundRect(10, vy, 150, 54, 6); ctx.fill();
     ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = font(22, true);
-    ctx.fillText(`${Math.round(Math.abs(c.speed) * 3.6)} km/j`, 32, H - 110);
-    ctx.fillStyle = '#333'; ctx.fillRect(32, H - 92, 126, 6);
-    ctx.fillStyle = c.hp > 250 ? '#7fd36a' : c.hp > 120 ? '#f2c14e' : '#e64a3a'; ctx.fillRect(32, H - 92, 126 * c.hp / c.maxHp, 6);
+    ctx.fillText(`${Math.round(Math.abs(c.speed) * 3.6)} km/j`, 22, vy + 20);
+    ctx.fillStyle = '#333'; ctx.fillRect(22, vy + 38, 126, 6);
+    ctx.fillStyle = c.hp > 250 ? '#7fd36a' : c.hp > 120 ? '#f2c14e' : '#e64a3a'; ctx.fillRect(22, vy + 38, 126 * c.hp / c.maxHp, 6);
   }
   // reload / heal progress
   if (player.reloadT > 0 || player.healT > 0) {
@@ -263,10 +264,13 @@ function drawHUD() {
     ctx.fillStyle = '#ff9b6b'; ctx.font = font(13, true); ctx.textAlign = 'center';
     ctx.fillText(`Peluru ${AMMO[WEAPONS[w.id].ammo].name} habis`, W / 2, H / 2 + 62);
   }
-  // car prompt (desktop)
-  if (!isTouch && !player.vehicle) {
-    const c = nearestCar(player, 3.6);
-    if (c) { ctx.fillStyle = '#fff'; ctx.font = font(14, true); ctx.textAlign = 'center'; ctx.fillText('[F] Naik mobil', W / 2, H / 2 + 84); }
+  // car prompt / driving help (desktop)
+  if (!isTouch && !player.vehicle && nearestCar(player, 5)) {
+    ctx.fillStyle = '#fff'; ctx.font = font(14, true); ctx.textAlign = 'center'; ctx.fillText('[F] Naik mobil', W / 2, H / 2 + 84);
+  }
+  if (!isTouch && player.vehicle) {
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = font(12); ctx.textAlign = 'center';
+    ctx.fillText('W gas · S rem/mundur · A/D belok · Spasi rem tangan · F turun', W / 2, H - 120);
   }
   // touch stick
   if (isTouch && touch.move) {
@@ -334,9 +338,10 @@ function updateHtmlHud(dt) {
   }
   pk.classList.toggle('hidden', !items.length);
   // car button (touch)
+  document.body.classList.toggle('driving', !!player.vehicle);
   if (isTouch) {
     const cb = $('#tCar');
-    const near = player.vehicle ? null : nearestCar(player, 3.6);
+    const near = player.vehicle ? null : nearestCar(player, 5);
     cb.classList.toggle('hidden', !player.vehicle && !near);
     cb.textContent = player.vehicle ? 'Turun' : 'Naik mobil';
   }

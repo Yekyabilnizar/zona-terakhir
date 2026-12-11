@@ -246,3 +246,37 @@ const GEO = {
   cyl: new T.CylinderGeometry(1, 1, 1, 12),
   sphere: new T.SphereGeometry(1, 14, 10),
 };
+
+// distant islands / hills on the horizon
+{
+  const hillMat = std({ color: 0x5f7f4a, flatShading: true, roughness: 1 });
+  const rockMat = std({ color: 0x7d7a72, flatShading: true, roughness: 1 });
+  const geo = new T.IcosahedronGeometry(1, 2);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + Math.random() * 0.3, d = rand(700, 950);
+    const m = new T.Mesh(geo, Math.random() < 0.7 ? hillMat : rockMat);
+    const s = rand(60, 140);
+    m.scale.set(s * rand(1.2, 2.2), s * rand(0.35, 0.6), s * rand(1.0, 1.8));
+    m.position.set(WORLD / 2 + Math.cos(a) * d, -s * 0.12, WORLD / 2 + Math.sin(a) * d);
+    m.rotation.y = rand(0, 3);
+    scene.add(m);
+  }
+}
+// clouds
+const cloudTex = canvasTex(128, (g, s) => {
+  g.clearRect(0, 0, s, s);
+  for (let i = 0; i < 14; i++) {
+    const x = rand(25, s - 25), y = rand(45, s - 35), r = rand(14, 30);
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+});
+const clouds = [];
+for (let i = 0; i < 26; i++) {
+  const sp = new T.Sprite(new T.SpriteMaterial({ map: cloudTex, transparent: true, opacity: rand(0.6, 0.9), depthWrite: false, fog: false }));
+  const s = rand(90, 200);
+  sp.scale.set(s, s * 0.5, 1);
+  sp.position.set(rand(-500, WORLD + 500), rand(140, 220), rand(-500, WORLD + 500));
+  scene.add(sp); clouds.push(sp);
+}

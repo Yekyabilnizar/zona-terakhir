@@ -17,7 +17,7 @@ function spawnCars() {
     if (!circleFree(x, y, 3)) continue;
     if (cars.some((c) => d2(c.x, c.y, x, y) < 15 * 15)) continue;
     const kind = Math.random() < 0.4 ? 'pickup' : 'sedan';
-    const c = { x, y, angle, speed: 0, steer: 0, hp: 500, maxHp: 500, driver: null, kind, wreck: false, burnT: 0, lastHit: null, wheelRot: 0 };
+    const c = { x, y, angle, speed: 0, vx: 0, vy: 0, roll: 0, pitchA: 0, steer: 0, hp: 500, maxHp: 500, driver: null, kind, wreck: false, burnT: 0, lastHit: null, wheelRot: 0 };
     c.mesh = buildCar(kind, pick(CAR_COLORS));
     scene.add(c.mesh);
     cars.push(c);
@@ -84,6 +84,7 @@ function explodeCar(c) {
     }
   }
 }
+function impactKeep(c) { return Math.abs(c.speed) > 7 ? -0.2 : 0.3; }
 function updateCars(dt) {
   for (const c of cars) {
     if (c.burnT > 0) {
@@ -94,13 +95,16 @@ function updateCars(dt) {
     let throttle = 0, steerIn = 0, brake = false;
     const d = c.driver;
     if (d && d.isPlayer) {
-      throttle = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
-      steerIn = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+      throttle = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+      steerIn = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       brake = !!keys.Space;
       if (touch.move) {
         const dx = touch.move.x - touch.move.ox, dy = touch.move.y - touch.move.oy;
-        if (Math.hypot(dx, dy) > 10) { throttle = clamp(-dy / 50, -1, 1); steerIn = clamp(dx / 50, -1, 1); }
+        if (Math.abs(dx) > 8) steerIn = clamp(dx / 45, -1, 1);
+        if (!touch.gas && !touch.brake && Math.abs(dy) > 14) throttle = clamp(-dy / 45, -1, 1);
       }
+      if (touch.gas) throttle = 1;
+      if (touch.brake) throttle = -1;
     }
     const roadMul = onRoad(c.x, c.y, 0) ? 1 : 0.72;
     const maxF = 30 * roadMul, maxR = -8;
@@ -110,11 +114,21 @@ function updateCars(dt) {
     if (brake) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 20 * dt);
     if (c.speed > maxF) c.speed -= Math.min(c.speed - maxF, 10 * dt);
     c.speed = clamp(c.speed, maxR, 34);
-    c.steer += (steerIn * 0.55 - c.steer) * Math.min(1, dt * 5);
-    const turnFactor = 1 / (1 + Math.abs(c.speed) * 0.04);
-    c.angle += (c.speed * Math.tan(c.steer * turnFactor) / 2.7) * dt;
+    c.steer += (steerIn * 0.6 - c.steer) * Math.min(1, dt * 6);
+    const turnFactor = 1 / (1 + Math.abs(c.speed) * 0.035);
+    const yawRate = (c.speed * Math.tan(c.steer * turnFactor) / 2.7);
+    c.angle += yawRate * dt;
     const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
-    c.x += fx * c.speed * dt; c.y += fy * c.speed * dt;
+    // tyre grip: velocity is pulled toward the heading; low grip = drift
+    const grip = brake ? 1.8 : roadMul === 1 ? 9 : 5.5;
+    const k = Math.min(1, grip * dt);
+    c.vx += (fx * c.speed - c.vx) * k; c.vy += (fy * c.speed - c.vy) * k;
+    c.x += c.vx * dt; c.y += c.vy * dt;
+    // body roll & pitch for feel
+    const accel = (c.speed - (c.prevSpeed || 0)) / dt; c.prevSpeed = c.speed;
+    c.roll += (clamp(-yawRate * Math.abs(c.speed) * 0.006, -0.08, 0.08) - c.roll) * Math.min(1, dt * 5);
+    c.pitchA += (clamp(-accel * 0.006, -0.06, 0.06) - c.pitchA) * Math.min(1, dt * 5);
+    if (brake && Math.abs(c.speed) > 8 && Math.random() < 0.5) addSpark(c.x - fx * 1.4, c.y - fy * 1.4, 0.1, 0.5, 0.5, 0.5, 1, 0.6, 0.5);
     // collisions with the world
     let hit = 0;
     for (const p of carCircles(c)) {
@@ -151,7 +165,8 @@ function updateCars(dt) {
         if (d && d.isPlayer) camShake = 0.12;
         sfx('crash', c.x, c.y);
       }
-      c.speed *= -0.25;
+      c.speed *= impactKeep(c);
+      c.vx *= 0.4; c.vy *= 0.4;
     }
     // running people over
     for (const e of entities) {
@@ -163,7 +178,7 @@ function updateCars(dt) {
         }
       }
     }
-    if (d) { d.x = c.x - fx * 0.2 + fy * 0.42; d.y = c.y - fy * 0.2 - fx * 0.42; d.jy = 0.25; d.moving = false; }
+    if (d) { d.x = c.x - fx * 0.2 + fy * 0.42; d.y = c.y - fy * 0.2 - fx * 0.42; d.jy = 0.25; d.moving = false; d.spd = 0; d.vx = c.vx; d.vy = c.vy; }
     c.wheelRot += c.speed * dt / 0.38;
   }
 }
@@ -171,6 +186,9 @@ function syncCars() {
   for (const c of cars) {
     c.mesh.position.set(c.x, 0, c.y);
     c.mesh.rotation.y = Math.PI / 2 - c.angle;
+    const b = c.mesh.userData.body;
+    b.rotation.z = c.roll; b.rotation.x = c.pitchA;
+    b.position.y = Math.abs(c.speed) > 1 && !onRoad(c.x, c.y, 0) ? Math.sin(performance.now() / 70) * 0.015 : 0;
     for (const w of c.mesh.userData.wheels) {
       w.wheel.rotation.x = c.wheelRot;
       if (w.front) w.pivot.rotation.y = -c.steer;
