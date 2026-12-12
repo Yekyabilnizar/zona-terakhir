@@ -1,0 +1,10 @@
+// Ambil library dari mirror Google untuk Maven Central (Maven Central sering menolak dengan 429).
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+allprojects {
+    buildscript.repositories {
+        maven { url mirror }
+    }
+    repositories {
+        maven { url mirror }
+    }
+}

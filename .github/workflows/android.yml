@@ -67,11 +67,20 @@ jobs:
             cp "$GITHUB_WORKSPACE/icons/icon-192.png" "$d/ic_launcher.png"
             cp "$GITHUB_WORKSPACE/icons/icon-192.png" "$d/ic_launcher_round.png"
           done
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: zt-gradle-${{ hashFiles('.github/workflows/android.yml') }}
+          restore-keys: zt-gradle-
       - name: Build APK
         run: |
+          mkdir -p ~/.gradle/init.d
+          cp "$GITHUB_WORKSPACE/.github/android/mirror.gradle" ~/.gradle/init.d/
           cd app/android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          for i in 1 2 3; do ./gradlew assembleDebug --no-daemon && break; [ $i = 3 ] && exit 1; echo "Coba lagi ($i)..."; sleep 30; done
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/ZonaTerakhir.apk"
       - uses: actions/upload-artifact@v4
         with:
