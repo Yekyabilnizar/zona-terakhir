@@ -73,4 +73,4 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/main.js`: kamera, loop utama, kontrol PC dan HP
 - `vendor/three.min.js`: Three.js r158 (lisensi MIT, lihat `vendor/three-LICENSE`)
 - `vendor/gltf-bundle.js`: GLTFLoader, SkeletonUtils, BufferGeometryUtils dari three.js r158 (MIT), dibungkus jadi script biasa
-- `assets/soldier.glb`: model prajurit contoh dari repositori three.js (`examples/models/gltf/Soldier.glb`, karakter dan animasi dari Mixamo)
+- `assets/soldier.json`: model prajurit contoh dari repositori three.js (`examples/models/gltf/Soldier.glb`, dikonversi ke glTF JSON; karakter dan animasi dari Mixamo)

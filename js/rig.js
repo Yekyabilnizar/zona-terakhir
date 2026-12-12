@@ -13,7 +13,7 @@ function loadRig(done) {
   let finished = false;
   const fin = (ok) => { if (!finished) { finished = true; done(ok); } };
   setTimeout(() => fin(false), 25000);
-  new GLTFNS.GLTFLoader().load('assets/soldier.glb', (g) => {
+  new GLTFNS.GLTFLoader().load('assets/soldier.json', (g) => {
     try { setupRig(g); fin(true); } catch (er) { console.error('rig', er); fin(false); }
   }, undefined, (er) => { console.error('rig load', er); fin(false); });
 }
