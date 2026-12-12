@@ -189,28 +189,8 @@ function drawHUD() {
     return;
   }
 
-  // crosshair
+  drawAimHud();
   const w = curWeapon(player);
-  if (!fpMode && !player.vehicle) {
-    const D = w ? WEAPONS[w.id] : null;
-    const spread = D ? D.spread * (player.ads ? 0.3 : 1) * (player.moving ? 1.7 : 1) * (player.posture === 'prone' ? 0.45 : player.posture === 'crouch' ? 0.75 : 1) : 0.02;
-    const gap = 3 + spread * (H / 2) / Math.tan((camera.fov * Math.PI) / 360) * 1.2;
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(W / 2 - gap - 8, H / 2); ctx.lineTo(W / 2 - gap, H / 2);
-    ctx.moveTo(W / 2 + gap, H / 2); ctx.lineTo(W / 2 + gap + 8, H / 2);
-    ctx.moveTo(W / 2, H / 2 + gap); ctx.lineTo(W / 2, H / 2 + gap + 8);
-    if (D && D.kind !== 'shotgun') { ctx.moveTo(W / 2, H / 2 - gap - 8); ctx.lineTo(W / 2, H / 2 - gap); }
-    ctx.stroke();
-    ctx.fillStyle = '#fff'; circle(W / 2, H / 2, 1.2); ctx.fill();
-  }
-  if (hitMarker > 0) {
-    const hx = W / 2, hy = H / 2;
-    ctx.strokeStyle = hitMarker > 0.16 ? '#ff3b3b' : '#fff'; ctx.lineWidth = 2.5; ctx.beginPath();
-    ctx.moveTo(hx - 13, hy - 13); ctx.lineTo(hx - 6, hy - 6); ctx.moveTo(hx + 13, hy - 13); ctx.lineTo(hx + 6, hy - 6);
-    ctx.moveTo(hx - 13, hy + 13); ctx.lineTo(hx - 6, hy + 6); ctx.moveTo(hx + 13, hy + 13); ctx.lineTo(hx + 6, hy + 6);
-    ctx.stroke();
-  }
 
   // health bar + boost + armour (above the weapon slots)
   const bw = Math.min(360, W * 0.4), bx = W / 2 - bw / 2, by = H - (isTouch ? 64 : 88);

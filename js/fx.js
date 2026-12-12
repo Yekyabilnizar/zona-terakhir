@@ -53,6 +53,7 @@ function updateBullets(dt) {
         addSpark(bl.x, bl.y, Math.max(hAt(bl.x, bl.y) + 0.05, bl.h), 0.9, 0.8, 0.55, 3);
         break;
       }
+      if (bl.h > 5 && bulletHitsTrain(bl.x, bl.y, bl.h)) { addSpark(bl.x, bl.y, bl.h, 0.9, 0.9, 0.9, 3); dead = true; break; }
       const car = bulletHitsCar(bl.x, bl.y, bl.h, bl.owner);
       if (car) {
         // shots through the windows can hit the driver
@@ -71,8 +72,9 @@ function updateBullets(dt) {
         if (!e.alive || e === bl.owner || e.vehicle) continue;
         const hz = hitTest(e, bl.x, bl.y, bl.h);
         if (hz) {
-          damage(e, falloff(bl), bl.owner, hz === 2);
-          if (bl.owner && bl.owner.isPlayer) { hitMarker = hz === 2 ? 0.3 : 0.15; sfx('hit'); }
+          const dmgV = falloff(bl);
+          if (bl.owner && bl.owner.isPlayer) { hitMarker = hz === 2 ? 0.3 : 0.15; sfx('hit'); addDmgNum(bl.x, bl.y, bl.h + 0.3, dmgV * (hz === 2 ? 2 : 1), hz === 2); }
+          damage(e, dmgV, bl.owner, hz === 2);
           addSpark(bl.x, bl.y, bl.h, 0.6, 0.05, 0.05, 6, 0.4, 2);
           dead = true;
           break;

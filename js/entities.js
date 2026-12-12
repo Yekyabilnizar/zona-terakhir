@@ -140,11 +140,7 @@ function tryShoot(e, tx, ty, th) {
   sfx('shot', e.x, e.y, w.id);
   addShotPing(e, w.id);
   if (e.isPlayer) {
-    const kick = D.recoil * (e.ads ? 0.7 : 1) * post;
-    recoilKick += kick;
-    pitch = clamp(pitch + kick, -1.3, 1.1);
-    player.angle += rand(-kick, kick) * 0.4;
-    camShake = Math.min(0.05, camShake + kick * 0.8);
+    addRecoil(D.recoil * (e.ads ? 0.7 : 1) * post);
   }
   if (w.mag <= 0 && e.ammo[D.ammo] > 0) startReload(e);
   return true;
@@ -226,6 +222,7 @@ function kill(t, src, head) {
   let msg;
   const killer = src && src !== t ? src : null;
   if (killer && head) killer.heads++;
+  if (killer && killer.isPlayer) playerKilledSomeone();
   if (killer) { killer.kills++; msg = `${killer.name} ⟶ ${t.name}${head ? ' (headshot)' : ''}`; }
   else if (t.lastAttacker && t.lastAttacker !== t) msg = `${t.name} tumbang`;
   else msg = `${t.name} tumbang di luar zona`;

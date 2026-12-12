@@ -254,14 +254,24 @@ const TEX = {
   asphalt: canvasTex(128, (g, s) => {
     noiseFill(g, s, '#4a4c50', ['rgba(30,30,32,0.5)', 'rgba(110,110,115,0.35)'], 2500, 1.5, 1.5);
   }),
+  // light composite panels (modern houses)
   wall: canvasTex(128, (g, s) => {
-    noiseFill(g, s, '#d9cdb6', ['rgba(150,135,110,0.25)', 'rgba(255,255,255,0.25)'], 1800, 2, 2);
-    g.fillStyle = 'rgba(120,100,80,0.25)'; g.fillRect(0, s - 14, s, 14);
+    noiseFill(g, s, '#dfe2e3', ['rgba(170,175,180,0.18)', 'rgba(255,255,255,0.3)'], 900, 2, 2);
+    g.fillStyle = 'rgba(90,100,110,0.22)'; g.fillRect(0, 62, s, 2); g.fillRect(62, 0, 2, s);
+    g.fillStyle = '#8e969d'; g.fillRect(0, s - 12, s, 12);
   }),
+  // graphite panels with a thin accent line
   brick: canvasTex(128, (g, s) => {
-    g.fillStyle = '#8a4a36'; g.fillRect(0, 0, s, s);
-    g.fillStyle = '#b8aa98';
-    for (let y = 0; y < s; y += 16) { g.fillRect(0, y, s, 2); for (let x = (y / 16) % 2 ? 0 : 16; x < s; x += 32) g.fillRect(x, y, 2, 16); }
+    noiseFill(g, s, '#5c646c', ['rgba(40,45,50,0.25)', 'rgba(120,130,140,0.2)'], 900, 2, 2);
+    g.fillStyle = 'rgba(25,28,32,0.5)'; for (let x = 0; x < s; x += 32) g.fillRect(x, 0, 2, s);
+    g.fillStyle = 'rgba(160,215,235,0.55)'; g.fillRect(0, 18, s, 2);
+    g.fillStyle = '#3e444a'; g.fillRect(0, s - 12, s, 12);
+  }),
+  tower: canvasTex(64, (g, s) => {
+    const gr = g.createLinearGradient(0, 0, s, s); gr.addColorStop(0, '#3a4b5a'); gr.addColorStop(1, '#25313c');
+    g.fillStyle = gr; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 8) for (let x = 0; x < s; x += 16) { if (Math.random() < 0.3) { g.fillStyle = `rgba(170,205,225,${rand(0.08, 0.22)})`; g.fillRect(x + 1, y + 1, 14, 6); } }
+    g.fillStyle = 'rgba(200,210,220,0.35)'; for (let y = 0; y < s; y += 8) g.fillRect(0, y, s, 1); for (let x = 0; x < s; x += 16) g.fillRect(x, 0, 1, s);
   }),
   crate: canvasTex(128, (g, s) => {
     g.fillStyle = '#8d6436'; g.fillRect(0, 0, s, s);
@@ -270,10 +280,13 @@ const TEX = {
     g.strokeStyle = '#5a3a1a'; g.lineWidth = 10; g.strokeRect(5, 5, s - 10, s - 10);
     g.beginPath(); g.moveTo(5, 5); g.lineTo(s - 5, s - 5); g.stroke();
   }),
+  // flat roof covered with solar panels
   roof: canvasTex(128, (g, s) => {
-    g.fillStyle = '#6a3b2e'; g.fillRect(0, 0, s, s);
-    g.fillStyle = 'rgba(0,0,0,0.25)';
-    for (let y = 0; y < s; y += 12) g.fillRect(0, y, s, 2);
+    g.fillStyle = '#8b8f93'; g.fillRect(0, 0, s, s);
+    for (let y = 6; y < s - 6; y += 20) for (let x = 6; x < s - 6; x += 29) {
+      g.fillStyle = '#2c3a4a'; g.fillRect(x, y, 26, 17);
+      g.fillStyle = 'rgba(140,175,205,0.35)'; for (let k = 1; k < 4; k++) g.fillRect(x + k * 6.5, y, 1, 17); g.fillRect(x, y + 8, 26, 1);
+    }
   }),
   container: canvasTex(128, (g, s) => {
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
@@ -281,9 +294,9 @@ const TEX = {
     for (let x = 0; x < s; x += 10) g.fillRect(x, 0, 4, s);
   }),
   floor: canvasTex(128, (g, s) => {
-    g.fillStyle = '#8f7a5c'; g.fillRect(0, 0, s, s);
-    g.fillStyle = 'rgba(0,0,0,0.15)';
-    for (let x = 0; x < s; x += 16) g.fillRect(x, 0, 2, s);
+    noiseFill(g, s, '#b3afa7', ['rgba(0,0,0,0.06)', 'rgba(255,255,255,0.1)'], 600, 3, 3);
+    g.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let x = 0; x < s; x += 32) { g.fillRect(x, 0, 1, s); g.fillRect(0, x, s, 1); }
   }),
 };
 TEX.fabric.repeat.set(3, 3); TEX.camo.repeat.set(1.5, 1.5); TEX.skin.repeat.set(2, 2);
@@ -328,9 +341,30 @@ const MAT = {
   bush: std({ color: 0xffffff, map: TEX.leaves, vertexColors: true, roughness: 0.95 }),
   road: std({ map: TEX.asphalt, roughness: 0.95 }),
   line: std({ color: 0xf2f2e0 }),
+  dash: std({ color: 0xe8c878 }),
+  neon: new T.MeshBasicMaterial({ color: 0xffffff }),
+  neonCyan: new T.MeshBasicMaterial({ color: 0x74d6f5 }),
+  redLight: new T.MeshBasicMaterial({ color: 0xff4a3a }),
+  lampHead: new T.MeshBasicMaterial({ color: 0xfff0cf }),
+  tower: new T.MeshStandardMaterial({ map: TEX.tower, roughness: 0.15, metalness: 0.6, envMap: ENV, envMapIntensity: 1.0 }),
+  metal: std({ color: 0x4f565c, roughness: 0.45, metalness: 0.6 }),
+  deck: std({ color: 0xc8c9c6, roughness: 0.8 }),
+  canopy: std({ color: 0xeef0f0, roughness: 0.5, metalness: 0.2, side: T.DoubleSide }),
+  guide: new T.MeshBasicMaterial({ color: 0x5ab8d6 }),
   glass: new T.MeshStandardMaterial({ color: 0x8fb4c8, roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.5, envMap: ENV, envMapIntensity: 1.2 }),
   frame: std({ color: 0xe8e8e8 }),
 };
+// glowing station name board
+function stationSign(text) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 74;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(16,28,38,0.95)'; g.fillRect(0, 0, 512, 74);
+  g.fillStyle = '#74d6f5'; g.fillRect(0, 69, 512, 5);
+  g.font = '800 42px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#eaf8ff'; g.fillText(text, 256, 36);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
+  return t;
+}
 const GEO = {
   box: new T.BoxGeometry(1, 1, 1),
   plane: new T.PlaneGeometry(1, 1),

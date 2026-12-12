@@ -71,11 +71,7 @@ function updatePlayer(dt) {
       }
     }
   }
-  // recoil recovery
-  if (recoilKick > 0) {
-    const r = Math.min(recoilKick, dt * 0.25);
-    recoilKick -= r; pitch -= r * 0.55;
-  }
+  updateAimFeel(dt, firing);
 }
 
 // ---------- camera ----------
@@ -194,6 +190,7 @@ function newWorld() {
   generateMap();
   buildWorldMeshes();
   spawnCars();
+  initTrain();
 }
 function startGame() {
   MUSIC.stop();
@@ -209,6 +206,7 @@ function startGame() {
   spawnAll(name);
   initZone();
   startDrop();
+  resetAimFeel();
   gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.06; recoilKick = 0; dmgFlash = 0;
   adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false;
   touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null;
@@ -247,6 +245,7 @@ function update(dt) {
   sndBudget = Math.max(0, sndBudget - dt * 40);
   if (!dropBusy()) updateZone(dt);
   updateDrop(dt);
+  updateTrain(dt);
   if (player.vehicle) player.driveDist += Math.abs(player.vehicle.speed || 0) * dt;
   for (const l of loot) if (l.cool > 0) l.cool -= dt;
   if (player.alive && state === 'play' && !player.drop) updatePlayer(dt);
@@ -371,9 +370,10 @@ let lastLookT = 0;
 function look(dx, dy, mul) {
   if (state !== 'play' || !player || !player.alive || bagOpen) return;
   if (Math.abs(dx) > 1) lastLookT = performance.now();
-  const zoomMul = curFov / 72 * opts.sens * (player.ads ? opts.ads : 1);
+  const zoomMul = curFov / 72 * opts.sens * (player.ads ? opts.ads : 1) * aimSlow;
   player.angle += dx * SENS * mul * zoomMul;
   pitch = clamp(pitch - dy * SENS * mul * zoomMul, -1.3, 1.1);
+  recoilManualPull(-dy * SENS * mul * zoomMul);
 }
 glCanvas.addEventListener('mousemove', (e) => {
   if (isTouch) return;

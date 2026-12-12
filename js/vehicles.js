@@ -10,9 +10,9 @@ function spawnCars() {
   while (cars.length < 16 && tries++ < 600) {
     let x, y, angle;
     if (cars.length < 12) {
-      const r = pick(roads);
-      if (r.horiz) { x = rand(20, WORLD - 20); y = r.y + r.h / 2 + (Math.random() < 0.5 ? -2 : 2); angle = Math.random() < 0.5 ? 0 : Math.PI; }
-      else { y = rand(20, WORLD - 20); x = r.x + r.w / 2 + (Math.random() < 0.5 ? -2 : 2); angle = Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2; }
+      const q = randomRoadSpot(), lane = Math.random() < 0.5 ? -1 : 1;
+      x = q.x - q.dy * 2.2 * lane; y = q.y + q.dx * 2.2 * lane;
+      angle = Math.atan2(q.dy, q.dx) + (lane > 0 ? 0 : Math.PI);
     } else { x = rand(20, WORLD - 20); y = rand(20, WORLD - 20); angle = rand(-Math.PI, Math.PI); }
     const fx0 = Math.cos(angle), fy0 = Math.sin(angle);
     if (!CAR_CIRCLES.every((o) => circleFree(x + fx0 * o, y + fy0 * o, CAR_R + 0.6))) continue;

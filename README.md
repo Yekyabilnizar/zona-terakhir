@@ -65,6 +65,8 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Zona menyusut 6 fase, minimap, peta besar, kompas, kill feed, mode menonton
 - Bot AI: menjarah, bertarung sambil jongkok/tiarap, memakai scope, lari ke zona, mengobati diri
 - 3 tingkat kesulitan (Mudah 25, Normal 35, Sulit 45 pemain)
+- Peta futuristik: jalan berkelok dan jalan lingkar mengelilingi pulau, kereta layang yang berkeliling dan berhenti di 2 stasiun, menara kaca dengan lampu neon, rumah modern beratap panel surya, lampu jalan
+- Menembak nyaman: bantuan bidik (Mati/Ringan/Kuat, bawaan Kuat di HP), recoil naik halus lalu kembali sendiri, crosshair bergaris tepi yang memerah saat di atas musuh, tanda kena / headshot / eliminasi, angka damage
 - Awal pertandingan naik pesawat: pilih tempat terjun, terjun bebas, parasut terbuka otomatis, jalur pesawat tampil di peta
 - Lobby bersuasana senja di landasan pesawat, musik lobby, misi harian, hadiah harian, tips, dan tutorial untuk pemain baru
 - Layar hasil: peringkat, eliminasi, headshot, waktu, XP, dan misi yang selesai
@@ -76,7 +78,10 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/core.js`: renderer, data senjata/peluru/obat, langit, tekstur
 - `js/models.js`: model senjata, mobil, item, dan model manusia cadangan buatan kode
 - `js/rig.js`: karakter 3D realistis dengan kerangka (skeleton): animasi diam/jalan/lari, IK tangan untuk memegang dan membidik senjata, jongkok, tiarap, reload, heal, duduk di mobil
-- `js/world.js`: pembuatan peta, tabrakan, loot
+- `js/roads.js`: jalan berkelok, jalan lingkar, rel kereta layang
+- `js/world.js`: pembuatan peta, gedung, tabrakan, loot
+- `js/train.js`: kereta dan stasiun
+- `js/aim.js`: recoil, bantuan bidik, crosshair, tanda kena
 - `js/entities.js`: pemain, bot AI, zona, pertarungan
 - `js/vehicles.js`: mobil
 - `js/fx.js`: peluru, efek, suara

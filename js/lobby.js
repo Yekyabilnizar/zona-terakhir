@@ -6,7 +6,7 @@ const store = {
 };
 
 // ---------- options ----------
-const OPT_DEF = { sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: MOBILE ? 'mid' : 'high', btnSize: 1, btnAlpha: 0.9, layout: {} };
+const OPT_DEF = { aim: MOBILE ? 'high' : 'low', sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: MOBILE ? 'mid' : 'high', btnSize: 1, btnAlpha: 0.9, layout: {} };
 let opts = Object.assign({}, OPT_DEF, store.get('zt_opts', {}));
 function saveOpts() { store.set('zt_opts', opts); }
 function applyGfx() {
@@ -137,6 +137,7 @@ function syncOptUI() {
   set('oBtnSize', opts.btnSize, Math.round(opts.btnSize * 100) + '%');
   set('oBtnAlpha', opts.btnAlpha, Math.round(opts.btnAlpha * 100) + '%');
   document.querySelectorAll('#oGfx button').forEach((b) => b.classList.toggle('active', b.dataset.v === opts.gfx));
+  document.querySelectorAll('#oAim button').forEach((b) => b.classList.toggle('active', b.dataset.v === opts.aim));
 }
 function openOptions() {
   syncOptUI();
@@ -157,6 +158,7 @@ for (const [id, key] of [['oSens', 'sens'], ['oAds', 'ads'], ['oVol', 'vol'], ['
   });
 }
 document.querySelectorAll('#oGfx button').forEach((b) => b.addEventListener('click', () => { opts.gfx = b.dataset.v; applyGfx(); syncOptUI(); saveOpts(); }));
+document.querySelectorAll('#oAim button').forEach((b) => b.addEventListener('click', () => { opts.aim = b.dataset.v; syncOptUI(); saveOpts(); }));
 $('#oLayout').addEventListener('click', openLayoutEditor);
 $('#oClose').addEventListener('click', closeOptions);
 $('#tOpt').addEventListener('click', openOptions);

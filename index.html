@@ -127,6 +127,9 @@
     <h2>Opsi</h2>
     <div class="row"><span>Sensitivitas kamera</span><input type="range" id="oSens" min="0.3" max="2.5" step="0.05"><em id="oSensV"></em></div>
     <div class="row"><span>Sensitivitas saat bidik</span><input type="range" id="oAds" min="0.3" max="2" step="0.05"><em id="oAdsV"></em></div>
+    <div class="row"><span>Bantuan bidik</span>
+      <div class="seg" id="oAim"><button data-v="off">Mati</button><button data-v="low">Ringan</button><button data-v="high">Kuat</button></div>
+    </div>
     <div class="row"><span>Volume suara</span><input type="range" id="oVol" min="0" max="100" step="1"><em id="oVolV"></em></div>
     <div class="row"><span>Volume musik lobby</span><input type="range" id="oMusic" min="0" max="100" step="1"><em id="oMusicV"></em></div>
     <div class="row"><span>Kualitas grafis</span>
@@ -176,7 +179,9 @@
 <script src="js/core.js"></script>
 <script src="js/models.js"></script>
 <script src="js/rig.js"></script>
+<script src="js/roads.js"></script>
 <script src="js/world.js"></script>
+<script src="js/train.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/entities.js"></script>
 <script src="js/vehicles.js"></script>
@@ -185,6 +190,7 @@
 <script src="js/missions.js"></script>
 <script src="js/music.js"></script>
 <script src="js/drop.js"></script>
+<script src="js/aim.js"></script>
 <script src="js/main.js"></script>
 <script src="js/pwa.js"></script>
 </body>
