@@ -80,7 +80,7 @@ namespace ZonaTerakhir
         public static void ReportError(string where, System.Exception ex)
         {
             Debug.LogError($"[Zona Terakhir] Gagal saat {where}: {ex}");
-            LastError = $"Gagal saat {where}: {ex.GetType().Name}: {ex.Message}";
+            LastError = ex is PhaseException ? $"Gagal saat {where}: {ex.Message}" : $"Gagal saat {where}: {ex.GetType().Name}: {ex.Message} @ {Where(ex)}";
         }
         int updateErrors;
         bool startRequested;
@@ -125,31 +125,51 @@ namespace ZonaTerakhir
             player = null;
             worldRoot = new GameObject("Dunia").transform;
             dynRoot = new GameObject("Dinamis").transform;
-            World.Generate();
-            WorldBuilder.Build(worldRoot);
-            Mats.FixBroken(worldRoot);
-            World.SpawnLoot(this);
-            SpawnCars();
+            Phase("membuat peta", World.Generate);
+            Phase("membangun pulau 3D", () => WorldBuilder.Build(worldRoot));
+            Phase("memeriksa material", () => Mats.FixBroken(worldRoot));
+            Phase("menaruh barang", () => World.SpawnLoot(this));
+            Phase("menaruh mobil", SpawnCars);
             zone = new Zone { x = Data.WORLD / 2, y = Data.WORLD / 2, r = Data.WORLD * 0.72f, toX = Data.WORLD / 2, toY = Data.WORLD / 2, toR = Data.WORLD * 0.36f };
-            Fx.Init(dynRoot);
-            ZoneVisual.Init(dynRoot);
+            Phase("efek", () => Fx.Init(dynRoot));
+            Phase("dinding zona", () => ZoneVisual.Init(dynRoot));
         }
         public Transform DynRoot => dynRoot;
 
         public void StartGame()
         {
-            diff = Data.DIFFS[selectedDiff];
+            diff = Data.DIFFS.TryGetValue(selectedDiff ?? "", out var dd) ? dd : Data.DIFFS["normal"];
             string name = Settings.PlayerName;
-            Sfx.StopEngine();
-            NewWorld();
+            Phase("menghentikan suara", Sfx.StopEngine);
+            Phase("membuat pulau baru", NewWorld);
             lobbyModel = null; lobbyFighter = null;
-            SpawnAll(name);
-            Mats.FixBroken(dynRoot);
-            InitZone();
+            Phase("menaruh pemain & bot", () => SpawnAll(name));
+            Phase("memeriksa material", () => Mats.FixBroken(dynRoot));
+            Phase("menyiapkan zona", InitZone);
+            Phase("menyiapkan kontrol", PlayerControl.ResetForMatch);
             gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; dmgFlash = 0; endTimer = -1;
-            PlayerControl.ResetForMatch();
             state = GameState.Play;
             Announce($"{entities.Count} pemain di pulau. Cari senjata!");
+        }
+        // jalankan satu tahap; jika gagal, pesan error menyebut tahapnya
+        static void Phase(string name, System.Action a)
+        {
+            try { a(); }
+            catch (PhaseException ex) { throw new PhaseException($"{name} -> {ex.Message}", ex); }
+            catch (System.Exception ex) { throw new PhaseException($"{name} -> {ex.GetType().Name}: {ex.Message} @ {Where(ex)}", ex); }
+        }
+        class PhaseException : System.Exception { public PhaseException(string m, System.Exception inner) : base(m, inner) { } }
+        // baris kode Zona Terakhir terdalam yang memicu error, mis. "WorldBuilder.cs:184"
+        public static string Where(System.Exception ex)
+        {
+            var st = ex.StackTrace ?? "";
+            foreach (var line in st.Split('\n'))
+            {
+                int i = line.IndexOf("ZonaTerakhir/Scripts/");
+                if (i >= 0) { var w = line.Substring(i + 21).Trim().TrimEnd(')'); return w; }
+            }
+            foreach (var line in st.Split('\n')) if (line.Contains("ZonaTerakhir.")) return line.Trim();
+            return "?";
         }
 
         public void ShowEndLater(bool win, float delay) { if (endTimer < 0) { endTimer = delay; endWin = win; } }

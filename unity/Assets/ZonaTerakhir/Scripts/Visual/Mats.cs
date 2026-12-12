@@ -32,8 +32,12 @@ namespace ZonaTerakhir
                 unlitT = new Material(sh);
                 if (urp) MakeTransparent(unlitT);
             }
+            if (IsBroken(lit)) { Debug.LogWarning($"[Zona Terakhir] Material dasar '{(lit ? lit.name : "kosong")}' rusak, memakai cadangan."); lit = SafeBase(); }
+            if (IsBroken(unlitT)) unlitT = SafeBase();
+            if (terrM && IsBroken(terrM)) terrM = null;
             terrainMat = terrM;
             litEmissive = urp ? Resources.Load<Material>("ZT_LitEmissive") : null;
+            if (litEmissive && IsBroken(litEmissive)) litEmissive = null;
             Particle = urp ? Resources.Load<Material>("ZT_Particle") : null;
             if (!Particle)
             {
@@ -138,6 +142,14 @@ namespace ZonaTerakhir
             }
             return safeBase;
         }
+        // material dasar yang pasti ada (tidak pernah null)
+        static Material Base(Material m)
+        {
+            if (m) return m;
+            var b = SafeBase();
+            if (b) return b;
+            throw new System.Exception("Tidak ada shader yang bisa dipakai (URP/Lit, Standard, Unlit/Color tidak ditemukan)");
+        }
         public static int FixBroken(Transform root)
         {
             if (!root) return 0;
@@ -175,7 +187,7 @@ namespace ZonaTerakhir
         {
             string key = ColorUtility.ToHtmlStringRGBA(c) + smooth + "_" + metal + "_" + (tex ? tex.name : "") + "_" + tiling;
             if (cache.TryGetValue(key, out var m)) return m;
-            m = new Material(lit) { color = c };
+            m = new Material(Base(lit)) { color = c };
             m.SetFloat("_Smoothness", smooth); m.SetFloat("_Glossiness", smooth);
             m.SetFloat("_Metallic", metal);
             if (tex) { m.mainTexture = tex; if (tiling.HasValue) m.mainTextureScale = tiling.Value; }
@@ -187,7 +199,7 @@ namespace ZonaTerakhir
         {
             string key = "E" + ColorUtility.ToHtmlStringRGBA(c);
             if (cache.TryGetValue(key, out var m)) return m;
-            m = new Material(litEmissive ? litEmissive : lit) { color = c };
+            m = new Material(litEmissive ? litEmissive : Base(lit)) { color = c };
             m.EnableKeyword("_EMISSION");
             m.SetColor("_EmissionColor", c * 2f);
             Remember(m, c, null);
@@ -196,14 +208,14 @@ namespace ZonaTerakhir
         }
         public static Material Transparent(Color c)
         {
-            var m = new Material(unlitT);
+            var m = new Material(Base(unlitT));
             m.color = c; m.SetColor("_BaseColor", c);
             Remember(m, c, null);
             return m;
         }
         public static Material Terrain(Texture2D colorMap)
         {
-            var m = new Material(terrainMat ? terrainMat : lit) { color = Color.white };
+            var m = new Material(terrainMat ? terrainMat : Base(lit)) { color = Color.white };
             m.mainTexture = colorMap;
             m.SetFloat("_Smoothness", 0.05f); m.SetFloat("_Glossiness", 0.05f);
             Remember(m, Color.white, colorMap);
