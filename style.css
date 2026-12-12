@@ -245,3 +245,5 @@ body.dropping #touchUI .combat, body.dropping #tBag, body.dropping #tView, body.
   .cardT { margin-bottom: 4px; font-size: 10px; }
   .lbRight .mode { font-size: 12px; }
 }
+
+#lobby::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0) 52%, rgba(14,9,5,0.5) 100%); }

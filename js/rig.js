@@ -252,7 +252,7 @@ function poseRig(u, e, dt) {
     const id = w.id;
     const pistol = id === 'p9';
     const busy = e.healT > 0 ? 1 : 0;
-    u.lowGun = lerp(u.lowGun, (busy || (e.sprinting && moving)) ? 1 : e.relaxed ? 0.75 : 0, k);
+    u.lowGun = lerp(u.lowGun, (busy || (e.sprinting && moving)) ? 1 : e.relaxed ? 0.5 : 0, k);
     // offset from the chest in the aim frame (x = left, y = up, z = forward)
     const off = new T.Vector3(
       lerp(-0.13, -0.06, u.ads) + (pistol ? 0.06 : 0),
@@ -263,7 +263,7 @@ function poseRig(u, e, dt) {
     root.worldToLocal(gp);
     gm.position.copy(gp);
     gm.quaternion.copy(yawQ).invert().multiply(aimQ);
-    if (u.lowGun > 0.01) { const lq = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), u.lowGun * 0.7); gm.quaternion.multiply(lq); const sq = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), u.lowGun * 0.5); gm.quaternion.multiply(sq); }
+    if (u.lowGun > 0.01) { const lq = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), u.lowGun * 0.7); gm.quaternion.multiply(lq); const sq = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), (e.relaxed && !busy ? 0.1 : 0.4) * u.lowGun); gm.quaternion.multiply(sq); }
     if (e.reloadT > 0) { const rq = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.35); gm.quaternion.multiply(rq); }
     gm.updateMatrixWorld(true);
     // hand targets on the gun
