@@ -66,9 +66,63 @@ function keepOnIsland(e, m) {
   if (d > lim) { e.x = WORLD / 2 + dx / d * lim; e.y = WORLD / 2 + dy / d * lim; return true; }
   return false;
 }
+// ---------- river: meanders across the island from coast to coast; roads cross it on bridges ----------
+let river = null, bridges = [];
+const RIVER_BED = -1.35, WATER_Y = -0.25;
+function genRiver() {
+  const C = WORLD / 2, a0 = rand(0, Math.PI * 2), a1 = a0 + Math.PI + rand(-0.5, 0.5);
+  const A = { x: C + Math.cos(a0) * (coastR(a0) + 8), y: C + Math.sin(a0) * (coastR(a0) + 8) };
+  const B = { x: C + Math.cos(a1) * (coastR(a1) + 8), y: C + Math.sin(a1) * (coastR(a1) + 8) };
+  const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy), nx = -dy / L, ny = dx / L;
+  const off = (Math.random() < 0.5 ? -1 : 1) * rand(48, 78), ctrl = [];
+  for (let j = 0; j <= 7; j++) {
+    const t = j / 7, bow = off * (1 - (2 * t - 1) ** 2), wob = j === 0 || j === 7 ? 0 : rand(-20, 20);
+    ctrl.push({ x: A.x + dx * t + nx * (bow + wob), y: A.y + dy * t + ny * (bow + wob) });
+  }
+  river = finishPath({ pts: splinePts(ctrl, false, 3), closed: false });
+  const ph = rand(0, 6.3);
+  river.hw = river.pts.map((p, i) => 6.3 + 1.3 * Math.sin(river.cum[i] / 38 + ph));
+}
+// distance from (x, y) to the water's edge (negative = in the river bed)
+function riverD(x, y) {
+  if (!river) return 1e9;
+  let bd = 1e18, bi = 0;
+  const pts = river.pts;
+  for (let i = 0; i < pts.length; i++) { const q = pts[i], d = (q.x - x) * (q.x - x) + (q.y - y) * (q.y - y); if (d < bd) { bd = d; bi = i; } }
+  return Math.sqrt(bd) - river.hw[bi];
+}
+function rectNearRiver(x, y, w, h, m) { return riverD(x + w / 2, y + h / 2) < Math.hypot(w, h) / 2 + m; }
+// where a road crosses the river, the road becomes a flat bridge deck
+function genBridges() {
+  bridges = [];
+  for (const r of roads) {
+    let off = 0;
+    if (r.closed) { while (off < r.len && riverD(pathAt(r, off).x, pathAt(r, off).y) < 6) off += 2; }
+    let run = null;
+    const end = r.closed ? r.len : r.len + 1;
+    for (let s = 0; s < end; s += 1.5) {
+      const p = pathAt(r, off + s), inside = riverD(p.x, p.y) < 6.5;
+      if (inside && !run) run = { r, s0: off + s - 3 };
+      if (!inside && run) { run.s1 = off + s + 3; bridges.push(run); run = null; }
+    }
+    if (run) { run.s1 = off + end; bridges.push(run); }
+  }
+  for (const b of bridges) {
+    b.pts = [];
+    for (let s = b.s0; s <= b.s1 + 0.01; s += 1.5) { const p = pathAt(b.r, s); b.pts.push({ x: p.x, y: p.y, dx: p.dx, dy: p.dy }); }
+    b.len = b.s1 - b.s0; b.w = b.r.w;
+  }
+}
 function genRoads() {
-  roads = [];
   genCoast();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    genRiver(); buildRoadSet(); genBridges();
+    const near = bridges.some((b, i) => bridges.some((c, j) => j > i && c.r !== b.r && b.pts.some((p) => c.pts.some((q) => d2(p.x, p.y, q.x, q.y) < 14 * 14))));
+    if (bridges.length >= 2 && bridges.length <= 7 && !near && bridges.every((b) => b.len < 70)) break;
+  }
+}
+function buildRoadSet() {
+  roads = [];
   const C = WORLD / 2;
   // ring road around the island
   const ph1 = rand(0, 6.3), ph2 = rand(0, 6.3), ring = [];
@@ -77,25 +131,32 @@ function genRoads() {
     ring.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r });
   }
   roads.push(finishPath({ pts: splinePts(ring, true, 4), w: 10, closed: true, ring: true }));
-  // three winding roads across the island, joining the ring
-  const a0 = rand(0, Math.PI);
-  for (let k = 0; k < 3; k++) {
-    const a = a0 + k * 1.05 + rand(-0.15, 0.15);
-    const ex = Math.cos(a), ey = Math.sin(a), nx = -ey, ny = ex;
-    const off = rand(-55, 55);
+  // inner ring: a smooth circular boulevard around the central district
+  const inner = [], pi = rand(0, 6.3);
+  for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, r = 62 + Math.sin(a * 3 + pi) * 3; inner.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r }); }
+  roads.push(finishPath({ pts: splinePts(inner, true, 3), w: 8, closed: true, inner: true }));
+  // four curving avenues from the inner ring out to the coast road
+  const snap = (road, p) => { let best = null, bd = 1e9; for (const q of road.pts) { const d = d2(q.x, q.y, p.x, p.y); if (d < bd) { bd = d; best = q; } } return { x: best.x, y: best.y }; };
+  const a0 = rand(0, Math.PI / 2);
+  for (let k = 0; k < 4; k++) {
+    const a = a0 + k * Math.PI / 2 + rand(-0.2, 0.2), sw = rand(0.18, 0.3) * (Math.random() < 0.5 ? -1 : 1);
     const ctrl = [];
     for (let j = 0; j <= 5; j++) {
-      const t = -1 + j * 0.4; // -1 .. 1 across the island
-      const wob = j === 0 || j === 5 ? 0 : rand(-38, 38);
-      const r = t * 198;
-      ctrl.push({ x: C + ex * r + nx * (off * (1 - t * t) + wob), y: C + ey * r + ny * (off * (1 - t * t) + wob) });
+      const t = j / 5, ang = a + sw * Math.sin(t * Math.PI) + (j === 0 || j === 5 ? 0 : rand(-0.04, 0.04));
+      const r = lerp(62, coastR(a) - 34, t);
+      ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r });
     }
-    // snap the ends onto the ring road
-    for (const end of [0, ctrl.length - 1]) {
-      let best = null, bd = 1e9;
-      for (const p of roads[0].pts) { const d = d2(p.x, p.y, ctrl[end].x, ctrl[end].y); if (d < bd) { bd = d; best = p; } }
-      ctrl[end] = { x: best.x, y: best.y };
+    ctrl[0] = snap(roads[1], ctrl[0]); ctrl[5] = snap(roads[0], ctrl[5]);
+    roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 9, closed: false }));
+  }
+  // one long winding road across the island, outside the central district
+  {
+    const a = a0 + Math.PI / 4 + rand(-0.15, 0.15), ex = Math.cos(a), ey = Math.sin(a), nx = -ey, ny = ex, off = (Math.random() < 0.5 ? -1 : 1) * rand(95, 125), ctrl = [];
+    for (let j = 0; j <= 6; j++) {
+      const t = -1 + j / 3, bow = off * (1 - t * t * 0.45) + (j === 0 || j === 6 ? 0 : rand(-12, 12));
+      ctrl.push({ x: C + ex * t * 205 + nx * bow, y: C + ey * t * 205 + ny * bow });
     }
+    ctrl[0] = snap(roads[0], ctrl[0]); ctrl[6] = snap(roads[0], ctrl[6]);
     roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 9, closed: false }));
   }
   buildRoadGrid();

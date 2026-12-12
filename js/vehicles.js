@@ -139,6 +139,7 @@ function updateCars(dt) {
     else if (throttle < 0) c.speed += (c.speed > 0.5 ? -18 : -6) * -throttle * dt;
     else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (road ? 2.5 : 4) * dt);
     if (brake) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 20 * dt);
+    if (inWater(c.x, c.y)) c.speed -= c.speed * Math.min(1, dt * 2.6);   // river: the car bogs down
     // gravity on slopes (parked cars keep their handbrake on)
     if (d) c.speed -= GRAV * Math.sin(c.tp) * 0.85 * dt;
     if (c.speed > maxF) c.speed -= Math.min(c.speed - maxF, 10 * dt);

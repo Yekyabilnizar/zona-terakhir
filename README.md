@@ -71,6 +71,8 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Awal pertandingan naik pesawat: pilih tempat terjun, terjun bebas, parasut terbuka otomatis, jalur pesawat tampil di peta
 - Lobby bersuasana senja di landasan pesawat, musik lobby, misi harian, hadiah harian, tips, dan tutorial untuk pemain baru
 - Layar hasil: peringkat, eliminasi, headshot, waktu, XP, dan misi yang selesai
+- Sungai berkelok dari pantai ke pantai (bisa diseberangi dengan berjalan kaki pelan) dengan jembatan di setiap persimpangan jalan: lantai rata, pagar berlampu neon, tiang penyangga; orang, bot, dan mobil bisa lewat
+- Tata letak jalan baru: jalan lingkar pantai, lingkar dalam di pusat kota, 4 jalan raya melengkung dari pusat ke pantai, 1 jalan panjang menyilang, lampu neon cyan di tepi jalan
 - Bot berbaju merah supaya mudah dibedakan, dan tidak terlalu jago (bidikan meleset lebih sering, reaksi lebih lambat, damage ke pemain lebih kecil)
 - Kereta bisa dimasuki: pintu geser terbuka di sisi peron saat berhenti, kursi panjang, tiang pegangan, lampu kabin, lorong antar gerbong; penumpang ikut terbawa
 - Zipline dari puncak menara ke tanah dan antar bukit: dekati tiangnya lalu tekan F (atau tombol Zipline), lepas dengan F/Spasi

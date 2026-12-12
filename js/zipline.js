@@ -105,7 +105,7 @@ function zipNear(e) {
   const feet = gH(e);
   for (const z of ziplines) for (const end of [0, 1]) {
     const t = end ? 1 - z.m * 1.4 : z.m * 1.4, p = zipPos(z, t);
-    if (d2(e.x, e.y, p.x, p.y) < 2.8 * 2.8 && Math.abs(feet - (p.h - ZIP_HANG)) < 2.2) return { z, t, dir: end ? -1 : 1 };
+    if (d2(e.x, e.y, p.x, p.y) < 2.8 * 2.8 && Math.abs(feet - (p.h - ZIP_HANG)) < 3.2) return { z, t, dir: end ? -1 : 1 };
   }
   return null;
 }

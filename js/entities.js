@@ -354,7 +354,8 @@ function move(e, mx, my, dt) {
   else e.stamina = Math.min(100, e.stamina + (wants ? 8 : 15) * dt);
   const postureMul = e.posture === 'crouch' ? 0.6 : e.posture === 'prone' ? 0.22 : 1;
   const boostMul = e.boost > 60 ? 1.06 : 1;
-  const speed = 4.7 * postureMul * boostMul * (e.healT > 0 ? 0.4 : 1) * (e.reloadT > 0 ? 0.85 : 1) * (e.sprinting ? 1.45 : 1) * (e.ads ? 0.55 : 1);
+  const wade = !e.vehicle && inWater(e.x, e.y) && (e.air || 0) < 0.3 ? 0.68 : 1;
+  const speed = 4.7 * wade * postureMul * boostMul * (e.healT > 0 ? 0.4 : 1) * (e.reloadT > 0 ? 0.85 : 1) * (e.sprinting ? 1.45 : 1) * (e.ads ? 0.55 : 1);
   // smooth acceleration instead of instant start/stop
   // hills: slower uphill, slightly faster downhill
   let slopeMul = 1;

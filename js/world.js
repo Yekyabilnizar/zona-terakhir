@@ -1,7 +1,7 @@
 'use strict';
 // ---------- terrain: heightmap with hills, valleys and flat pads for roads/buildings ----------
 const HM_STEP = 2.5, HM_N = Math.round(WORLD / HM_STEP) + 1, SAND_Y = -0.3;
-let HM_RAW = null;
+let HM_RAW = null, WMASK = null;
 const ROAD_H = 0.5;
 let HM = null, hillList = [], terrPh = [0, 0, 0, 0];
 const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -50,7 +50,7 @@ function makeHills() {
 }
 function buildHeightmap() {
   for (const b of buildings) b.gz = baseHeight(b.x + b.w / 2, b.y + b.h / 2);
-  HM = new Float32Array(HM_N * HM_N); HM_RAW = new Float32Array(HM_N * HM_N);
+  HM = new Float32Array(HM_N * HM_N); HM_RAW = new Float32Array(HM_N * HM_N); WMASK = new Uint8Array(HM_N * HM_N);
   for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) {
     const x = ix * HM_STEP, y = iy * HM_STEP;
     let h = baseHeight(x, y);
@@ -60,28 +60,50 @@ function buildHeightmap() {
       if (w > bw) { bw = w; bz = b.gz; }
     }
     h = lerp(h, bz, bw);
+    // river bed: smooth banks down to a flat bed
+    const re = riverD(x, y);
+    if (re < 6) h = lerp(RIVER_BED, h, smooth01(-2.5, 5.5, re));
+    WMASK[iy * HM_N + ix] = re < 0.9 && islandD(x, y) > 2 ? 1 : 0;
     // natural shoreline: land slopes down into the sea; the beach is the flat sand sheet at SAND_Y
     const id = islandD(x, y);
     h = lerp(-3.2, h, smooth01(-4, 24, id));
     HM_RAW[iy * HM_N + ix] = h;
     HM[iy * HM_N + ix] = id > -7 ? Math.max(h, SAND_Y) : h;
   }
+  // bridge decks: the physical ground (HM) is the flat deck, the visible river bed (HM_RAW) stays below
+  for (const br of bridges) {
+    const rad = br.w / 2 + 1.5;
+    for (const p of br.pts) {
+      const x0 = Math.max(0, Math.floor((p.x - rad) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((p.x + rad) / HM_STEP));
+      const y0 = Math.max(0, Math.floor((p.y - rad) / HM_STEP)), y1 = Math.min(HM_N - 1, Math.ceil((p.y + rad) / HM_STEP));
+      for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
+        if (d2(ix * HM_STEP, iy * HM_STEP, p.x, p.y) < rad * rad) { HM[iy * HM_N + ix] = ROAD_H; WMASK[iy * HM_N + ix] = 0; }
+      }
+    }
+  }
+}
+// is this spot in the river (wading depth)?
+function inWater(x, y) {
+  if (!WMASK) return false;
+  const ix = clamp(Math.round(x / HM_STEP), 0, HM_N - 1), iy = clamp(Math.round(y / HM_STEP), 0, HM_N - 1);
+  return WMASK[iy * HM_N + ix] === 1;
 }
 // rebuild the ground mesh from the heightmap, coloured by height / slope
 function buildGroundMesh() {
   const seg = HM_N - 1;
   const geo = new T.PlaneGeometry(WORLD, WORLD, seg, seg);
   const pos = geo.attributes.position, cols = new Float32Array(pos.count * 3);
-  const cLow = new T.Color(0x9cae74), cMid = new T.Color(0xb0ad7c), cHigh = new T.Color(0xa49a76), cRock = new T.Color(0x8c8478), cDirt = new T.Color(0x9e8c6c), tmp = new T.Color();
+  const cLow = new T.Color(0x9cae74), cMid = new T.Color(0xb0ad7c), cHigh = new T.Color(0xa49a76), cRock = new T.Color(0x8c8478), cDirt = new T.Color(0x9e8c6c), cBed = new T.Color(0x9a8d66), tmp = new T.Color();
   for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) {
     const i = iy * HM_N + ix, h = HM[i], hr = HM_RAW[i];
-    pos.setZ(i, hr - (1 - smooth01(-0.3, 0.6, hr)) * 0.6);   // dip under the sand sheet near the shore
     const x = ix * HM_STEP, y = iy * HM_STEP;
+    pos.setZ(i, islandD(x, y) < 9 ? hr - (1 - smooth01(-0.3, 0.6, hr)) * 0.6 : hr);   // dip under the sand sheet near the shore
     const gx = (HM[iy * HM_N + Math.min(seg, ix + 1)] - HM[iy * HM_N + Math.max(0, ix - 1)]) / (2 * HM_STEP);
     const gy = (HM[Math.min(seg, iy + 1) * HM_N + ix] - HM[Math.max(0, iy - 1) * HM_N + ix]) / (2 * HM_STEP);
     const sl = Math.hypot(gx, gy);
     tmp.copy(cLow).lerp(cMid, smooth01(3, 12, h)).lerp(cHigh, smooth01(14, 26, h));
     tmp.lerp(cRock, smooth01(0.35, 0.8, sl));
+    if (hr < 0.7) tmp.lerp(cBed, smooth01(0.7, -0.4, hr) * 0.9);
     let nearB = 1e9;
     for (const b of buildings) nearB = Math.min(nearB, distRect(x, y, b.x, b.y, b.w, b.h));
     tmp.lerp(cDirt, (1 - smooth01(0, 5, nearB)) * 0.7);
@@ -118,6 +140,56 @@ function buildCoastMeshes() {
   shallow.geometry.dispose(); shallow.geometry = new T.ShapeGeometry(coastShape(30, 6), 1);
   shallow.position.set(WORLD / 2, -0.74, WORLD / 2);
 }
+// water ribbon + bridges (slab, parapets with neon, piers)
+function buildRiverMeshes(group) {
+  if (!river) return;
+  // keep only the part of the river that is on land (+ a little into the beach)
+  const keep = river.pts.map((p) => islandD(p.x, p.y) > -2);
+  const sub = { pts: [], closed: false, cum: [0] }, hws = [];
+  river.pts.forEach((p, i) => { if (keep[i]) { sub.pts.push(p); hws.push(river.hw[i]); } });
+  for (let i = 1; i < sub.pts.length; i++) sub.cum.push(sub.cum[i - 1] + Math.hypot(sub.pts[i].x - sub.pts[i - 1].x, sub.pts[i].y - sub.pts[i - 1].y));
+  if (sub.pts.length > 3) {
+    const water = new T.MeshStandardMaterial({ color: 0x2a86a3, map: TEX.waves, transparent: true, opacity: 0.84, roughness: 0.08, metalness: 0.25, envMap: ENV, envMapIntensity: 1.0, depthWrite: false });
+    // widen the ribbon to the widest part; the banks hide the excess
+    const m = ribbon(sub, -9.5, 9.5, 0, water, { across: 1, height: () => WATER_Y, vLen: 14, uScale: 1 });
+    m.receiveShadow = false; m.renderOrder = 1;
+    group.add(m);
+  }
+  const deckM = std({ color: 0xd4d8db, roughness: 0.6, metalness: 0.15, side: T.DoubleSide });
+  const neonD = new T.MeshBasicMaterial({ color: 0x74d6f5, side: T.DoubleSide });
+  const piers = [];
+  for (const b of bridges) {
+    const pts = b.pts, path = { pts, closed: false, cum: [0] };
+    for (let i = 1; i < pts.length; i++) path.cum.push(path.cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    const D = ROAD_H, hw = b.w / 2 + 1.5;
+    group.add(ribbon(path, -hw, hw, 0, deckM, { across: 1, height: () => D - 0.04, cast: true }));          // slab top
+    group.add(ribbon(path, -hw, hw, 0, deckM, { across: 1, height: () => D - 0.85, cast: true }));          // slab underside
+    for (const sg of [-1, 1]) {
+      group.add(ribbon(path, sg * hw, sg * hw, 0, deckM, { across: 1, height: (i, x, y, j) => D - (j ? 0.04 : 0.85), cast: true }));   // slab edge
+      const po = sg * (b.w / 2 + 1.3);
+      group.add(ribbon(path, po, po, 0, deckM, { across: 1, height: (i, x, y, j) => D + (j ? 0.95 : 0), cast: true }));                  // parapet
+      group.add(ribbon(path, po, po, 0, neonD, { across: 1, height: (i, x, y, j) => D + (j ? 1.04 : 0.93) }));                              // neon cap
+      group.add(ribbon(path, sg * (hw - 0.05), sg * (hw - 0.05), 0, neonD, { across: 1, height: (i, x, y, j) => D - (j ? 0.62 : 0.7) }));  // neon under the edge
+    }
+    // piers in the water, every ~14 m
+    for (let i = 4; i < pts.length - 3; i += 9) {
+      const p = pts[i];
+      if (riverD(p.x, p.y) > -0.5) continue;
+      piers.push({ x: p.x, y: p.y, yaw: -Math.atan2(p.dy, p.dx), w: b.w + 2.4, bed: Math.min(HM_RAW[Math.round(p.y / HM_STEP) * HM_N + Math.round(p.x / HM_STEP)], WATER_Y) });
+    }
+  }
+  instanced(GEO.box, MAT.concrete, piers, (p, d) => { const top = ROAD_H - 0.85; d.position.set(p.x, (p.bed + top) / 2, p.y); d.rotation.y = p.yaw; d.scale.set(1.1, top - p.bed, p.w); }, false);
+  // bridge posts the player collides with (invisible, the parapet is the visual)
+  bridgeLamps(group);
+}
+function bridgeLamps(group) {
+  const list = [];
+  for (const b of bridges) for (const sg of [-1, 1]) for (const i of [1, b.pts.length - 2]) {
+    const p = b.pts[i]; list.push({ x: p.x - p.dy * sg * (b.w / 2 + 1.3), y: p.y + p.dx * sg * (b.w / 2 + 1.3) });
+  }
+  instanced(GEO.cyl, MAT.metal, list, (p, d) => { d.position.set(p.x, ROAD_H + 1.6, p.y); d.scale.set(0.09, 3.2, 0.09); }, false);
+  instanced(GEO.sphere, MAT.lampHead, list, (p, d) => { d.position.set(p.x, ROAD_H + 3.3, p.y); d.scale.set(0.28, 0.28, 0.28); }, false);
+}
 // minimap background: hillshade + contour lines, drawn once per round
 let contourCanvas = null;
 function buildContourMap() {
@@ -134,7 +206,8 @@ function buildContourMap() {
     const t = smooth01(2, 24, h);
     r += t * 60; gg += t * 30; b += t * 30;
     const id = islandD(x, y);
-    if (id < -6) { const dp = smooth01(-6, -40, id); r = lerp(110, 52, dp); gg = lerp(178, 104, dp); b = lerp(190, 140, dp); }
+    if (WMASK[Math.round(py * k / HM_STEP) * HM_N + Math.round(px * k / HM_STEP)] === 1) { r = 64; gg = 142; b = 176; }
+    else if (id < -6) { const dp = smooth01(-6, -40, id); r = lerp(110, 52, dp); gg = lerp(178, 104, dp); b = lerp(190, 140, dp); }
     else if (h < 0.5) { r = 222; gg = 204; b = 150; }
     // contour line every 3 m (darker every 12 m)
     const c = h / 3, f = c - Math.floor(c);
@@ -208,6 +281,7 @@ function los(ax, ay, ah, bx, by, bh) {
 function circleFree(x, y, r) {
   if (x < r || y < r || x > WORLD - r || y > WORLD - r) return false;
   if (coastTab && islandD(x, y) < r + 5) return false;
+  if (river && riverD(x, y) < r + 2.5) return false;
   for (const o of obstacles) {
     if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < (r + o.r) * (r + o.r)) return false; }
     else {
@@ -279,7 +353,7 @@ function generateMap() {
       const s = rail.len * (frac + k * 0.006), p = pathAt(rail, s), side = k % 2 ? -1 : 1;
       const cx = p.x - p.dy * 13 * side, cy = p.y + p.dx * 13 * side, w = 22, h = 12;
       const x = cx - w / 2, y = cy - h / 2;
-      if (rectHitsRoad(x, y, w, h, 3) || overlaps(x, y, w, h, 8)) continue;
+      if (rectHitsRoad(x, y, w, h, 3) || overlaps(x, y, w, h, 8) || rectNearRiver(x, y, w, h, 12)) continue;
       addBuilding(x, y, w, h, 'station');
       rail.stations.push({ s, x: cx, y: cy, side, name: frac < 0.5 ? 'STASIUN UTARA' : 'STASIUN SELATAN' });
       break;
@@ -290,7 +364,7 @@ function generateMap() {
   while (buildings.filter((b) => b.tower).length < 5 && tries++ < 600) {
     const w = rand(10, 15), h = rand(10, 15), a = rand(0, Math.PI * 2), r = rand(20, 95);
     const x = WORLD / 2 + Math.cos(a) * r - w / 2, y = WORLD / 2 + Math.sin(a) * r - h / 2;
-    if (rectHitsRoad(x, y, w, h, 5) || overlaps(x, y, w, h, 14) || nearRail(x, y, w, h, 8)) continue;
+    if (rectHitsRoad(x, y, w, h, 5) || overlaps(x, y, w, h, 14) || nearRail(x, y, w, h, 8) || rectNearRiver(x, y, w, h, 12)) continue;
     const o = addRect(x, y, w, h, 0, rand(26, 48), 'tower', 'tower');
     const ant = addObs({ kind: 'circle', x: x + w / 2, y: y + h / 2, r: 0.25, base: o.ht, ht: o.ht + 6.3, type: 'antenna' });
     buildings.push({ x, y, w, h, tower: true, mat: 'tower', obs: [o, ant], wins: [] });
@@ -306,7 +380,7 @@ function generateMap() {
     } else { x = rand(15, WORLD - 15 - w); y = rand(15, WORLD - 15 - h); }
     if (x < 12 || y < 12 || x + w > WORLD - 12 || y + h > WORLD - 12) continue;
     if (Math.min(islandD(x, y), islandD(x + w, y), islandD(x, y + h), islandD(x + w, y + h)) < 12) continue;
-    if (rectHitsRoad(x, y, w, h, 3)) continue;
+    if (rectHitsRoad(x, y, w, h, 3) || rectNearRiver(x, y, w, h, 10)) continue;
     if (overlaps(x, y, w, h, 7) || nearRail(x, y, w, h, 7)) continue;
     addBuilding(x, y, w, h);
   }
@@ -324,6 +398,11 @@ function generateMap() {
       const o = addObs({ kind: 'circle', x, y, r: 0.2, base: 0, ht: 1, type: 'column' });
       o.gy = g; o.base = p.h - g; o.ht = p.h + 4.8 - g;
     }
+  }
+  // bridge railings: invisible posts so cars and people can't drive or step off the sides
+  for (const br of bridges) for (const sg of [-1, 1]) for (let i = 0; i < br.pts.length; i++) {
+    const p = br.pts[i];
+    addObs({ kind: 'circle', x: p.x - p.dy * sg * (br.w / 2 + 1.05), y: p.y + p.dx * sg * (br.w / 2 + 1.05), r: 0.3, base: 0, ht: 1.1, type: 'bridgepost' });
   }
   const insideBuilding = (x, y, m) => buildings.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
   // shipping containers
@@ -532,7 +611,10 @@ function buildWorldMeshes() {
     worldGroup.add(ribbon(r, -r.w / 2 - 1.3, r.w / 2 + 1.3, 0.02 + e, shoulderMat, { across: 6, vLen: 6, uScale: 2 }));
     worldGroup.add(ribbon(r, -r.w / 2, r.w / 2, 0.04 + e, MAT.road, { across: 6, vLen: 6, uScale: 2 }));
     for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 - 0.55), sgn * (r.w / 2 - 0.4), 0.05 + e, MAT.line, { across: 1 }));
+    // futuristic neon curb lights on both sides of every road
+    for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.5), sgn * (r.w / 2 + 0.78), 0.075 + e, MAT.neonCyan, { across: 1 }));
   });
+  buildRiverMeshes(worldGroup);
   const dashes = [];
   for (const r of roads) for (let d = 3; d < r.len - 3; d += 8) { const p = pathAt(r, d); dashes.push(p); }
   instanced(GEO.box, MAT.dash, dashes, (p, o) => {
@@ -643,7 +725,7 @@ function buildWorldMeshes() {
     const tufts = [];
     for (let i = 0; i < n; i++) {
       const x = rand(2, WORLD - 2), y = rand(2, WORLD - 2);
-      if (islandD(x, y) < 4 || onRoad(x, y, 1.5) || buildings.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h)) continue;
+      if (islandD(x, y) < 4 || inWater(x, y) || onRoad(x, y, 1.5) || buildings.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h)) continue;
       tufts.push({ x, y, s: rand(0.6, 1.25), r: rand(0, 6.3) });
     }
     const grassMat = std({ vertexColors: true, side: T.DoubleSide, roughness: 1 });
@@ -652,7 +734,7 @@ function buildWorldMeshes() {
     const flowers = [];
     for (let i = 0; i < n / 10; i++) {
       const cx = rand(5, WORLD - 5), cy = rand(5, WORLD - 5);
-      if (islandD(cx, cy) < 8 || onRoad(cx, cy, 2)) continue;
+      if (islandD(cx, cy) < 8 || inWater(cx, cy) || onRoad(cx, cy, 2)) continue;
       const col = pick([0xe8e6df, 0xe0c45a, 0xa58cc4, 0xd88a7a]);
       for (let k = 0; k < 5; k++) { const x = cx + rand(-1.2, 1.2), y = cy + rand(-1.2, 1.2); flowers.push({ x, y, c: new T.Color(col) }); }
     }
