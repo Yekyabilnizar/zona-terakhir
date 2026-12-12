@@ -95,7 +95,7 @@ function updateCamera(dt) {
   const pit = isMe ? pitch : -0.12;
   const ads = isMe && player.ads;
   const inCar = isMe && player.vehicle;
-  fpMode = isMe && !inCar && ((ads && player.scope >= 1) || fppView);
+  fpMode = isMe && !inCar && !player.drop && ((ads && player.scope >= 1) || fppView);
   let targetFov = 72;
   if (ads) targetFov = player.scope >= 1 ? SCOPE_FOV[player.scope] : (fpMode ? 55 : 52);
   if (inCar) targetFov = 75;
@@ -113,6 +113,8 @@ function updateCamera(dt) {
     let dist = ads ? 1.6 : 3.2, sideOff = ads ? 0.55 : 0.7, up = ads ? 0.2 : 0.35;
     if (f.posture === 'prone') { dist = 2.6; up = 0.5; }
     if (f.vehicle) { const c = f.vehicle; headX = c.x; headY = c.y; headH = hAt(c.x, c.y) + 1.8; dist = 7.5; sideOff = 0; up = 1.4; }
+    if (f.drop === 'plane' && drop) { const p = planePos(); headX = p.x; headY = p.y; headH = PLANE_ALT + 2; dist = 34; sideOff = 0; up = 7; }
+    else if (f.drop) { dist = 6.5; sideOff = 0; up = 1.6; }
     let t = 1;
     const steps = 14;
     for (let i = 1; i <= steps; i++) {
@@ -138,6 +140,7 @@ function updateCamera(dt) {
   const sg = hAt(f.x, f.y);
   sun.position.set(f.x + SUN_OFF.x, sg + SUN_OFF.y, f.y + SUN_OFF.z);
   sun.target.position.set(f.x, sg, f.y);
+  scene.fog.density = 0.0026 * clamp(1 - (camera.position.y - 30) / 260, 0.3, 1);
 }
 function syncScene(dt) {
   const cx = camera.position.x, cy = camera.position.z;
@@ -146,7 +149,7 @@ function syncScene(dt) {
     const far = d2(e.x, e.y, cx, cy) > 260 * 260;
     if (!e.alive) { e.deadT += dt; if (e.deadT > 12) { e.mesh.visible = false; continue; } }
     e.mesh.visible = !far;
-    if (far) continue;
+    if (far) { if (e.chute) e.chute.visible = false; continue; }
     e.mesh.position.set(e.x, gH(e), e.y);
     // bots turn their body smoothly; the player follows the camera directly
     if (e.visYaw === undefined) e.visYaw = e.angle;
@@ -156,12 +159,13 @@ function syncScene(dt) {
     syncGunModel(u, e);
     poseHuman(u, e, dt);
     u.head.visible = !(e === player && fpMode);
+    if (e.drop || e.dropTilt) syncDropVisuals(e, dt);
     if (e === player && fpMode && player.ads && player.scope >= 2) e.mesh.visible = false;
   }
   for (const l of loot) l.mesh.visible = d2(l.x, l.y, cx, cy) < 75 * 75;
   syncCars();
   zoneWall.scale.set(Math.max(zone.r, 0.01), 1, Math.max(zone.r, 0.01));
-  zoneWall.position.x = zone.x; zoneWall.position.z = zone.y;
+  zoneWall.position.x = zone.x; zoneWall.position.z = zone.y; zoneWall.material.uniforms.t.value = gameTime;
   nextRing.visible = zone.stage !== 'done';
   nextRing.scale.set(Math.max(zone.toR, 0.01), 1, Math.max(zone.toR, 0.01));
   nextRing.position.x = zone.toX; nextRing.position.z = zone.toY;
@@ -169,8 +173,12 @@ function syncScene(dt) {
 }
 
 // zone visuals
+// soft blue curtain that fades out upwards (no hard band across the sky)
 const zoneWall = new T.Mesh(new T.CylinderGeometry(1, 1, 120, 160, 1, true),
-  new T.MeshBasicMaterial({ color: 0x5a3cff, transparent: true, opacity: 0.2, side: T.DoubleSide, depthWrite: false, fog: false }));
+  new T.ShaderMaterial({ transparent: true, side: T.DoubleSide, depthWrite: false, fog: false,
+    uniforms: { col: { value: new T.Color(0x4a7dff) }, t: { value: 0 } },
+    vertexShader: 'varying float vY; varying vec2 vUv; void main(){ vY = position.y / 120.0 + 0.5; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform vec3 col; uniform float t; varying float vY; varying vec2 vUv; void main(){ float a = pow(1.0 - clamp(vY, 0.0, 1.0), 3.0) * 0.38; a *= 0.8 + 0.2 * sin(vUv.x * 900.0 + vY * 40.0 - t * 2.0); gl_FragColor = vec4(col, a); }' }));
 zoneWall.position.y = 59;
 scene.add(zoneWall);
 // next safe zone: thin white wall that is visible over hills
@@ -188,6 +196,7 @@ function newWorld() {
   spawnCars();
 }
 function startGame() {
+  MUSIC.stop();
   initAudio();
   if (actx && actx.state === 'suspended') actx.resume();
   if (isTouch) goLandscape();
@@ -195,9 +204,11 @@ function startGame() {
   const name = ($('#nameInput').value || 'Pemain').trim().slice(0, 14) || 'Pemain';
   try { localStorage.setItem('zt_name', name); } catch (e) {}
   stopEngine();
+  endDrop();
   newWorld();
   spawnAll(name);
   initZone();
+  startDrop();
   gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.06; recoilKick = 0; dmgFlash = 0;
   adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false;
   touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null;
@@ -208,18 +219,22 @@ function startGame() {
   $('#end').classList.add('hidden');
   closeOptions();
   $('#touchUI').classList.toggle('hidden', !isTouch);
-  announce(`${entities.length} pemain di pulau. Cari senjata!`);
+  announce(`${entities.length} pemain naik pesawat. Pilih tempat terjun!`);
   requestLock();
 }
 function showEnd(win) {
   if (state !== 'play') return;
   state = win ? 'won' : 'lost';
-  const xp = recordMatch(win, win ? 1 : playerRank, player.kills);
+  const rank = win ? 1 : playerRank;
+  const xp = recordMatch(win, rank, player.kills);
+  const fin = missionsAfterMatch({ win, rank, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, loot: player.lootCount, time: gameTime - (player.landT || 0) });
   const mins = Math.floor(gameTime / 60), secs = Math.floor(gameTime % 60).toString().padStart(2, '0');
   $('#endTitle').textContent = win ? 'JUARA #1!' : `PERINGKAT #${playerRank}`;
   $('#endTitle').style.color = win ? '#f2c14e' : '#ff7a6b';
   $('#endStats').innerHTML = (win ? 'Kamu yang terakhir bertahan di pulau.' : 'Kamu tersingkir. Coba lagi!') +
-    `<br>Eliminasi: <b>${player.kills}</b> · Waktu bertahan: <b>${mins}:${secs}</b> · Kesulitan: ${diff.name}<br>+${xp} XP`;
+    `<div class="endGrid"><div><b>#${rank}</b><span>Peringkat</span></div><div><b>${player.kills}</b><span>Eliminasi</span></div><div><b>${player.heads}</b><span>Headshot</span></div><div><b>${mins}:${secs}</b><span>Waktu</span></div></div>` +
+    `<div class="endXp">+${xp + fin.reduce((a, q) => a + q.xp, 0)} XP</div>` +
+    (fin.length ? `<div class="endMs">${fin.map((q) => `<div>✔ Misi selesai: ${q.text} <em>+${q.xp} XP</em></div>`).join('')}</div>` : '');
   $('#end').classList.remove('hidden');
   $('#touchUI').classList.add('hidden');
   touch.move = touch.look = null; touch.fire = false;
@@ -230,11 +245,13 @@ function showEnd(win) {
 function update(dt) {
   gameTime += dt;
   sndBudget = Math.max(0, sndBudget - dt * 40);
-  updateZone(dt);
+  if (!dropBusy()) updateZone(dt);
+  updateDrop(dt);
+  if (player.vehicle) player.driveDist += Math.abs(player.vehicle.speed || 0) * dt;
   for (const l of loot) if (l.cool > 0) l.cool -= dt;
-  if (player.alive && state === 'play') updatePlayer(dt);
+  if (player.alive && state === 'play' && !player.drop) updatePlayer(dt);
   for (const e of entities) {
-    if (!e.alive) continue;
+    if (!e.alive || e.drop) continue;
     if (!e.isPlayer) updateBot(e, dt);
     updateEntity(e, dt);
   }
@@ -322,6 +339,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') mapOpen = !mapOpen;
   if (e.code === 'Escape') { mapOpen = false; toggleBag(false); }
   if (!player.alive) return;
+  if (player.drop) {
+    if (e.code === 'KeyF' || e.code === 'Space') { if (player.drop === 'plane') dropJump(player); else openChute(player); e.preventDefault(); }
+    return;
+  }
   switch (e.code) {
     case 'KeyR': startReload(player); break;
     case 'KeyF': interact(); break;
@@ -446,6 +467,7 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
       case 'fire': touch.fire = true; mouse.firedThisPress = false; break;
       case 'aim': touch.ads = !touch.ads; btn.classList.toggle('on', touch.ads); break;
       case 'jump': jump(player); break;
+      case 'drop': if (player.drop === 'plane') dropJump(player); else openChute(player); break;
       case 'crouch': setPosture(player, player.posture === 'crouch' ? 'stand' : 'crouch'); break;
       case 'prone': setPosture(player, player.posture === 'prone' ? 'stand' : 'prone'); break;
       case 'reload': startReload(player); break;
@@ -494,7 +516,7 @@ for (const b of document.querySelectorAll('.diff button')) {
   });
 }
 try { $('#nameInput').value = localStorage.getItem('zt_name') || 'Pemain'; } catch (e) {}
-$('#startBtn').addEventListener('click', startGame);
+$('#startBtn').addEventListener('click', () => { if (!opts.tutSeen) openTutorial(startGame); else startGame(); });
 $('#againBtn').addEventListener('click', startGame);
 $('#menuBtn').addEventListener('click', enterLobby);
 

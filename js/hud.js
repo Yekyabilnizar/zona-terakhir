@@ -23,9 +23,10 @@ function drawMapView(x0, y0, size, s, full) {
   }
   ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, size, size); ctx.clip();
   ctx.beginPath(); ctx.rect(x0, y0, size, size); ctx.arc(x0 + zone.x * s, y0 + zone.y * s, Math.max(zone.r * s, 0.1), 0, Math.PI * 2, true);
-  ctx.fillStyle = 'rgba(60,40,190,0.42)'; ctx.fill('evenodd');
-  ctx.strokeStyle = '#9d8fff'; ctx.lineWidth = 1.5; circle(x0 + zone.x * s, y0 + zone.y * s, Math.max(zone.r * s, 0.1)); ctx.stroke();
+  ctx.fillStyle = 'rgba(45,85,190,0.32)'; ctx.fill('evenodd');
+  ctx.strokeStyle = '#8fb0ff'; ctx.lineWidth = 1.5; circle(x0 + zone.x * s, y0 + zone.y * s, Math.max(zone.r * s, 0.1)); ctx.stroke();
   if (zone.stage !== 'done') { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; circle(x0 + zone.toX * s, y0 + zone.toY * s, Math.max(zone.toR * s, 0.1)); ctx.stroke(); }
+  drawDropPath(x0, y0, s);
   ctx.restore();
 }
 function drawArrow(x, y, a, r, color) {
@@ -292,6 +293,7 @@ function drawHUD() {
   } else if (isTouch) {
     ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; circle(W * 0.14, H * 0.72, 56); ctx.stroke();
   }
+  drawDropHUD();
   if (mapOpen) drawFullMap(f);
 }
 function drawFullMap(f) {
@@ -396,6 +398,9 @@ function updateHtmlHud(dt) {
   pk.classList.toggle('hidden', !items.length);
   // car button (touch)
   document.body.classList.toggle('driving', !!player.vehicle);
+  const dr = !!(player.drop && player.alive);
+  document.body.classList.toggle('dropping', dr);
+  if (dr) { const lbl = player.drop === 'plane' ? 'TERJUN' : player.drop === 'fall' ? 'PARASUT' : ''; const b = $('#tDrop'); if (b.textContent !== lbl) b.textContent = lbl; b.classList.toggle('hidden', !lbl); }
   if (isTouch) {
     const cb = $('#tCar');
     const near = player.vehicle ? null : nearestCar(player, 5);

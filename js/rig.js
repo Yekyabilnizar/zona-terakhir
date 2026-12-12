@@ -220,7 +220,7 @@ function poseRig(u, e, dt) {
     }
   }
   // tuck the legs in a jump
-  if (e.jy > 0.05 && u.prone < 0.5) {
+  if (e.jy > 0.05 && u.prone < 0.5 && !e.drop) {
     for (const [up, lg, ft] of [[B.lUp, B.lLeg, B.lFoot], [B.rUp, B.rLeg, B.rFoot]]) {
       const p = ft.getWorldPosition(new T.Vector3()).addScaledVector(UP, Math.min(0.3, e.jy * 0.4)).addScaledVector(fwd, 0.05);
       ik2(up, lg, ft, p, lg.getWorldPosition(new T.Vector3()).addScaledVector(fwd, 1));
@@ -251,7 +251,7 @@ function poseRig(u, e, dt) {
     const id = w.id;
     const pistol = id === 'p9';
     const busy = e.healT > 0 ? 1 : 0;
-    u.lowGun = lerp(u.lowGun, (busy || (e.sprinting && moving)) ? 1 : 0, k);
+    u.lowGun = lerp(u.lowGun, (busy || (e.sprinting && moving)) ? 1 : e.relaxed ? 0.75 : 0, k);
     // offset from the chest in the aim frame (x = left, y = up, z = forward)
     const off = new T.Vector3(
       lerp(-0.13, -0.06, u.ads) + (pistol ? 0.06 : 0),

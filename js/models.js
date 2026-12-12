@@ -458,7 +458,7 @@ function poseHuman(u, e, dt) {
   if (moving) legAmp = e.posture === 'prone' ? 0.35 : run ? 0.9 : 0.55 * Math.max(0.5, strideK);
   if (moving && e.posture === 'stand') spineRx = run ? 0.32 : 0.07;
   // jumping: tuck legs
-  if (e.jy > 0.05) { hipBase = -0.6; kneeBase = 1.0; legAmp = 0; }
+  if (e.jy > 0.05 && !e.drop) { hipBase = -0.6; kneeBase = 1.0; legAmp = 0; }
   const ph = e.walkPh;
   const bob = moving && e.posture === 'stand' ? Math.abs(Math.sin(ph)) * (run ? 0.07 : 0.035) : 0;
   const breathe = Math.sin(t * 2.2 + e.x) * 0.006;
@@ -566,6 +566,32 @@ function contactShadowTex() {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
   _csTex = new T.CanvasTexture(c);
   return _csTex;
+}
+// transport plane (original design): high wing, 4 propeller engines, T-tail. Nose points to local +X.
+function buildPlane() {
+  const g = new T.Group(); g.rotation.order = 'YXZ';
+  const body = std({ color: 0x7f857c, roughness: 0.55, metalness: 0.35 }), dark = std({ color: 0x4a4f4a, roughness: 0.6, metalness: 0.3 });
+  const glass = new T.MeshStandardMaterial({ color: 0x1c2630, roughness: 0.1, metalness: 0.6, envMap: ENV });
+  const fus = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, 20, 20), body); fus.rotation.z = Math.PI / 2; g.add(fus);
+  const nose = new T.Mesh(new T.SphereGeometry(1.6, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), body); nose.rotation.z = -Math.PI / 2; nose.scale.set(1, 1.5, 1); nose.position.x = 10; g.add(nose);
+  const tail = new T.Mesh(new T.CylinderGeometry(1.6, 0.35, 9, 20), body); tail.rotation.z = -Math.PI / 2 - 0.12; tail.position.set(-14.4, 0.55, 0); g.add(tail);
+  const cockpit = new T.Mesh(new T.BoxGeometry(1.4, 0.5, 2.2), glass); cockpit.position.set(11.2, 0.9, 0); cockpit.rotation.z = -0.5; g.add(cockpit);
+  const belly = new T.Mesh(new T.BoxGeometry(18, 0.6, 2.6), dark); belly.position.set(-1, -1.45, 0); g.add(belly);
+  const wing = new T.Mesh(new T.BoxGeometry(3.2, 0.35, 30), body); wing.position.set(1.5, 1.55, 0); g.add(wing);
+  const fin = new T.Mesh(new T.BoxGeometry(3.2, 5.5, 0.3), body); fin.position.set(-17.5, 3.6, 0); fin.rotation.z = 0.35; g.add(fin);
+  const stab = new T.Mesh(new T.BoxGeometry(2.2, 0.25, 10), body); stab.position.set(-18.6, 6.1, 0); g.add(stab);
+  g.userData.props = [];
+  for (const z of [-10, -5, 5, 10]) {
+    const nac = new T.Mesh(new T.CylinderGeometry(0.55, 0.45, 3.6, 12), dark); nac.rotation.z = Math.PI / 2; nac.position.set(2.6, 1.2, z); g.add(nac);
+    const hub = new T.Group(); hub.position.set(4.5, 1.2, z);
+    const disc = new T.Mesh(new T.CircleGeometry(1.7, 24), new T.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.18, side: T.DoubleSide, depthWrite: false }));
+    disc.rotation.y = Math.PI / 2; hub.add(disc);
+    for (let k = 0; k < 4; k++) { const b = new T.Mesh(new T.BoxGeometry(0.08, 3.2, 0.22), dark); b.rotation.x = k * Math.PI / 4; hub.add(b); }
+    g.add(hub); g.userData.props.push(hub);
+  }
+  for (let i = 0; i < 7; i++) { const w = new T.Mesh(new T.BoxGeometry(0.5, 0.4, 0.05), glass); w.position.set(6 - i * 2.4, 0.4, 1.6); g.add(w); const w2 = w.clone(); w2.position.z = -1.6; g.add(w2); }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
 }
 function buildCar(kind, color) {
   const g = new T.Group();

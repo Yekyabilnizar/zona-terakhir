@@ -1,10 +1,10 @@
 // Service worker: simpan file game di HP agar cepat dibuka dan tetap jalan tanpa internet.
-const CACHE = 'zt-v1';
+const CACHE = 'zt-v2';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'vendor/three.min.js', 'vendor/gltf-bundle.js', 'assets/soldier.json',
   'js/core.js', 'js/models.js', 'js/rig.js', 'js/world.js', 'js/fx.js', 'js/entities.js',
-  'js/vehicles.js', 'js/hud.js', 'js/lobby.js', 'js/main.js', 'js/pwa.js',
+  'js/vehicles.js', 'js/hud.js', 'js/lobby.js', 'js/missions.js', 'js/music.js', 'js/drop.js', 'js/main.js', 'js/pwa.js',
   'icons/icon-192.png', 'icons/icon-512.png'
 ];
 self.addEventListener('install', (e) => {

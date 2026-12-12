@@ -11,7 +11,7 @@ function makeEntity(x, y, name, look, isPlayer) {
     stamina: 100, sprinting: false, wantSprint: false, ads: false,
     angle: rand(-Math.PI, Math.PI), pitch: 0, cool: 0, reloadT: 0, healT: 0, healId: null, hitT: 0, punchT: 0,
     name, isPlayer, alive: true, kills: 0, moving: false, inBush: false, deadT: 0, walkPh: 0, vx: 0, vy: 0,
-    vehicle: null, lastAttacker: null,
+    vehicle: null, lastAttacker: null, drop: null, heads: 0, healsUsed: 0, driveDist: 0, lootCount: 0, landT: 0,
     target: null, react: 0, thinkT: rand(0, 0.3), wander: null, wanderT: 0, strafe: 1, strafeT: 0, postureT: 0,
     lootGoal: null, alert: null, alertT: 0, stuckT: 0, unstickT: 0, unstickAng: 0, lastX: x, lastY: y, aimNoise: 0, aimNoiseP: 0, aimNoiseT: 0,
   };
@@ -225,6 +225,7 @@ function kill(t, src, head) {
   for (const h in t.heals) t.heals[h] = 0;
   let msg;
   const killer = src && src !== t ? src : null;
+  if (killer && head) killer.heads++;
   if (killer) { killer.kills++; msg = `${killer.name} ⟶ ${t.name}${head ? ' (headshot)' : ''}`; }
   else if (t.lastAttacker && t.lastAttacker !== t) msg = `${t.name} tumbang`;
   else msg = `${t.name} tumbang di luar zona`;
@@ -250,6 +251,7 @@ function lootWanted(e, l) {
 }
 function takeLoot(e, i) {
   const l = loot[i];
+  if (e.isPlayer) e.lootCount++;
   if (l.type === 'ammo') {
     const take = Math.min(l.amount, 300 - e.ammo[l.ammo]);
     e.ammo[l.ammo] += take; l.amount -= take;
@@ -410,7 +412,7 @@ function updateEntity(e, dt) {
         e.heals[e.healId]--;
         if (H.boost) e.boost = Math.min(100, e.boost + H.boost);
         else e.hp = Math.max(e.hp, Math.min(H.cap, e.hp + H.add));
-        if (e.isPlayer) sfx('pick');
+        if (e.isPlayer) { sfx('pick'); e.healsUsed++; }
       }
     }
   }
@@ -441,10 +443,10 @@ function botBestSlot(b) {
 function botThink(b) {
   let best = null, bd = Infinity;
   for (const e of entities) {
-    if (!e.alive || e === b) continue;
+    if (!e.alive || e === b || e.drop) continue;
     let range = diff.detect * (1 + Math.max(0, b.scope - 1) * 0.12) * (e.inBush ? 0.4 : 1) * (e.posture === 'prone' ? 0.6 : e.posture === 'crouch' ? 0.85 : 1);
     if (e.vehicle) range = Math.max(range, 90);
-    if (gameTime < 25) range = Math.min(range, 15);
+    if (gameTime - (b.landT || 0) < 12) range = Math.min(range, 15);
     if (e === b.alert && b.alertT > 0) range = Math.max(range, 140);
     const d = d2(b.x, b.y, e.x, e.y);
     if (d < range * range && d < bd && los(b.x, b.y, gH(b) + 1.4, e.x, e.y, gH(e) + 1.4)) { bd = d; best = e; }

@@ -43,6 +43,7 @@
   <button class="t" id="tBag" data-act="bag">Tas</button>
   <button class="t" id="tView" data-act="view">FPP/TPP</button>
   <button class="t wide hidden" id="tCar" data-act="car">Naik mobil</button>
+  <button class="t round big dropBtn" id="tDrop" data-act="drop">TERJUN</button>
   <button class="t drive steer" id="tLeft" data-act="left">◀</button>
   <button class="t drive steer" id="tRight" data-act="right">▶</button>
   <button class="t round big drive" id="tGas" data-act="gas">GAS</button>
@@ -65,12 +66,20 @@
 <div id="lobby" class="hidden">
   <div class="lbTop">
     <div class="lbName"><span class="lvl" id="lbLvl">1</span><div><b id="lbPlayer">Pemain</b><small id="lbXp">0 / 100 XP</small><div class="xpbar"><i id="lbXpBar"></i></div></div></div>
+    <div class="lbLogo"><div class="logoT">ZONA TERAKHIR</div><div class="logoS">Bertahan sampai yang terakhir</div></div>
     <div class="lbBtns">
+      <button id="lbMusic" title="Musik">🎵</button>
+      <button id="lbHelp" title="Cara bermain">❔</button>
       <button id="lbOpt">⚙ Opsi</button>
       <button id="lbLogout">Keluar</button>
     </div>
   </div>
   <div class="lbLeft">
+    <div class="card">
+      <div class="cardT">Misi harian</div>
+      <div id="lbMissions"></div>
+      <button id="lbBonus" class="wideBtn bonus">🎁 Ambil hadiah harian (+50 XP)</button>
+    </div>
     <div class="card">
       <div class="cardT">Statistik</div>
       <div class="stats">
@@ -80,27 +89,13 @@
         <div><b id="stBest">-</b><span>Peringkat terbaik</span></div>
       </div>
     </div>
-    <div class="card">
-      <div class="cardT">Penampilan</div>
-      <button id="lbLook" class="wideBtn">🎲 Ganti baju &amp; gaya</button>
-    </div>
-    <details class="card help">
-      <summary>Kontrol</summary>
-      <b>PC</b> (klik layar untuk mengunci mouse)<br>
-      WASD gerak · Shift lari · Spasi lompat · C jongkok · Z tiarap<br>
-      Klik kiri tembak · Klik kanan bidik/scope<br>
-      R isi peluru · B mode tembak · F ambil / naik-turun mobil<br>
-      1 2 3 senjata · X simpan senjata · 7 8 9 0 obat<br>
-      Tab tas · M peta · V orang pertama/ketiga · O opsi · Esc lepas mouse<br>
-      Mobil: W/S gas-rem · A/D belok · Spasi rem tangan<br>
-      <b>HP</b>: joystick kiri gerak, geser layar kanan untuk melihat. Posisi tombol bisa diatur di Opsi.
-    </details>
   </div>
+  <div class="lbTip"><span>TIPS</span><b id="lbTip"></b></div>
   <div class="lbRight">
+    <button id="lbLook" class="lookBtn">🎲 Ganti seragam</button>
     <div class="card">
       <div class="cardT">Mode</div>
-      <div class="mode">Solo · Pulau Berbukit (500 × 500 m)</div>
-      <div class="label">Tingkat kesulitan</div>
+      <div class="mode">Solo · Pulau Berbukit · Terjun dari pesawat</div>
       <div class="diff">
         <button data-diff="easy">Mudah</button>
         <button data-diff="normal" class="active">Normal</button>
@@ -108,7 +103,22 @@
       </div>
       <div class="tiny" id="lbBots">34 bot</div>
     </div>
-    <button id="startBtn" class="big play">MULAI</button>
+    <button id="startBtn" class="big play"><span>MULAI</span></button>
+  </div>
+</div>
+
+<div id="tutorial" class="overlay hidden">
+  <div class="panel tut">
+    <h2>Cara bermain</h2>
+    <div class="tutGrid">
+      <div><b>1. Terjun</b>Kamu mulai di pesawat. Tekan <kbd>TERJUN</kbd> (F / Spasi) di atas tempat yang kamu mau. Parasut terbuka sendiri.</div>
+      <div><b>2. Cari barang</b>Masuk rumah, ambil senjata, peluru, helm, rompi, scope dan obat. Jalan di atas barang untuk mengambilnya (F).</div>
+      <div><b>3. Ikuti zona</b>Zona biru terus mengecil. Di luar zona nyawamu berkurang. Lihat lingkaran putih di peta (M) untuk zona berikutnya.</div>
+      <div><b>4. Bertahan</b>Jongkok/tiarap di balik pelindung, pakai obat saat aman, naik mobil untuk pindah jauh. Jadilah yang terakhir!</div>
+    </div>
+    <div class="tutKeys pcOnly"><b>Laptop:</b> WASD gerak · Shift lari · Mouse lihat · Klik kiri tembak · Klik kanan bidik · R isi peluru · C jongkok · Z tiarap · Spasi lompat · F ambil/mobil · Tab tas · M peta · V FPP/TPP · O opsi</div>
+    <div class="tutKeys touchOnly"><b>HP:</b> joystick kiri untuk gerak, geser layar kanan untuk melihat, tombol di kanan untuk tembak, bidik, lompat, jongkok. Posisi tombol bisa diatur di Opsi.</div>
+    <button id="tutClose" class="big">MENGERTI</button>
   </div>
 </div>
 
@@ -118,6 +128,7 @@
     <div class="row"><span>Sensitivitas kamera</span><input type="range" id="oSens" min="0.3" max="2.5" step="0.05"><em id="oSensV"></em></div>
     <div class="row"><span>Sensitivitas saat bidik</span><input type="range" id="oAds" min="0.3" max="2" step="0.05"><em id="oAdsV"></em></div>
     <div class="row"><span>Volume suara</span><input type="range" id="oVol" min="0" max="100" step="1"><em id="oVolV"></em></div>
+    <div class="row"><span>Volume musik lobby</span><input type="range" id="oMusic" min="0" max="100" step="1"><em id="oMusicV"></em></div>
     <div class="row"><span>Kualitas grafis</span>
       <div class="seg" id="oGfx"><button data-v="low">Rendah</button><button data-v="mid">Sedang</button><button data-v="high">Tinggi</button></div>
     </div>
@@ -148,7 +159,7 @@
 <div id="end" class="overlay hidden">
   <div class="panel">
     <h1 id="endTitle">JUARA #1</h1>
-    <p id="endStats" class="sub"></p>
+    <div id="endStats" class="sub"></div>
     <button id="againBtn" class="big">MAIN LAGI</button>
     <button id="menuBtn">Kembali ke lobby</button>
   </div>
@@ -171,6 +182,9 @@
 <script src="js/vehicles.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/lobby.js"></script>
+<script src="js/missions.js"></script>
+<script src="js/music.js"></script>
+<script src="js/drop.js"></script>
 <script src="js/main.js"></script>
 <script src="js/pwa.js"></script>
 </body>

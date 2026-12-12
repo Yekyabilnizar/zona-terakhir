@@ -69,7 +69,7 @@ function buildGroundMesh() {
   const seg = HM_N - 1;
   const geo = new T.PlaneGeometry(WORLD, WORLD, seg, seg);
   const pos = geo.attributes.position, cols = new Float32Array(pos.count * 3);
-  const cLow = new T.Color(0x9fbf6a), cMid = new T.Color(0xb8b874), cHigh = new T.Color(0xa89a6a), cRock = new T.Color(0x8a8070), cDirt = new T.Color(0xa08a62), tmp = new T.Color();
+  const cLow = new T.Color(0x9cae74), cMid = new T.Color(0xb0ad7c), cHigh = new T.Color(0xa49a76), cRock = new T.Color(0x8c8478), cDirt = new T.Color(0x9e8c6c), tmp = new T.Color();
   for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) {
     const i = iy * HM_N + ix, h = HM[i];
     pos.setZ(i, h);
@@ -276,7 +276,7 @@ function generateMap() {
     if (!circleFree(x + w / 2, y + h / 2, 5)) continue;
     if (Math.max(hAt(x, y), hAt(x + w, y + h), hAt(x + w, y), hAt(x, y + h)) - Math.min(hAt(x, y), hAt(x + w, y + h), hAt(x + w, y), hAt(x, y + h)) > 1.0) continue;
     const o = addRect(x, y, w, h, 0, 2.6, 'container', 'container');
-    o.color = pick([0xa8432e, 0x2e6aa8, 0x3d7a3a, 0xc29a2e, 0x7a7a7a]);
+    o.color = pick([0x9a5444, 0x52708c, 0x5d7754, 0xb09a5e, 0x80807a]);
     cont++;
   }
   // crates & low cover walls
@@ -547,19 +547,19 @@ function buildWorldMeshes() {
   if (wirePts.length) worldGroup.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(wirePts), new T.LineBasicMaterial({ color: 0x222222 })));
   const trees = obstacles.filter((o) => o.type === 'tree');
   instanced(GEO.trunk, MAT.trunk, trees, (o, d) => { d.position.set(o.x, o.gy + 2.4 * o.s, o.y); d.scale.set(1, 4.8 * o.s + 0.4, 1); });
-  const g1 = new T.Color(0x3a6e30), g2 = new T.Color(0x4f8a3a), g3 = new T.Color(0x2c5e2e), p1 = new T.Color(0x2a5232), p2 = new T.Color(0x33603a);
+  const g1 = new T.Color(0x5a7a45), g2 = new T.Color(0x6b8a4e), g3 = new T.Color(0x4d6c40), p1 = new T.Color(0x52715a), p2 = new T.Color(0x5e7d62);
   const broad = trees.filter((t) => !t.pine), pines = trees.filter((t) => t.pine);
   instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 5.6 * o.s, o.y); d.scale.set(2.5 * o.s, 2.6 * o.s, 2.5 * o.s); d.rotation.y = o.x; return pick([g1, g2, g3]); });
   instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x + 0.8 * o.s, o.gy + 0.4 + 4.5 * o.s, o.y - 0.5 * o.s); d.scale.set(1.6 * o.s, 1.6 * o.s, 1.6 * o.s); return pick([g1, g2, g3]); });
   instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 4.6 * o.s, o.y); d.scale.set(2.2 * o.s, 4.5 * o.s, 2.2 * o.s); return pick([p1, p2]); });
   instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 7.0 * o.s, o.y); d.scale.set(1.5 * o.s, 3.2 * o.s, 1.5 * o.s); return pick([p1, p2]); });
   instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 2.9 * o.s, o.y); d.scale.set(2.7 * o.s, 3.0 * o.s, 2.7 * o.s); d.rotation.y = o.x; return pick([p1, p2]); });
-  const g4 = new T.Color(0x5a8f3e), g5 = new T.Color(0x34683a);
+  const g4 = new T.Color(0x7a9150), g5 = new T.Color(0x4f6a45);
   instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x - 0.9 * o.s, o.gy + 0.4 + 4.9 * o.s, o.y + 0.7 * o.s); d.scale.set(1.7 * o.s, 1.5 * o.s, 1.7 * o.s); d.rotation.y = o.y; return pick([g1, g4, g5]); });
   instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x + 0.2 * o.s, o.gy + 0.4 + 6.9 * o.s, o.y + 0.3 * o.s); d.scale.set(1.5 * o.s, 1.4 * o.s, 1.5 * o.s); d.rotation.y = o.x + o.y; return pick([g2, g4]); });
   instanced(GEO.trunk, MAT.trunk, broad, (o, d) => { d.position.set(o.x + 0.5 * o.s, o.gy + 0.4 + 3.9 * o.s, o.y); d.scale.set(0.45, 1.8 * o.s, 0.45); d.rotation.set(0, 0, -0.7); });
   instanced(WG.rock, MAT.rock, obstacles.filter((o) => o.type === 'rock'), (o, d) => { d.position.set(o.x, o.gy + o.r * 0.25 + o.r * 0.45, o.y); d.scale.set(o.r * 1.05, o.r * 0.95, o.r * 1.05); d.rotation.set(o.x, o.y, 0); });
-  const b1 = new T.Color(0x4a8236), b2 = new T.Color(0x3a7032), b3 = new T.Color(0x5a8a3a);
+  const b1 = new T.Color(0x5f7c46), b2 = new T.Color(0x506d42), b3 = new T.Color(0x6e8a4e);
   instanced(GEO.bush, MAT.bush, bushes, (b, d) => { d.position.set(b.x, hAt(b.x, b.y) + b.r * 0.4, b.y); d.scale.set(b.r, b.r * 0.8, b.r); return pick([b1, b2, b3]); }, false);
   // grass clumps and wildflowers (amount depends on the graphics option)
   {
@@ -572,13 +572,13 @@ function buildWorldMeshes() {
       tufts.push({ x, y, s: rand(0.6, 1.25), r: rand(0, 6.3) });
     }
     const grassMat = std({ vertexColors: true, side: T.DoubleSide, roughness: 1 });
-    const t1 = new T.Color(0x5f8a3a), t2 = new T.Color(0x7a9a48), t3 = new T.Color(0x8a9a50);
+    const t1 = new T.Color(0x6c8547), t2 = new T.Color(0x7f9352), t3 = new T.Color(0x8f985c);
     instanced(WG.blades, grassMat, tufts, (t, d) => { d.position.set(t.x, hAt(t.x, t.y) - 0.02, t.y); d.rotation.y = t.r; d.scale.set(t.s, t.s, t.s); return pick([t1, t2, t3]); }, false);
     const flowers = [];
     for (let i = 0; i < n / 10; i++) {
       const cx = rand(5, WORLD - 5), cy = rand(5, WORLD - 5);
       if (onRoad(cx, cy, 2)) continue;
-      const col = pick([0xf2f2f2, 0xf2d24a, 0xb07ad8, 0xe86a6a]);
+      const col = pick([0xe8e6df, 0xe0c45a, 0xa58cc4, 0xd88a7a]);
       for (let k = 0; k < 5; k++) { const x = cx + rand(-1.2, 1.2), y = cy + rand(-1.2, 1.2); flowers.push({ x, y, c: new T.Color(col) }); }
     }
     instanced(WG.flower, std({ color: 0xffffff, roughness: 0.8 }), flowers, (f, d) => { d.position.set(f.x, hAt(f.x, f.y) + 0.3, f.y); return f.c; }, false);

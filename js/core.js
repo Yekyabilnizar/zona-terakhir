@@ -10,11 +10,11 @@ const hudCanvas = $('#hud');
 const ctx = hudCanvas.getContext('2d');
 const MOBILE = ('ontouchstart' in window) && matchMedia('(pointer: coarse)').matches;
 
-const renderer = new T.WebGLRenderer({ canvas: glCanvas, antialias: !MOBILE, powerPreference: 'high-performance' });
+const renderer = new T.WebGLRenderer({ canvas: glCanvas, antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = MOBILE ? T.BasicShadowMap : T.PCFSoftShadowMap;
+renderer.shadowMap.type = MOBILE ? T.PCFShadowMap : T.PCFSoftShadowMap;
 const camera = new T.PerspectiveCamera(70, 1, 0.08, 1400);
 let W = 0, H = 0, DPR = 1, gfxDpr = MOBILE ? 1.25 : 1.75;
 function resize() {
@@ -113,14 +113,14 @@ let fpMode = false, fppView = false, mapOpen = false, bagOpen = false;
 
 // ---------- scene ----------
 const scene = new T.Scene();
-const SKY_TOP = new T.Color(0x3f7fcf), SKY_BOTTOM = new T.Color(0xcfe5f2);
+const SKY_TOP = new T.Color(0x6a95c4), SKY_BOTTOM = new T.Color(0xdfe7ea);
 scene.background = SKY_BOTTOM.clone();
-scene.fog = new T.Fog(0xc4dcea, 160, 620);
+scene.fog = new T.FogExp2(0xd3dde2, 0.0026);
 const skyDome = new T.Mesh(new T.SphereGeometry(1100, 32, 16), new T.ShaderMaterial({
   side: T.BackSide, depthWrite: false, fog: false,
   uniforms: { top: { value: SKY_TOP }, bottom: { value: SKY_BOTTOM }, sunDir: { value: new T.Vector3(0.5, 0.55, 0.35).normalize() } },
   vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: 'uniform vec3 top; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP; void main(){ float h = clamp(vP.y*1.6, 0.0, 1.0); vec3 c = mix(bottom, top, pow(h, 0.8)); float s = max(dot(vP, sunDir), 0.0); c += vec3(1.0,0.9,0.7) * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.18); gl_FragColor = vec4(c, 1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP; void main(){ float h = clamp(vP.y*1.6, 0.0, 1.0); vec3 c = mix(bottom, top, pow(h, 0.8)); float s = max(dot(vP, sunDir), 0.0); c += vec3(1.0,0.92,0.78) * (pow(s, 900.0) * 2.2 + pow(s, 10.0) * 0.22); gl_FragColor = vec4(c, 1.0); }',
 }));
 skyDome.frustumCulled = false;
 scene.add(skyDome);
@@ -137,15 +137,16 @@ const ENV = (() => {
   pm.dispose();
   return tex;
 })();
-const hemi = new T.HemisphereLight(0xd8ecff, 0x5a6b3a, 1.1);
+const hemi = new T.HemisphereLight(0xd9e6ef, 0x77735a, 1.25);
 scene.add(hemi);
-scene.add(new T.AmbientLight(0xffffff, 0.25));
-const sun = new T.DirectionalLight(0xfff0d8, 2.6);
+scene.add(new T.AmbientLight(0xfff6ea, 0.3));
+const sun = new T.DirectionalLight(0xffe9cf, 2.25);
 sun.castShadow = true;
 sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.03;
+sun.shadow.radius = 3;
 scene.add(sun); scene.add(sun.target);
 const SUN_OFF = new T.Vector3(55, 60, 38);
 
@@ -166,9 +167,43 @@ function noiseFill(g, s, base, dots, n, w, h) {
     g.fillRect(Math.random() * s, Math.random() * s, w || 2, h || 2);
   }
 }
+// organic, smooth-shaded blob: displace vertices with low-frequency noise (shared verts kept together)
+function lumpy(geo, amp, seed) {
+  const p = geo.attributes.position, v = new T.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const n = Math.sin(v.x * 3.1 + seed) * Math.cos(v.y * 2.7 + seed * 2) + Math.sin(v.z * 3.7 + v.x * 1.3 + seed * 3) * 0.7;
+    v.multiplyScalar(1 + n * amp);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.deleteAttribute('normal'); geo.deleteAttribute('uv');
+  const m = window.BufferGeometryUtils ? BufferGeometryUtils.mergeVertices(geo) : geo;
+  m.computeVertexNormals();
+  // planar uv from position (no seams)
+  const mp = m.attributes.position, uv = new Float32Array(mp.count * 2);
+  for (let i = 0; i < mp.count; i++) { uv[i * 2] = (mp.getX(i) * 0.8 + mp.getZ(i) * 0.6) * 1.4; uv[i * 2 + 1] = (mp.getY(i) + mp.getZ(i) * 0.5) * 1.4; }
+  m.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  // soft self-shading: darker underneath and in the dents, lighter on top
+  const col = new Float32Array(mp.count * 3);
+  for (let i = 0; i < mp.count; i++) {
+    const x = mp.getX(i), y = mp.getY(i), z = mp.getZ(i), r = Math.hypot(x, y, z) || 1;
+    const k = 0.72 + 0.38 * Math.min(1, Math.max(0, y * 0.55 + 0.5)) + (r - 1) * 1.2 + Math.sin(x * 9 + z * 7 + y * 5) * 0.05;
+    col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = Math.max(0.4, Math.min(1.15, k));
+  }
+  m.setAttribute('color', new T.BufferAttribute(col, 3));
+  return m;
+}
 const TEX = {
+  leaves: canvasTex(256, (g, s) => {
+    g.fillStyle = '#ececec'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2600; i++) {
+      const x = Math.random() * s, y = Math.random() * s, r = rand(2, 5), l = rand(235, 255) | 0, d = rand(175, 210) | 0;
+      g.fillStyle = Math.random() < 0.55 ? `rgba(${l},${l},${l},0.45)` : `rgba(${d},${d},${d},0.4)`;
+      g.beginPath(); g.ellipse(x, y, r, r * 0.55, Math.random() * 3.14, 0, 6.29); g.fill();
+    }
+  }, 2),
   grass: canvasTex(512, (g, s) => {
-    noiseFill(g, s, '#5f8a3e', ['rgba(70,110,40,0.55)', 'rgba(120,160,80,0.35)', 'rgba(90,120,50,0.5)', 'rgba(140,150,80,0.25)'], 9000, 1.5, 3);
+    noiseFill(g, s, '#66804c', ['rgba(80,105,55,0.5)', 'rgba(125,145,90,0.3)', 'rgba(95,115,65,0.45)', 'rgba(140,140,95,0.25)'], 9000, 1.5, 3);
     // soft patches
     for (let i = 0; i < 40; i++) {
       const x = Math.random() * s, y = Math.random() * s, r = rand(15, 50);
@@ -180,7 +215,7 @@ const TEX = {
     g.lineWidth = 1;
     for (let i = 0; i < 6000; i++) {
       const x = Math.random() * s, y = Math.random() * s, l = rand(3, 8), a = rand(-0.5, 0.5) - Math.PI / 2;
-      g.strokeStyle = pick(['rgba(40,80,25,0.55)', 'rgba(110,160,70,0.5)', 'rgba(150,170,90,0.35)', 'rgba(70,115,40,0.6)']);
+      g.strokeStyle = pick(['rgba(55,80,40,0.45)', 'rgba(115,145,85,0.4)', 'rgba(150,160,105,0.3)', 'rgba(80,110,55,0.45)']);
       g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
     }
   }, 140),
@@ -252,7 +287,7 @@ const TEX = {
   }),
 };
 TEX.fabric.repeat.set(3, 3); TEX.camo.repeat.set(1.5, 1.5); TEX.skin.repeat.set(2, 2);
-const sea = new T.Mesh(new T.PlaneGeometry(6000, 6000), new T.MeshStandardMaterial({ color: 0x2a78a8, map: TEX.waves, roughness: 0.12, metalness: 0.25, envMap: ENV, envMapIntensity: 0.9 }));
+const sea = new T.Mesh(new T.PlaneGeometry(6000, 6000), new T.MeshStandardMaterial({ color: 0x3d6f88, map: TEX.waves, roughness: 0.12, metalness: 0.25, envMap: ENV, envMapIntensity: 0.9 }));
 sea.rotation.x = -Math.PI / 2; sea.position.set(WORLD / 2, -0.8, WORLD / 2);
 scene.add(sea);
 const sand = new T.Mesh(new T.PlaneGeometry(WORLD + 60, WORLD + 60), new T.MeshStandardMaterial({ color: 0xd8c690, roughness: 1 }));
@@ -288,9 +323,9 @@ const MAT = {
   container: std({ map: TEX.container, color: 0xffffff, metalness: 0.3, roughness: 0.6 }),
   concrete: std({ color: 0x9a9b9e }),
   trunk: std({ color: 0x5b4029 }),
-  crown: std({ color: 0xffffff, flatShading: true }),
+  crown: std({ color: 0xffffff, map: TEX.leaves, vertexColors: true, roughness: 0.95 }),
   rock: std({ color: 0x8b8e94, flatShading: true }),
-  bush: std({ color: 0xffffff, flatShading: true }),
+  bush: std({ color: 0xffffff, map: TEX.leaves, vertexColors: true, roughness: 0.95 }),
   road: std({ map: TEX.asphalt, roughness: 0.95 }),
   line: std({ color: 0xf2f2e0 }),
   glass: new T.MeshStandardMaterial({ color: 0x8fb4c8, roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.5, envMap: ENV, envMapIntensity: 1.2 }),
@@ -300,10 +335,10 @@ const GEO = {
   box: new T.BoxGeometry(1, 1, 1),
   plane: new T.PlaneGeometry(1, 1),
   trunk: new T.CylinderGeometry(0.22, 0.38, 1, 7),
-  crown: new T.IcosahedronGeometry(1, 1),
-  pine: new T.ConeGeometry(1, 1, 8),
+  crown: lumpy(new T.IcosahedronGeometry(1, 3), 0.13, 1),
+  pine: lumpy(new T.ConeGeometry(1, 1, 12, 3), 0.06, 2),
   rock: new T.DodecahedronGeometry(1, 0),
-  bush: new T.IcosahedronGeometry(1, 1),
+  bush: lumpy(new T.IcosahedronGeometry(1, 2), 0.12, 3),
   cyl: new T.CylinderGeometry(1, 1, 1, 12),
   sphere: new T.SphereGeometry(1, 14, 10),
 };

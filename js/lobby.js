@@ -6,7 +6,7 @@ const store = {
 };
 
 // ---------- options ----------
-const OPT_DEF = { sens: 1, ads: 1, vol: 80, gfx: MOBILE ? 'mid' : 'high', btnSize: 1, btnAlpha: 0.9, layout: {} };
+const OPT_DEF = { sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: MOBILE ? 'mid' : 'high', btnSize: 1, btnAlpha: 0.9, layout: {} };
 let opts = Object.assign({}, OPT_DEF, store.get('zt_opts', {}));
 function saveOpts() { store.set('zt_opts', opts); }
 function applyGfx() {
@@ -133,6 +133,7 @@ function syncOptUI() {
   set('oSens', opts.sens, opts.sens.toFixed(2) + '×');
   set('oAds', opts.ads, opts.ads.toFixed(2) + '×');
   set('oVol', opts.vol, opts.vol + '%');
+  set('oMusic', opts.music, opts.music + '%');
   set('oBtnSize', opts.btnSize, Math.round(opts.btnSize * 100) + '%');
   set('oBtnAlpha', opts.btnAlpha, Math.round(opts.btnAlpha * 100) + '%');
   document.querySelectorAll('#oGfx button').forEach((b) => b.classList.toggle('active', b.dataset.v === opts.gfx));
@@ -146,12 +147,12 @@ function openOptions() {
 }
 function closeOptions() { $('#options').classList.add('hidden'); }
 const optionsOpen = () => !$('#options').classList.contains('hidden') || !!editing;
-for (const [id, key] of [['oSens', 'sens'], ['oAds', 'ads'], ['oVol', 'vol'], ['oBtnSize', 'btnSize'], ['oBtnAlpha', 'btnAlpha']]) {
+for (const [id, key] of [['oSens', 'sens'], ['oAds', 'ads'], ['oVol', 'vol'], ['oMusic', 'music'], ['oBtnSize', 'btnSize'], ['oBtnAlpha', 'btnAlpha']]) {
   $('#' + id).addEventListener('input', () => {
     opts[key] = +$('#' + id).value;
     if (key === 'vol') applyVolume();
     if (key === 'btnSize' || key === 'btnAlpha') applyLayout();
-applyGfx();
+    if (key === 'music') MUSIC.setVolume();
     syncOptUI(); saveOpts();
   });
 }
@@ -197,60 +198,100 @@ function refreshLobbyUI() {
   $('#stKills').textContent = stats.kills;
   $('#stBest').textContent = stats.best ? '#' + stats.best : '-';
   $('#lbBots').textContent = `${DIFFS[selectedDiff].bots} bot + kamu`;
+  if (typeof renderMissions === 'function') renderMissions();
+  $('#lbMusic').classList.toggle('off', !opts.musicOn);
 }
 function playerName() { return ($('#nameInput').value || 'Pemain').trim().slice(0, 14) || 'Pemain'; }
 
-// ---------- lobby 3D scene ----------
+// ---------- lobby 3D scene: golden-hour airfield ----------
 const lobbyScene = new T.Scene();
-lobbyScene.background = new T.Color(0x9cc0e0);
-lobbyScene.fog = new T.Fog(0x9cc0e0, 25, 110);
-const lobbyCam = new T.PerspectiveCamera(38, 1, 0.1, 300);
+const LB_SKY = { top: new T.Color(0x3d5f8a), mid: new T.Color(0xe7b98a), low: new T.Color(0xf3d6b0) };
+lobbyScene.fog = new T.Fog(0xe9c9a4, 30, 160);
+const lobbyCam = new T.PerspectiveCamera(36, 1, 0.1, 600);
+let lobbyPlane = null, lobbyDust = null, lobbyRing = null, lobbyBeacons = [];
 {
-  lobbyScene.add(new T.HemisphereLight(0xe4f0ff, 0x4a5a3a, 0.95));
-  const ls = new T.DirectionalLight(0xfff1dc, 2.0);
-  ls.position.set(6, 10, 7); ls.castShadow = true;
-  ls.shadow.mapSize.set(1024, 1024);
-  Object.assign(ls.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 40 });
-  lobbyScene.add(ls);
-  const gnd = new T.Mesh(new T.CircleGeometry(120, 48), std({ color: 0x6f8f4a, roughness: 1 }));
+  const sky = new T.Mesh(new T.SphereGeometry(400, 32, 16), new T.ShaderMaterial({
+    side: T.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: LB_SKY.top }, mid: { value: LB_SKY.mid }, low: { value: LB_SKY.low } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 low; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.12 ? mix(mid, top, smoothstep(0.12, 0.7, h)) : mix(low, mid, smoothstep(-0.05, 0.12, h)); vec3 sd = normalize(vec3(-0.55, 0.12, -0.83)); float s = max(dot(vP, sd), 0.0); c += vec3(1.0, 0.75, 0.45) * (pow(s, 600.0) * 2.5 + pow(s, 8.0) * 0.35); gl_FragColor = vec4(c, 1.0); }',
+  }));
+  lobbyScene.add(sky);
+  lobbyScene.add(new T.HemisphereLight(0xffe2c2, 0x4a4a38, 1.0));
+  const key = new T.DirectionalLight(0xffc98f, 2.4);
+  key.position.set(-6, 6, -8); key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 4;
+  Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
+  lobbyScene.add(key);
+  const fill = new T.DirectionalLight(0x9fc0ff, 0.9); fill.position.set(5, 4, 8); lobbyScene.add(fill);
+  const gnd = new T.Mesh(new T.CircleGeometry(220, 48), std({ color: 0xb8a77e, map: TEX.grass, roughness: 1 }));
   gnd.rotation.x = -Math.PI / 2; gnd.receiveShadow = true; lobbyScene.add(gnd);
-  const pad = new T.Mesh(new T.CylinderGeometry(1.6, 1.75, 0.22, 40), MAT.concrete);
-  pad.position.y = 0.11; pad.receiveShadow = true; pad.castShadow = true; lobbyScene.add(pad);
-  const ring = new T.Mesh(new T.TorusGeometry(1.62, 0.03, 8, 60), new T.MeshBasicMaterial({ color: 0xf2c14e }));
-  ring.rotation.x = Math.PI / 2; ring.position.y = 0.225; lobbyScene.add(ring);
-  // props: crates, sandbags, a container, a jeep, trees and hills
+  // runway behind the platform
+  const rw = new T.Mesh(new T.PlaneGeometry(18, 260), std({ color: 0x8d8a84, map: TEX.asphalt, roughness: 0.95 }));
+  rw.rotation.x = -Math.PI / 2; rw.rotation.z = 1.25; rw.position.set(0, 0.02, -22); rw.receiveShadow = true; lobbyScene.add(rw);
+  for (let i = -6; i <= 6; i++) {
+    const m = new T.Mesh(new T.PlaneGeometry(0.5, 5), new T.MeshBasicMaterial({ color: 0xe8e2d0 }));
+    m.rotation.x = -Math.PI / 2; m.rotation.z = 1.25; m.position.set(-Math.sin(1.25) * i * 11, 0.03, -22 - Math.cos(1.25) * i * 11); lobbyScene.add(m);
+  }
+  // platform with glowing ring
+  const pad = new T.Mesh(new T.CylinderGeometry(1.7, 1.85, 0.24, 48), std({ color: 0x3a3f46, roughness: 0.6, metalness: 0.4 }));
+  pad.position.y = 0.12; pad.receiveShadow = true; pad.castShadow = true; lobbyScene.add(pad);
+  lobbyRing = new T.Mesh(new T.TorusGeometry(1.72, 0.035, 8, 72), new T.MeshBasicMaterial({ color: 0xffc65a, transparent: true }));
+  lobbyRing.rotation.x = Math.PI / 2; lobbyRing.position.y = 0.245; lobbyScene.add(lobbyRing);
+  const glow = new T.Mesh(new T.CircleGeometry(2.6, 48), new T.MeshBasicMaterial({ map: canvasTex(128, (g, s) => { const r = g.createRadialGradient(s / 2, s / 2, s * 0.25, s / 2, s / 2, s / 2); r.addColorStop(0, 'rgba(255,200,110,0.55)'); r.addColorStop(1, 'rgba(255,200,110,0)'); g.fillStyle = r; g.fillRect(0, 0, s, s); }), transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
+  glow.rotation.x = -Math.PI / 2; glow.position.y = 0.03; lobbyScene.add(glow);
   const add = (m, x, y, z, ry) => { m.position.set(x, y, z); if (ry) m.rotation.y = ry; m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); lobbyScene.add(m); return m; };
-  add(new T.Mesh(GEO.box, MAT.crate), -2.6, 0.5, -1.6, 0.3).scale.set(1, 1, 1);
-  add(new T.Mesh(GEO.box, MAT.crate), -2.3, 1.25, -1.7, 0.1).scale.set(0.6, 0.6, 0.6);
-  add(new T.Mesh(GEO.box, MAT.crate), -3.5, 0.4, -0.8, 0.8).scale.set(0.8, 0.8, 0.8);
+  // supply crates, sandbags, hangar, jeep, beacon lights
+  add(new T.Mesh(GEO.box, MAT.crate), -2.8, 0.5, -1.4, 0.3);
+  add(new T.Mesh(GEO.box, MAT.crate), -2.5, 1.25, -1.5, 0.1).scale.set(0.6, 0.6, 0.6);
+  add(new T.Mesh(GEO.box, MAT.crate), -3.7, 0.4, -0.5, 0.8).scale.set(0.8, 0.8, 0.8);
   const sand = std({ color: 0xa8976a, roughness: 1 });
   for (let i = 0; i < 9; i++) {
     const a = Math.PI * 0.62 + i * 0.2;
     for (let k = 0; k < 2; k++) {
       const m = cap(sand, 0.17, 0.42); m.rotation.z = Math.PI / 2;
-      add(m, Math.cos(a) * 3.4, 0.17 + k * 0.3, -Math.abs(Math.sin(a)) * 3.4 - 0.4, -a + Math.PI / 2 + (k ? 0.1 : 0));
+      add(m, Math.cos(a) * 3.6, 0.17 + k * 0.3, -Math.abs(Math.sin(a)) * 3.6 - 0.6, -a + Math.PI / 2 + (k ? 0.1 : 0));
     }
   }
-  const cont = add(new T.Mesh(GEO.box, MAT.container), -1.5, 1.3, -7.5, 0.15); cont.scale.set(6.1, 2.6, 2.45);
-  const jeep = add(buildCar('jeep', 0x4a5a36), 4.3, 0, -2.6, -0.7);
+  const hangar = new T.Group();
+  const hMat = std({ color: 0xa4a89c, roughness: 0.7, metalness: 0.3, map: TEX.container });
+  const shell = new T.Mesh(new T.CylinderGeometry(7, 7, 16, 24, 1, true, -Math.PI / 2, Math.PI), hMat);
+  shell.rotation.z = Math.PI / 2; shell.rotation.y = Math.PI / 2; shell.material.side = T.DoubleSide; hangar.add(shell);
+  const back = new T.Mesh(new T.CircleGeometry(7, 24, 0, Math.PI), std({ color: 0x5d625c, roughness: 0.8 })); back.position.z = -8; hangar.add(back);
+  add(hangar, -34, 0, -58, 0.5);
+  const jeep = add(buildCar('jeep', 0x4f5a3e), 4.4, 0, -2.4, -0.7);
   jeep.userData.lobby = true;
-  const lobbyPine = std({ color: 0x2e5a34, flatShading: true }), lobbyLeaf = std({ color: 0x4a7a36, flatShading: true });
-  for (let i = 0; i < 26; i++) {
-    const a = rand(0, Math.PI * 2), r = rand(14, 45);
+  for (let i = 0; i < 6; i++) {
+    const b = new T.Mesh(new T.SphereGeometry(0.12, 10, 8), new T.MeshBasicMaterial({ color: 0xff5a3c }));
+    b.position.set(-12 + i * 7, 0.25, -16 - i * 2.6); lobbyScene.add(b); lobbyBeacons.push(b);
+  }
+  // soft trees and distant hills
+  const leaf = std({ color: 0xffffff, map: TEX.leaves, vertexColors: true, roughness: 0.95 });
+  for (let i = 0; i < 30; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(18, 60);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (z > 2 && Math.abs(x) < 12) continue;
-    const pine = Math.random() < 0.5, s = rand(0.8, 1.4);
+    if (z > 0 && Math.abs(x) < 16) continue;
+    if (Math.abs(-0.315 * x + 0.949 * (z + 22)) < 12) continue; // keep the runway clear
+    const pine = Math.random() < 0.45, s = rand(0.8, 1.4);
     add(new T.Mesh(GEO.trunk, MAT.trunk), x, 2.4 * s, z).scale.set(1, 4.8 * s, 1);
-    const c = new T.Mesh(pine ? GEO.pine : GEO.crown, pine ? lobbyPine : lobbyLeaf);
+    const c = new T.Mesh(pine ? GEO.pine : GEO.crown, leaf.clone());
+    c.material.color.set(pine ? pick([0x52715a, 0x5e7d62]) : pick([0x6b8a4e, 0x7a9150, 0x5f7c46]));
     add(c, x, (pine ? 5 : 5.6) * s, z).scale.set(2.4 * s, (pine ? 4.6 : 2.6) * s, 2.4 * s);
   }
-  const hillMat = std({ color: 0x5f7f44, roughness: 1, flatShading: true });
-  for (let i = 0; i < 8; i++) {
-    const a = -Math.PI / 2 + (i - 3.5) * 0.32, r = rand(70, 95);
-    const h = new T.Mesh(new T.IcosahedronGeometry(1, 2), hillMat);
-    h.position.set(Math.cos(a) * r, -8, Math.sin(a) * r); h.scale.set(rand(22, 35), rand(16, 28), rand(22, 30));
+  const hillMat = std({ color: 0x9aa27a, roughness: 1 });
+  for (let i = 0; i < 9; i++) {
+    const a = -Math.PI / 2 + (i - 4) * 0.3, r = rand(120, 170);
+    const h = new T.Mesh(lumpy(new T.IcosahedronGeometry(1, 3), 0.08, i), hillMat);
+    h.position.set(Math.cos(a) * r, -10, Math.sin(a) * r); h.scale.set(rand(35, 55), rand(22, 38), rand(30, 45));
     lobbyScene.add(h);
   }
+  // transport plane circling far away + dust in the light
+  lobbyPlane = buildPlane(); lobbyPlane.scale.setScalar(0.9); lobbyScene.add(lobbyPlane);
+  const N = 160, dp = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) { dp[i * 3] = rand(-6, 6); dp[i * 3 + 1] = rand(0, 4); dp[i * 3 + 2] = rand(-5, 4); }
+  const dg = new T.BufferGeometry(); dg.setAttribute('position', new T.BufferAttribute(dp, 3));
+  lobbyDust = new T.Points(dg, new T.PointsMaterial({ color: 0xffe0b0, size: 0.035, transparent: true, opacity: 0.7, depthWrite: false }));
+  lobbyScene.add(lobbyDust);
 }
 let lobbyEnt = null, lobbyYaw = 0.35, lobbyDrag = null, lobbyT = 0;
 function buildLobbyChar() {
@@ -260,7 +301,7 @@ function buildLobbyChar() {
   lobbyScene.add(lobbyEnt.mesh);
   lobbyEnt.mesh.position.y = 0.22;
   lobbyEnt.weapons[0] = { id: 'rk7', mag: 30, auto: true };
-  lobbyEnt.slot = 0; lobbyEnt.vest = 1; lobbyEnt.helmet = 0; lobbyEnt.angle = 0; lobbyEnt.pitch = -0.25;
+  lobbyEnt.slot = 0; lobbyEnt.vest = 1; lobbyEnt.helmet = 0; lobbyEnt.angle = 0; lobbyEnt.pitch = -0.1; lobbyEnt.relaxed = true;
 }
 function updateLobby(dt) {
   lobbyT += dt;
@@ -278,6 +319,16 @@ function updateLobby(dt) {
   const dist = aspect > 1.6 ? 5.2 : 6.2;
   lobbyCam.position.set(shift + Math.sin(lobbyT * 0.2) * 0.25, 1.55, dist);
   lobbyCam.lookAt(shift, 1.05, 0);
+  // ambient motion
+  const pa = lobbyT * 0.07;
+  lobbyPlane.position.set(Math.cos(pa) * 120, 55 + Math.sin(lobbyT * 0.3) * 2, -90 + Math.sin(pa) * 50);
+  lobbyPlane.rotation.set(0.22, -Math.atan2(Math.cos(pa) * 50, -Math.sin(pa) * 120), 0);
+  for (const p of lobbyPlane.userData.props) p.rotation.x += dt * 30;
+  const dp = lobbyDust.geometry.attributes.position;
+  for (let i = 0; i < dp.count; i++) { let y = dp.getY(i) + dt * 0.12; if (y > 4) y = 0; dp.setY(i, y); dp.setX(i, dp.getX(i) + Math.sin(lobbyT + i) * dt * 0.05); }
+  dp.needsUpdate = true;
+  lobbyRing.material.opacity = 0.65 + Math.sin(lobbyT * 2.4) * 0.35;
+  lobbyBeacons.forEach((b, i) => { b.visible = Math.sin(lobbyT * 3 - i * 0.8) > 0.3; });
   renderer.render(lobbyScene, lobbyCam);
 }
 glCanvas.addEventListener('pointerdown', (e) => { if (state === 'lobby') lobbyDrag = { x: e.clientX, yaw: lobbyYaw }; });
@@ -296,10 +347,12 @@ function enterLobby() {
   $('#lobby').classList.remove('hidden');
   if (!lobbyEnt || lobbyEnt.name !== name) buildLobbyChar();
   refreshLobbyUI();
+  if (opts.musicOn) MUSIC.start();
   if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
 }
 function showLogin() {
   state = 'menu';
+  MUSIC.stop();
   $('#lobby').classList.add('hidden');
   $('#end').classList.add('hidden');
   $('#menu').classList.remove('hidden');
@@ -312,6 +365,31 @@ $('#loginBtn').addEventListener('click', () => {
 });
 $('#nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#loginBtn').click(); });
 $('#lbLogout').addEventListener('click', showLogin);
+$('#lbBonus').addEventListener('click', () => claimDailyBonus());
+$('#lbMusic').addEventListener('click', () => {
+  opts.musicOn = !opts.musicOn; saveOpts();
+  initAudio(); if (actx && actx.state === 'suspended') actx.resume();
+  if (opts.musicOn) MUSIC.start(); else MUSIC.stop();
+  $('#lbMusic').classList.toggle('off', !opts.musicOn);
+});
+function openTutorial(then) {
+  $('#tutorial').classList.remove('hidden');
+  $('#tutClose').onclick = () => { $('#tutorial').classList.add('hidden'); opts.tutSeen = true; saveOpts(); if (then) then(); };
+}
+$('#lbHelp').addEventListener('click', () => openTutorial());
+const LB_TIPS = [
+  'Terjun lebih awal untuk dapat barang di kota pertama, atau lebih jauh untuk tempat yang lebih sepi.',
+  'Tiarap di rumput membuatmu sulit terlihat dari jauh.',
+  'Helm level 3 menahan headshot jauh lebih baik.',
+  'Suara tembakan musuh muncul di minimap. Pakai untuk tahu posisi mereka.',
+  'Minuman energi mengisi nyawa pelan-pelan dan membuatmu lebih cepat.',
+  'Naik mobil saat zona jauh, tapi mobil yang rusak bisa meledak!',
+  'Sniper Elang bisa menjatuhkan musuh berhelm dengan satu headshot.',
+  'Kerjakan misi harian untuk naik level lebih cepat.',
+];
+let tipI = Math.floor(Math.random() * LB_TIPS.length);
+function nextTip() { const el = $('#lbTip'); el.classList.remove('in'); void el.offsetWidth; el.textContent = LB_TIPS[tipI++ % LB_TIPS.length]; el.classList.add('in'); }
+nextTip(); setInterval(() => { if (state === 'lobby') nextTip(); }, 7000);
 $('#lbLook').addEventListener('click', () => { store.set('zt_look', randomLook()); buildLobbyChar(); });
 document.querySelectorAll('.diff button').forEach((b) => b.addEventListener('click', () => setTimeout(refreshLobbyUI, 0)));
 addEventListener('keydown', (e) => {

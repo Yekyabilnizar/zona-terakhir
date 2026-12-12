@@ -65,6 +65,10 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Zona menyusut 6 fase, minimap, peta besar, kompas, kill feed, mode menonton
 - Bot AI: menjarah, bertarung sambil jongkok/tiarap, memakai scope, lari ke zona, mengobati diri
 - 3 tingkat kesulitan (Mudah 25, Normal 35, Sulit 45 pemain)
+- Awal pertandingan naik pesawat: pilih tempat terjun, terjun bebas, parasut terbuka otomatis, jalur pesawat tampil di peta
+- Lobby bersuasana senja di landasan pesawat, musik lobby, misi harian, hadiah harian, tips, dan tutorial untuk pemain baru
+- Layar hasil: peringkat, eliminasi, headshot, waktu, XP, dan misi yang selesai
+- Grafis lebih nyaman di mata: warna kalem, cahaya dan bayangan lembut, kabut jarak jauh, anti-gerigi di HP, pohon dan semak halus
 
 ## Struktur
 - `index.html`: halaman dan menu
@@ -78,6 +82,9 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/fx.js`: peluru, efek, suara
 - `js/hud.js`: HUD, peta, tas
 - `js/lobby.js`: login, lobby, opsi, pengaturan tombol
+- `js/missions.js`: misi harian dan hadiah harian
+- `js/music.js`: musik lobby buatan kode (Web Audio)
+- `js/drop.js`: pesawat, terjun bebas, dan parasut
 - `js/main.js`: kamera, loop utama, kontrol PC dan HP
 - `js/pwa.js`, `sw.js`, `manifest.webmanifest`, `icons/`: supaya bisa dipasang di HP sebagai aplikasi dan jalan tanpa internet
 - `vendor/three.min.js`: Three.js r158 (lisensi MIT, lihat `vendor/three-LICENSE`)
