@@ -101,9 +101,9 @@ function genBridges() {
     let run = null;
     const end = r.closed ? r.len : r.len + 1;
     for (let s = 0; s < end; s += 1.5) {
-      const p = pathAt(r, off + s), inside = riverD(p.x, p.y) < 6.5;
-      if (inside && !run) run = { r, s0: off + s - 3 };
-      if (!inside && run) { run.s1 = off + s + 3; bridges.push(run); run = null; }
+      const p = pathAt(r, off + s), inside = riverD(p.x, p.y) < 8.5;
+      if (inside && !run) run = { r, s0: off + s - 4.5 };
+      if (!inside && run) { run.s1 = off + s + 4.5; bridges.push(run); run = null; }
     }
     if (run) { run.s1 = off + end; bridges.push(run); }
   }
@@ -111,15 +111,29 @@ function genBridges() {
     b.pts = [];
     for (let s = b.s0; s <= b.s1 + 0.01; s += 1.5) { const p = pathAt(b.r, s); b.pts.push({ x: p.x, y: p.y, dx: p.dx, dy: p.dy }); }
     b.len = b.s1 - b.s0; b.w = b.r.w;
+    // the visible bridge structure covers only the stretch over the water itself
+    let i0 = b.pts.findIndex((p) => riverD(p.x, p.y) < 5), i1 = -1;
+    b.pts.forEach((p, i) => { if (riverD(p.x, p.y) < 5) i1 = i; });
+    if (i0 < 0) { i0 = 0; i1 = b.pts.length - 1; }
+    b.v0 = 0; b.v1 = b.pts.length - 1;   // the structure covers the whole flat deck, so what you drive on is always visible
   }
 }
 function genRoads() {
   genCoast();
-  for (let attempt = 0; attempt < 8; attempt++) {
+  let best = null;
+  for (let attempt = 0; attempt < 40; attempt++) {
     genRiver(); buildRoadSet(); genBridges();
-    const near = bridges.some((b, i) => bridges.some((c, j) => j > i && c.r !== b.r && b.pts.some((p) => c.pts.some((q) => d2(p.x, p.y, q.x, q.y) < 14 * 14))));
-    if (bridges.length >= 2 && bridges.length <= 7 && !near && bridges.every((b) => b.len < 70)) break;
+    // penalty: another road meeting or crossing a bridge, bridges too long, too few / many
+    let bad = 0;
+    for (const b of bridges) {
+      if (b.len > 80) bad += 2;
+      for (const q of roads) if (q !== b.r && b.pts.some((p) => q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (b.w / 2 + q.w / 2 + 5) ** 2))) bad += 3;
+    }
+    if (bridges.length < 2) bad += 4; if (bridges.length > 6) bad += 2;
+    if (!best || bad < best.bad) best = { bad, river, roads, bridges, grid: null };
+    if (bad === 0) break;
   }
+  river = best.river; roads = best.roads; bridges = best.bridges; buildRoadGrid();
 }
 function buildRoadSet() {
   roads = [];

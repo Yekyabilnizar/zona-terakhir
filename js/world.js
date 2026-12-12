@@ -62,7 +62,7 @@ function buildHeightmap() {
     h = lerp(h, bz, bw);
     // river bed: smooth banks down to a flat bed
     const re = riverD(x, y);
-    if (re < 6) h = lerp(RIVER_BED, h, smooth01(-2.5, 5.5, re));
+    if (re < 4) h = lerp(RIVER_BED, h, smooth01(-2.5, 3.5, re));
     WMASK[iy * HM_N + ix] = re < 0.9 && islandD(x, y) > 2 ? 1 : 0;
     // natural shoreline: land slopes down into the sea; the beach is the flat sand sheet at SAND_Y
     const id = islandD(x, y);
@@ -72,7 +72,7 @@ function buildHeightmap() {
   }
   // bridge decks: the physical ground (HM) is the flat deck, the visible river bed (HM_RAW) stays below
   for (const br of bridges) {
-    const rad = br.w / 2 + 1.5;
+    const rad = br.w / 2 + 2.6;
     for (const p of br.pts) {
       const x0 = Math.max(0, Math.floor((p.x - rad) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((p.x + rad) / HM_STEP));
       const y0 = Math.max(0, Math.floor((p.y - rad) / HM_STEP)), y1 = Math.min(HM_N - 1, Math.ceil((p.y + rad) / HM_STEP));
@@ -81,6 +81,15 @@ function buildHeightmap() {
       }
     }
   }
+}
+// is road distance s on a bridge deck?
+function onBridgeSpan(r, s) {
+  for (const b of bridges) {
+    if (b.r !== r) continue;
+    const ss = r.closed ? (((s - b.s0) % r.len) + r.len) % r.len : s - b.s0;
+    if (ss >= 0 && ss <= b.len) return true;
+  }
+  return false;
 }
 // is this spot in the river (wading depth)?
 function inWater(x, y) {
@@ -159,14 +168,14 @@ function buildRiverMeshes(group) {
   const neonD = new T.MeshBasicMaterial({ color: 0x74d6f5, side: T.DoubleSide });
   const piers = [];
   for (const b of bridges) {
-    const pts = b.pts, path = { pts, closed: false, cum: [0] };
+    const pts = b.pts.slice(b.v0, b.v1 + 1), path = { pts, closed: false, cum: [0] };
     for (let i = 1; i < pts.length; i++) path.cum.push(path.cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-    const D = ROAD_H, hw = b.w / 2 + 1.5;
+    const D = ROAD_H, hw = b.w / 2 + 2.0;
     group.add(ribbon(path, -hw, hw, 0, deckM, { across: 1, height: () => D - 0.04, cast: true }));          // slab top
     group.add(ribbon(path, -hw, hw, 0, deckM, { across: 1, height: () => D - 0.85, cast: true }));          // slab underside
     for (const sg of [-1, 1]) {
       group.add(ribbon(path, sg * hw, sg * hw, 0, deckM, { across: 1, height: (i, x, y, j) => D - (j ? 0.04 : 0.85), cast: true }));   // slab edge
-      const po = sg * (b.w / 2 + 1.3);
+      const po = sg * (b.w / 2 + 1.8);
       group.add(ribbon(path, po, po, 0, deckM, { across: 1, height: (i, x, y, j) => D + (j ? 0.95 : 0), cast: true }));                  // parapet
       group.add(ribbon(path, po, po, 0, neonD, { across: 1, height: (i, x, y, j) => D + (j ? 1.04 : 0.93) }));                              // neon cap
       group.add(ribbon(path, sg * (hw - 0.05), sg * (hw - 0.05), 0, neonD, { across: 1, height: (i, x, y, j) => D - (j ? 0.62 : 0.7) }));  // neon under the edge
@@ -184,8 +193,8 @@ function buildRiverMeshes(group) {
 }
 function bridgeLamps(group) {
   const list = [];
-  for (const b of bridges) for (const sg of [-1, 1]) for (const i of [1, b.pts.length - 2]) {
-    const p = b.pts[i]; list.push({ x: p.x - p.dy * sg * (b.w / 2 + 1.3), y: p.y + p.dx * sg * (b.w / 2 + 1.3) });
+  for (const b of bridges) for (const sg of [-1, 1]) for (const i of [b.v0 + 1, b.v1 - 1]) {
+    const p = b.pts[i]; list.push({ x: p.x - p.dy * sg * (b.w / 2 + 1.8), y: p.y + p.dx * sg * (b.w / 2 + 1.8) });
   }
   instanced(GEO.cyl, MAT.metal, list, (p, d) => { d.position.set(p.x, ROAD_H + 1.6, p.y); d.scale.set(0.09, 3.2, 0.09); }, false);
   instanced(GEO.sphere, MAT.lampHead, list, (p, d) => { d.position.set(p.x, ROAD_H + 3.3, p.y); d.scale.set(0.28, 0.28, 0.28); }, false);
@@ -400,9 +409,9 @@ function generateMap() {
     }
   }
   // bridge railings: invisible posts so cars and people can't drive or step off the sides
-  for (const br of bridges) for (const sg of [-1, 1]) for (let i = 0; i < br.pts.length; i++) {
+  for (const br of bridges) for (const sg of [-1, 1]) for (let i = br.v0; i <= br.v1; i++) {
     const p = br.pts[i];
-    addObs({ kind: 'circle', x: p.x - p.dy * sg * (br.w / 2 + 1.05), y: p.y + p.dx * sg * (br.w / 2 + 1.05), r: 0.3, base: 0, ht: 1.1, type: 'bridgepost' });
+    addObs({ kind: 'circle', x: p.x - p.dy * sg * (br.w / 2 + 1.6), y: p.y + p.dx * sg * (br.w / 2 + 1.6), r: 0.3, base: 0, ht: 1.1, type: 'bridgepost' });
   }
   const insideBuilding = (x, y, m) => buildings.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
   // shipping containers
@@ -608,11 +617,13 @@ function buildWorldMeshes() {
   const shoulderMat = std({ map: TEX.asphalt, color: 0xc9c3ae, roughness: 1 });
   roads.forEach((r, k) => {
     const e = k ? 0.006 : 0;
-    worldGroup.add(ribbon(r, -r.w / 2 - 1.3, r.w / 2 + 1.3, 0.02 + e, shoulderMat, { across: 6, vLen: 6, uScale: 2 }));
-    worldGroup.add(ribbon(r, -r.w / 2, r.w / 2, 0.04 + e, MAT.road, { across: 6, vLen: 6, uScale: 2 }));
-    for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 - 0.55), sgn * (r.w / 2 - 0.4), 0.05 + e, MAT.line, { across: 1 }));
+    // on a bridge the road is flat at deck height, elsewhere it follows the ground
+    const H = (lift) => (i, x, y) => (onBridgeSpan(r, r.cum[Math.min(i, r.cum.length - 1)]) ? ROAD_H : hAt(x, y)) + lift;
+    worldGroup.add(ribbon(r, -r.w / 2 - 1.3, r.w / 2 + 1.3, 0, shoulderMat, { across: 6, vLen: 6, uScale: 2, height: H(0.02 + e) }));
+    worldGroup.add(ribbon(r, -r.w / 2, r.w / 2, 0, MAT.road, { across: 6, vLen: 6, uScale: 2, height: H(0.04 + e) }));
+    for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 - 0.55), sgn * (r.w / 2 - 0.4), 0, MAT.line, { across: 1, height: H(0.05 + e) }));
     // futuristic neon curb lights on both sides of every road
-    for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.5), sgn * (r.w / 2 + 0.78), 0.075 + e, MAT.neonCyan, { across: 1 }));
+    for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.5), sgn * (r.w / 2 + 0.78), 0, MAT.neonCyan, { across: 1, height: H(0.075 + e) }));
   });
   buildRiverMeshes(worldGroup);
   const dashes = [];

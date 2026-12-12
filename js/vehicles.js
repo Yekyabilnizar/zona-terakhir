@@ -225,7 +225,10 @@ function syncCars() {
     const far = d2(c.x, c.y, cx, cz) > 240 * 240 && c !== (player && player.vehicle);
     c.mesh.visible = !far;
     if (far) continue;
-    c.mesh.position.set(c.x, hAt(c.x, c.y), c.y);
+    // sit on the line through the front and rear wheel contact points (no floating on slopes / crests)
+    const fx = Math.cos(c.angle), fy = Math.sin(c.angle), hc = hAt(c.x, c.y);
+    const hw = (hAt(c.x + fx * 1.4, c.y + fy * 1.4) + hAt(c.x - fx * 1.4, c.y - fy * 1.4)) / 2;
+    c.mesh.position.set(c.x, Math.max(hw, hc - 0.25), c.y);
     c.mesh.rotation.order = 'YXZ';
     c.mesh.rotation.set(-c.tp, Math.PI / 2 - c.angle, c.tr);
     const b = c.mesh.userData.body;
