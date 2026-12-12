@@ -50,7 +50,7 @@ namespace ZonaTerakhir
 
         void Styles()
         {
-            if (lbl != null) return;
+            if (lbl != null && box != null && btn != null && field != null) return;
             lbl = new GUIStyle(GUI.skin.label) { fontSize = 16, wordWrap = false, richText = true, clipping = TextClipping.Overflow };
             lbl.normal.textColor = Color.white;
             box = new GUIStyle(GUI.skin.box);
@@ -145,7 +145,25 @@ namespace ZonaTerakhir
         public static bool GearAt(Vector2 p) => gearRect.Contains(p);
         public static int SlotAt(Vector2 p) { for (int i = 0; i < 3; i++) if (slotRects[i].Contains(p)) return i; return -1; }
 
+        static string lastError; static int errorCount;
         void OnGUI()
+        {
+            try { DrawAll(); }
+            catch (Exception ex)
+            {
+                GUI.matrix = Matrix4x4.identity;
+                lbl = null;   // bangun ulang gaya tampilan di frame berikutnya
+                string msg = ex.GetType().Name + ": " + ex.Message;
+                if (msg != lastError || errorCount < 3) Debug.LogError("[Zona Terakhir] Error di tampilan: " + ex);
+                if (msg != lastError) errorCount = 0;
+                lastError = msg; errorCount++;
+                var st = new GUIStyle(GUI.skin.label) { fontSize = 16, wordWrap = true };
+                st.normal.textColor = new Color(1, 0.4f, 0.4f);
+                GUI.Label(new Rect(10, 10, Screen.width - 20, 200), "Error tampilan: " + msg + "\n" + FirstLines(ex.StackTrace, 3), st);
+            }
+        }
+        static string FirstLines(string s, int n) => s == null ? "" : string.Join("\n", s.Split('\n').Take(n));
+        void DrawAll()
         {
             if (Event.current.type == EventType.MouseDown || Event.current.type == EventType.KeyDown && Event.current.character != 0) imguiAlive = true;
             Styles();
@@ -157,6 +175,11 @@ namespace ZonaTerakhir
             {
                 Fill(R(0, 0, DW, DH), new Color(0, 0, 0, 0.9f));
                 Text(R(0, DH / 2 - 30, DW, 60), "Putar HP ke mode landscape", 34, Color.white, TextAnchor.MiddleCenter, true);
+                return;
+            }
+            if (G == null)
+            {
+                Text(R(0, DH / 2 - 30, DW, 60), "Menunggu GameManager... (jalankan menu Zona Terakhir > Siapkan Scene)", 22, Color.white, TextAnchor.MiddleCenter, true);
                 return;
             }
             if (editing) { DrawLayoutEditor(); return; }

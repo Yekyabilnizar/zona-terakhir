@@ -11,7 +11,14 @@ namespace ZonaTerakhir
 
     public partial class GameManager : MonoBehaviour
     {
-        public static GameManager I;
+        // Selalu bisa dipakai: jika belum terisi (mis. urutan Awake berbeda atau "Enter Play Mode"
+        // tanpa domain reload), cari GameManager di scene secara otomatis.
+        static GameManager inst;
+        public static GameManager I
+        {
+            get { if (!inst) inst = FindFirstObjectByType<GameManager>(); return inst; }
+            private set => inst = value;
+        }
 
         [Header("Opsional: material URP (otomatis dibuat oleh menu Zona Terakhir > Siapkan Scene)")]
         public Material litMaterial;
@@ -51,16 +58,24 @@ namespace ZonaTerakhir
             I = this;
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
-            Mats.Init(litMaterial, unlitTransparentMaterial, terrainMaterial);
-            Settings.Load();
-            SetupCameraAndLight();
-            PostFx.Init(cam, sun);
-            Sfx.Init(gameObject);
+            // HUD dipasang paling awal supaya layar masuk tetap muncul walau langkah lain gagal
             if (GetComponent<Hud>() == null) gameObject.AddComponent<Hud>();
-            Settings.ApplyGfx();
-            NewWorld();
+            // setiap langkah dijaga: jika satu gagal, Console menyebut langkah mana dan game tetap jalan
+            Step("material", () => Mats.Init(litMaterial, unlitTransparentMaterial, terrainMaterial));
+            Step("pengaturan", Settings.Load);
+            Step("kamera & cahaya", SetupCameraAndLight);
+            Step("efek kamera", () => PostFx.Init(cam, sun));
+            Step("suara", () => Sfx.Init(gameObject));
+            Step("kualitas grafis", Settings.ApplyGfx);
+            Step("membuat pulau", NewWorld);
             state = string.IsNullOrEmpty(PlayerPrefs.GetString("zt_name", "")) ? GameState.Login : GameState.Lobby;
         }
+        static void Step(string name, System.Action a)
+        {
+            try { a(); }
+            catch (System.Exception ex) { Debug.LogError($"[Zona Terakhir] Gagal saat {name}: {ex}"); }
+        }
+        int updateErrors;
 
         void SetupCameraAndLight()
         {
@@ -143,6 +158,16 @@ namespace ZonaTerakhir
 
         void Update()
         {
+            try { UpdateInner(); }
+            catch (System.Exception ex)
+            {
+                // tampilkan beberapa error pertama saja agar Console tidak banjir
+                if (updateErrors++ < 5) Debug.LogError($"[Zona Terakhir] Error saat update ({state}): {ex}");
+            }
+        }
+        void UpdateInner()
+        {
+            if (!cam) cam = Camera.main;
             float dt = Mathf.Min(0.05f, Time.deltaTime);
             InputWrap.Tick();
             if (state == GameState.Play || state == GameState.Won || state == GameState.Lost)
@@ -160,6 +185,7 @@ namespace ZonaTerakhir
                 // kamera berputar di atas pulau di belakang menu
                 HideLobbyPreview();
                 menuT += dt * 0.04f;
+                if (!cam) return;
                 cam.fieldOfView = 60;
                 cam.transform.position = new Vector3(Data.WORLD / 2 + Mathf.Cos(menuT) * 190, 75, Data.WORLD / 2 + Mathf.Sin(menuT) * 190);
                 cam.transform.LookAt(new Vector3(Data.WORLD / 2, 0, Data.WORLD / 2));
