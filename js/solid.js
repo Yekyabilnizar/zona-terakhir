@@ -219,3 +219,16 @@ function elevatedBlocks(x, y, h) {
   }
   return false;
 }
+
+// is this entity standing on the floor or roof of a train car?
+function trainRiding(e) {
+  if (!train) return false;
+  const feet = gH(e);
+  for (const car of train.cars) {
+    const l = trainCarLocal(car, e.x, e.y);
+    if (Math.abs(l.lx) > CAR_LEN / 2 + 1 || Math.abs(l.ly) > TR.OUT_W) continue;
+    const dh = feet - carBase(car, l.lx);
+    if (Math.abs(dh - TR.FLOOR) < 0.4 || Math.abs(dh - TR.ROOF) < 0.4) return train.v > 0.5;
+  }
+  return false;
+}

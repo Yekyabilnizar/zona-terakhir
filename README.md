@@ -75,6 +75,7 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Kereta bisa dimasuki: pintu geser terbuka di sisi peron saat berhenti, kursi panjang, tiang pegangan, lampu kabin, lorong antar gerbong; penumpang ikut terbawa
 - Zipline dari puncak menara ke tanah dan antar bukit: dekati tiangnya lalu tekan F (atau tombol Zipline), lepas dengan F/Spasi
 - Mobil sedan fastback modern: lampu LED tipis, lampu belakang menyambung, velg alloy (desain sendiri, tanpa logo merek)
+- Lebih lancar: model mobil, kereta, dan barang digabung (draw call turun sekitar 4x), mobil jauh disembunyikan, resolusi menyesuaikan otomatis kalau HP berat
 - Grafis lebih nyaman di mata: warna kalem, cahaya dan bayangan lembut, kabut jarak jauh, anti-gerigi di HP, pohon dan semak halus
 
 ## Struktur

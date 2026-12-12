@@ -209,6 +209,7 @@ let dmgFlash = 0, dmgDir = 0;
 function kill(t, src, head) {
   if (t.vehicle) exitVehicle(t, true);
   t.zip = null;
+  if (t.drop === 'chute') { t.drop = 'fall'; if (t.chute) t.chute.visible = false; }
   t.alive = false; t.hp = 0; t.deadT = 0; t.posture = 'dead';
   const aliveNow = entities.filter((e) => e.alive).length;
   if (t.isPlayer) playerRank = aliveNow + 1;

@@ -219,7 +219,11 @@ function updateCars(dt) {
   }
 }
 function syncCars() {
+  const cx = camera.position.x, cz = camera.position.z;
   for (const c of cars) {
+    const far = d2(c.x, c.y, cx, cz) > 240 * 240 && c !== (player && player.vehicle);
+    c.mesh.visible = !far;
+    if (far) continue;
     c.mesh.position.set(c.x, hAt(c.x, c.y), c.y);
     c.mesh.rotation.order = 'YXZ';
     c.mesh.rotation.set(-c.tp, Math.PI / 2 - c.angle, c.tr);
@@ -238,11 +242,11 @@ function bulletHitsCar(x, y, h, owner) {
     if (owner && owner.vehicle === c) continue;
     const dx = x - c.x, dy = y - c.y;
     if (dx * dx + dy * dy > 9) continue;
-    h = h - hAt(c.x, c.y);
-    if (h > 1.65) continue;
+    const hh = h - hAt(c.x, c.y);
+    if (hh > 1.65) continue;
     const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
     const along = dx * fx + dy * fy, side = -dx * fy + dy * fx;
-    if (Math.abs(along) < 2.15 && Math.abs(side) < 0.95 && h > 0.2) return c;
+    if (Math.abs(along) < 2.15 && Math.abs(side) < 0.95 && hh > 0.2) return c;
   }
   return null;
 }

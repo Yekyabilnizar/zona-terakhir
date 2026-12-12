@@ -95,6 +95,7 @@ function updateCamera(dt) {
   let targetFov = 72;
   if (ads) targetFov = player.scope >= 1 ? SCOPE_FOV[player.scope] : (fpMode ? 55 : 52);
   if (inCar) targetFov = 75;
+  if (isMe && player.zip) targetFov = 80;
   curFov += (targetFov - curFov) * Math.min(1, dt * 14);
   if (Math.abs(camera.fov - curFov) > 0.01) { camera.fov = curFov; camera.updateProjectionMatrix(); }
   const fx = Math.cos(pit) * Math.cos(yaw), fy = Math.cos(pit) * Math.sin(yaw), fh = Math.sin(pit);
@@ -124,7 +125,8 @@ function updateCamera(dt) {
   }
   // smooth camera position (third person only) so movement doesn't feel rigid
   if (!fpMode && camSmooth.init) {
-    const k = 1 - Math.exp(-dt * (f.vehicle ? 10 : 22));
+    const riding = f.zip || (train && f.alive && trainRiding(f));
+    const k = 1 - Math.exp(-dt * (f.vehicle ? 10 : riding ? 45 : 22));
     px = lerp(camSmooth.x, px, k); py = lerp(camSmooth.y, py, k); ph = lerp(camSmooth.h, ph, k);
   }
   camSmooth.x = px; camSmooth.y = py; camSmooth.h = ph; camSmooth.init = true;
@@ -251,6 +253,7 @@ function update(dt) {
   for (const l of loot) if (l.cool > 0) l.cool -= dt;
   if (player.alive && state === 'play' && !player.drop) updatePlayer(dt);
   for (const e of entities) {
+    if (!e.alive && !e.drop && !e.vehicle) { verticalMove(e, dt); continue; }   // bodies fall to the ground / stay on their floor
     if (!e.alive || e.drop) continue;
     if (!e.isPlayer) updateBot(e, dt);
     updateEntity(e, dt);
@@ -271,9 +274,23 @@ function update(dt) {
 // ---------- main loop ----------
 let last = performance.now();
 let menuT = 0;
+// adaptive resolution: if the phone can't hold ~40 fps, lower the render scale a little (and raise it again when it's easy)
+let perfAcc = 0, perfN = 0;
+function adaptPerf(raw) {
+  if (state !== 'play' || raw > 0.25) return;
+  perfAcc += raw; perfN++;
+  if (perfN < 90) return;
+  const avg = perfAcc / perfN; perfAcc = 0; perfN = 0;
+  let ns = autoScale;
+  if (avg > 0.027 && autoScale > 0.6) ns = Math.max(0.6, autoScale - 0.1);
+  else if (avg < 0.016 && autoScale < 1) ns = Math.min(1, autoScale + 0.05);
+  if (ns !== autoScale) { autoScale = ns; resize(); }
+}
 function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.05, raw);
   last = now;
+  adaptPerf(raw);
   try {
     for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > WORLD + 600) c.position.x = -600; }
     TEX.waves.offset.x = (TEX.waves.offset.x + dt * 0.012) % 1; TEX.waves.offset.y = Math.sin(now / 4000) * 0.02;

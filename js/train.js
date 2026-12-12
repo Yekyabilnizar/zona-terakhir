@@ -107,6 +107,8 @@ function buildTrainCar(i) {
     m(MAT.neonCyan, end * (hl - 1.5), 1.12, 0, 0.02, 0.08, 3.02).visible = false;
   }
   g.userData.doors = doors;
+  const leafSet = new Set(); for (const d of doors) for (const q of d.leaves) leafSet.add(q.leaf);
+  bakeStatic(g, (o) => leafSet.has(o));
   return g;
 }
 function initTrain() {
@@ -143,7 +145,7 @@ function syncTrain() {
   // people standing on a floor or roof keep their place in the car while it moves
   const riders = [];
   if (entities && train.cars[0].userData.placed) for (const e of entities) {
-    if (!e.alive || e.vehicle || e.drop) continue;
+    if (e.vehicle || e.drop || e.zip) continue;
     const feet = gH(e);
     for (let i = 0; i < train.cars.length; i++) {
       const car = train.cars[i], l = trainCarLocal(car, e.x, e.y);

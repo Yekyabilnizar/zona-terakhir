@@ -78,6 +78,65 @@ function mergeByMaterial(g) {
   }
   return out;
 }
+// bake the static meshes of a model into one mesh per material, in place (far fewer draw calls).
+// Subtrees for which isDynamic(node) is true keep moving on their own and are baked separately.
+function bakeStatic(root, isDynamic) {
+  root.updateMatrixWorld(true);
+  const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4();
+  const buckets = new Map(), done = [];  // done = meshes that were baked and must go
+  const visit = (o) => {
+    for (const c of o.children) {
+      if (isDynamic && isDynamic(c)) { bakeStatic(c, isDynamic); continue; }
+      if (c.isMesh && !c.isSkinnedMesh && !c.isInstancedMesh && !Array.isArray(c.material) && c.visible && !c.children.length && !c.geometry.attributes.color && !c.userData.keep) {
+        const key = c.material.uuid + (c.castShadow ? '1' : '0') + (c.renderOrder || 0);
+        if (!buckets.has(key)) buckets.set(key, { mat: c.material, cast: c.castShadow, recv: c.receiveShadow, order: c.renderOrder, list: [], meshes: [] });
+        mtx.multiplyMatrices(inv, c.matrixWorld);
+        buckets.get(key).list.push({ geo: c.geometry, m: mtx.clone() });
+        buckets.get(key).meshes.push(c);
+      }
+      visit(c);
+    }
+  };
+  visit(root);
+  for (const b of buckets.values()) {
+    if (b.list.length < 2) continue;
+    for (const c of b.meshes) done.push(c);
+    let n = 0;
+    const geos = b.list.map(({ geo, m }) => {
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+      g.applyMatrix4(m);
+      if (m.determinant() < 0) {   // mirrored part: flip the winding
+        const pa = g.attributes.position.array, na = g.attributes.normal && g.attributes.normal.array, ua = g.attributes.uv && g.attributes.uv.array;
+        for (let t = 0; t < pa.length / 9; t++) for (let q = 0; q < 3; q++) {
+          const a = t * 9 + 3 + q, c = t * 9 + 6 + q; [pa[a], pa[c]] = [pa[c], pa[a]]; if (na) [na[a], na[c]] = [na[c], na[a]];
+        }
+        if (ua) for (let t = 0; t < ua.length / 6; t++) for (let q = 0; q < 2; q++) { const a = t * 6 + 2 + q, c = t * 6 + 4 + q; [ua[a], ua[c]] = [ua[c], ua[a]]; }
+      }
+      n += g.attributes.position.count;
+      return g;
+    });
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    let k = 0;
+    for (const g of geos) {
+      pos.set(g.attributes.position.array, k * 3);
+      if (g.attributes.normal) nor.set(g.attributes.normal.array, k * 3);
+      if (g.attributes.uv) uv.set(g.attributes.uv.array, k * 2);
+      k += g.attributes.position.count;
+      g.dispose();
+    }
+    const mg = new T.BufferGeometry();
+    mg.setAttribute('position', new T.BufferAttribute(pos, 3));
+    mg.setAttribute('normal', new T.BufferAttribute(nor, 3));
+    mg.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    mg.computeBoundingSphere();
+    const mesh = new T.Mesh(mg, b.mat);
+    mesh.castShadow = b.cast; mesh.receiveShadow = b.recv; mesh.renderOrder = b.order || 0;
+    root.add(mesh);
+  }
+  // drop the originals (a mesh that still has children is only hidden)
+  for (const c of done) { if (c.children.length) c.visible = false; else c.parent.remove(c); }
+  return root;
+}
 GM.wood2 = std({ color: 0x6b3e1f, roughness: 0.55 });
 GM.darkMetal = std({ color: 0x1c1d20, metalness: 0.7, roughness: 0.4 });
 GM.akMag = std({ color: 0x5a3320, roughness: 0.6 });
@@ -748,6 +807,8 @@ function buildCar(kind, color) {
     wheels.push({ pivot, wheel, front: z > 0 });
   }
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  const dyn = new Set([body]); for (const w of wheels) { dyn.add(w.pivot); dyn.add(w.wheel); }
+  bakeStatic(g, (o) => dyn.has(o));
   g.userData = { wheels, paint, body };
   return g;
 }
@@ -786,5 +847,5 @@ function buildLootModel(l) {
     if (s === 1) g.add(part(GEO.box, GM.metal, 0.06, 0.05, 0.08, 0, 0.03, 0));
     else g.add(tube(GM.metal, 0.03, 0.16 + s * 0.02, 0, 0.035, 0));
   }
-  return g;
+  return bakeStatic(g);
 }
