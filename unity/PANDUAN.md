@@ -18,7 +18,15 @@ Semua gameplay versi web sudah dipindahkan ke C#:
 - Kontrol PC (mouse + keyboard) dan HP (joystick, tombol sentuh, GAS/REM/◀ ▶ saat menyetir)
 - Suara tembakan, langkah, mesin, decit ban, pintu, ledakan (dibuat dari kode, tanpa file audio)
 
-Model orang, mobil, senjata, dan rumah **masih dari bentuk dasar** (kotak, bola, silinder) sebagai pengganti sementara. Bagian "Membuat grafis realistis" di bawah menjelaskan cara menggantinya.
+Semua grafis dibuat langsung dari kode C#, tanpa perlu mengimpor aset:
+
+- **Karakter penyintas**: helm militer dengan visor gelap dan tali dagu, kemeja lengan digulung dengan saku dada, syal, tali bahu kulit, sabuk + holster paha, sarung tangan tanpa jari, jeans, sepatu bot, dan senapan cadangan tersampir di punggung. Warna baju, celana, syal, dan kulit bisa diganti di lobi, dan karakternya tampil 3D di lobi.
+- **Mobil** berbentuk asli: kap dan bagasi miring, kabin kaca, atap, garis pintu, spion, pelat nomor, spakbor.
+- **Senjata** dengan bentuk berbeda per jenis (pistol, SMG, shotgun, senapan, DMR, sniper).
+- **Alam**: rumput dan bunga di seluruh pulau, pohon rindang bercabang, cemara bertingkat, semak dan batu tidak beraturan.
+- **Kamera sinematik (URP)**: langit prosedural, tonemapping ACES, bloom, koreksi warna, vignette (memerah saat HP rendah), anti-aliasing, bayangan bertingkat. Semuanya mengikuti **Opsi > Kualitas grafis**.
+
+Kalau nanti ingin lebih realistis lagi (model hasil scan, animasi motion capture), bagian "Membuat grafis realistis" di bawah menjelaskan cara menggantinya dengan aset.
 
 ## 1. Yang perlu dipasang
 
@@ -117,5 +125,5 @@ Aset gratis yang cocok untuk mulai: **Starter Assets - Third Person** (Unity), k
 ## 7. Bedanya dengan versi web
 
 - Tabrakan dan peluru masih memakai sistem sendiri (sama persis dengan versi web), belum memakai Physics Unity. Ini sengaja supaya perilaku game sama. Nanti bisa dipindah ke Rigidbody/Collider kalau dibutuhkan.
-- Lobi belum menampilkan karakter 3D. Warna baju terlihat sebagai garis warna di panel lobi dan pada karakter saat main.
+- Karakter pemain selalu memakai helm sebagai gaya. Perlindungan kepala tetap berasal dari helm Lv.1–3 yang dipungut.
 - Mobil: pengemudi duduk di kanan (seperti mobil di Indonesia).

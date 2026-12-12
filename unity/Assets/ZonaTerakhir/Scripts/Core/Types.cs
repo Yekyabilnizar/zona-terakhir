@@ -106,7 +106,8 @@ namespace ZonaTerakhir
     public class Look
     {
         public Color skin = U.Hex("#d8a47c"), shirt = U.Hex("#5a6a48"), pants = U.Hex("#4a4f5a"), hair = U.Hex("#1a1410");
-        public bool gloves = true;
+        public Color scarf = U.Hex("#7a3b2a");
+        public bool gloves = true, helmetAlways;
     }
 
     public class FeedItem { public string text; public float t; public bool mine; }

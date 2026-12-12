@@ -58,8 +58,9 @@ namespace ZonaTerakhir
         }
 
         // ---------- tampilan karakter (ganti baju di lobi) ----------
-        public static readonly string[] SHIRTS = { "#5a6a48", "#2f4f7a", "#7a2f2f", "#d8d2c0", "#2a2a2a", "#b0843a" };
-        public static readonly string[] PANTS = { "#4a4f5a", "#3a3226", "#2a3a52", "#55603e", "#1e1e1e" };
+        public static readonly string[] SHIRTS = { "#cfc4a8", "#5a6a48", "#2f4f7a", "#e4e0d6", "#7a2f2f", "#2a2a2a", "#b0843a" };
+        public static readonly string[] PANTS = { "#2c3e56", "#4a4f5a", "#3a3226", "#55603e", "#1e1e1e" };
+        public static readonly string[] SCARVES = { "#7a3b2a", "#2b3a4a", "#5a5a2a", "#3a2a2a", "#8a6a3a" };
         public static readonly string[] SKINS = { "#f0c8a0", "#d8a47c", "#b07a52", "#7a4e30" };
         public static Look PlayerLook()
         {
@@ -68,6 +69,8 @@ namespace ZonaTerakhir
                 skin = U.Hex(SKINS[PlayerPrefs.GetInt("zt_skin", 1) % SKINS.Length]),
                 shirt = U.Hex(SHIRTS[PlayerPrefs.GetInt("zt_shirt", 0) % SHIRTS.Length]),
                 pants = U.Hex(PANTS[PlayerPrefs.GetInt("zt_pants", 0) % PANTS.Length]),
+                scarf = U.Hex(SCARVES[PlayerPrefs.GetInt("zt_scarf", 0) % SCARVES.Length]),
+                helmetAlways = true,   // karakter pemain selalu memakai helm (helm loot tetap menentukan perlindungan)
             };
         }
         public static void Cycle(string key, int n) { PlayerPrefs.SetInt(key, (PlayerPrefs.GetInt(key, key == "zt_skin" ? 1 : 0) + 1) % n); PlayerPrefs.Save(); }
@@ -82,6 +85,7 @@ namespace ZonaTerakhir
             QualitySettings.shadowDistance = level == 0 ? 0 : level == 1 ? 45 : 90;
             if (GameManager.I && GameManager.I.sun) GameManager.I.sun.shadows = level == 0 ? LightShadows.None : LightShadows.Soft;
             AudioListener.volume = muted ? 0 : opts.vol / 100f;
+            PostFx.Apply(level);
         }
 
         public static BtnPos GetBtn(string id)

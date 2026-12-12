@@ -176,7 +176,7 @@ namespace ZonaTerakhir
             // panel pemain
             var p = R(30, 150, 330, 400);
             GUI.Box(p, "", box);
-            Text(R(p.x + 20, p.y + 16, 290, 34), Settings.PlayerName, 28, Color.white, TextAnchor.UpperLeft, true);
+            Text(R(p.x + 20, p.y + 16, 230, 34), Settings.PlayerName, 28, Color.white, TextAnchor.UpperLeft, true);
             int lvl = Settings.Level, inLvl = st.xp % Settings.XP_LVL;
             Text(R(p.x + 20, p.y + 58, 290, 24), $"Level {lvl} · {inLvl} / {Settings.XP_LVL} XP", 17, new Color(0.95f, 0.8f, 0.4f));
             Fill(R(p.x + 20, p.y + 86, 290, 8), new Color(1, 1, 1, 0.15f));
@@ -192,8 +192,9 @@ namespace ZonaTerakhir
             }
             if (Button(R(p.x + 20, p.y + 280, 140, 44), "Ganti baju", 16)) { Settings.Cycle("zt_shirt", Settings.SHIRTS.Length); }
             if (Button(R(p.x + 170, p.y + 280, 140, 44), "Ganti celana", 16)) { Settings.Cycle("zt_pants", Settings.PANTS.Length); }
-            if (Button(R(p.x + 20, p.y + 334, 140, 44), "Warna kulit", 16)) { Settings.Cycle("zt_skin", Settings.SKINS.Length); }
-            if (Button(R(p.x + 170, p.y + 334, 140, 44), "Ganti nama", 16)) { nameInput = Settings.PlayerName; G.state = GameState.Login; }
+            if (Button(R(p.x + 20, p.y + 334, 140, 44), "Ganti syal", 16)) { Settings.Cycle("zt_scarf", Settings.SCARVES.Length); }
+            if (Button(R(p.x + 170, p.y + 334, 140, 44), "Warna kulit", 16)) { Settings.Cycle("zt_skin", Settings.SKINS.Length); }
+            if (Button(R(p.x + 250, p.y + 18, 60, 30), "Ubah", 14)) { nameInput = Settings.PlayerName; G.state = GameState.Login; }
             // contoh warna baju
             var look = Settings.PlayerLook();
             Fill(R(p.x + 20, p.y + 384, 96, 8), look.skin); Fill(R(p.x + 117, p.y + 384, 96, 8), look.shirt); Fill(R(p.x + 214, p.y + 384, 96, 8), look.pants);

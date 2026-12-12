@@ -54,6 +54,7 @@ namespace ZonaTerakhir
             Mats.Init(litMaterial, unlitTransparentMaterial, terrainMaterial);
             Settings.Load();
             SetupCameraAndLight();
+            PostFx.Init(cam, sun);
             Sfx.Init(gameObject);
             if (GetComponent<Hud>() == null) gameObject.AddComponent<Hud>();
             Settings.ApplyGfx();
@@ -114,6 +115,7 @@ namespace ZonaTerakhir
             string name = Settings.PlayerName;
             Sfx.StopEngine();
             NewWorld();
+            lobbyModel = null; lobbyFighter = null;
             SpawnAll(name);
             InitZone();
             gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; dmgFlash = 0; endTimer = -1;
@@ -136,6 +138,7 @@ namespace ZonaTerakhir
             state = GameState.Lobby;
             Sfx.StopEngine();
             NewWorld();
+            lobbyModel = null; lobbyFighter = null;
         }
 
         void Update()
@@ -148,11 +151,14 @@ namespace ZonaTerakhir
                 PlayerControl.HandleInput(dt);
                 Tick(dt);
                 PlayerControl.UpdateCamera(dt);
+                PostFx.Tick(player);
                 SyncScene(dt);
             }
+            else if (state == GameState.Lobby) UpdateLobbyPreview(dt);
             else
             {
                 // kamera berputar di atas pulau di belakang menu
+                HideLobbyPreview();
                 menuT += dt * 0.04f;
                 cam.fieldOfView = 60;
                 cam.transform.position = new Vector3(Data.WORLD / 2 + Mathf.Cos(menuT) * 190, 75, Data.WORLD / 2 + Mathf.Sin(menuT) * 190);
@@ -187,6 +193,40 @@ namespace ZonaTerakhir
             hitMarker -= dt; dmgFlash = Mathf.Max(0, dmgFlash - dt);
             PlayerControl.camShake *= 0.85f;
         }
+
+        // ---------- karakter 3D di lobi ----------
+        HumanModel lobbyModel; Fighter lobbyFighter; string lobbyKey; float lobbyYaw;
+        void UpdateLobbyPreview(float dt)
+        {
+            if (lobbyModel) lobbyModel.gameObject.SetActive(true);
+            string key = PlayerPrefs.GetInt("zt_shirt", 0) + "_" + PlayerPrefs.GetInt("zt_pants", 0) + "_" + PlayerPrefs.GetInt("zt_skin", 1) + "_" + PlayerPrefs.GetInt("zt_scarf", 0);
+            float cx = Data.WORLD / 2, cy = Data.WORLD / 2;
+            // cari tanah lapang di dekat tengah pulau
+            if (lobbyFighter == null || key != lobbyKey || !lobbyModel)
+            {
+                if (lobbyModel) Destroy(lobbyModel.gameObject);
+                for (int i = 0; i < 200 && World.Blocked3(cx, cy, World.HAt(cx, cy) + 1); i++) { cx += 3; cy += 2; }
+                lobbyFighter = new Fighter(cx, cy, "lobi", true) { angle = -Mathf.PI / 2 };
+                lobbyFighter.weapons[0] = new WeaponInst { id = "ar5", mag = 30 };
+                lobbyFighter.weapons[1] = new WeaponInst { id = "rk7", mag = 30 };
+                lobbyFighter.helmet = 0;
+                lobbyModel = HumanModel.Build(Settings.PlayerLook(), DynRoot);
+                lobbyKey = key;
+            }
+            var f = lobbyFighter;
+            lobbyYaw += dt * 0.35f;
+            f.angle = -Mathf.PI / 2 + Mathf.Sin(lobbyYaw) * 0.6f;
+            f.slot = 1; f.pitch = -0.15f;
+            lobbyModel.Sync(f, dt, false, false);
+            // kamera di depan karakter (karakter menghadap -y logika = -z Unity)
+            float g = World.HAt(f.x, f.y);
+            var target = new Vector3(f.x, g + 1.05f, f.y);
+            cam.fieldOfView = 34;
+            cam.transform.position = target + new Vector3(0, 0.25f, -4.2f);
+            cam.transform.LookAt(target);
+            if (sun) sun.transform.position = target;
+        }
+        void HideLobbyPreview() { if (lobbyModel) lobbyModel.gameObject.SetActive(false); }
 
         public void Announce(string text)
         {
