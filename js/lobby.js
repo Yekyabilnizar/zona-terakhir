@@ -68,7 +68,6 @@ function closeLayoutEditor(save) {
   $('#layoutBar').classList.add('hidden');
   const shade = $('#editShade'); if (shade) shade.classList.add('hidden');
   applyLayout();
-applyGfx();
   openOptions();
 }
 function selectBtn(b) {
@@ -174,7 +173,7 @@ $('#oQuit').addEventListener('click', () => {
 
 // ---------- player profile & stats ----------
 const DEFAULT_LOOK = { skin: 0xd8a47c, shirt: 0x5a6a48, pants: 0x4a4f5a, hair: 0x1a1410, hairStyle: 'short', gloves: true };
-function playerLook() { return store.get('zt_look', DEFAULT_LOOK); }
+function playerLook() { return Object.assign({}, store.get('zt_look', DEFAULT_LOOK), { isPlayerLook: true }); }
 let stats = Object.assign({ games: 0, wins: 0, kills: 0, best: 0, xp: 0 }, store.get('zt_stats', {}));
 const XP_LVL = 150;
 function recordMatch(win, rank, kills) {
@@ -322,3 +321,13 @@ addEventListener('keydown', (e) => {
 });
 applyLayout();
 applyGfx();
+// load the realistic character model before allowing login
+{
+  const lb = $('#loginBtn');
+  lb.disabled = true; lb.textContent = 'Memuat karakter...';
+  loadRig((ok) => {
+    lb.disabled = false; lb.textContent = 'MASUK';
+    if (!ok) console.warn('Model karakter gagal dimuat, memakai model sederhana');
+    if (lobbyEnt) buildLobbyChar();
+  });
+}

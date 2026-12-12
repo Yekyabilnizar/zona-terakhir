@@ -146,3 +146,4 @@ body.editing #lobby, body.editing #end, body.editing #tOpt { display: none !impo
   .seg button, .opt .row > button { padding: 5px 8px; font-size: 12px; }
   .optBtns { margin-top: 8px; }
 }
+button:disabled { opacity: .6; cursor: wait; }

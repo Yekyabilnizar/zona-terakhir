@@ -62,7 +62,8 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `index.html`: halaman dan menu
 - `style.css`: tampilan menu, HUD, dan tombol sentuh
 - `js/core.js`: renderer, data senjata/peluru/obat, langit, tekstur
-- `js/models.js`: model manusia, senjata, mobil, dan item buatan kode
+- `js/models.js`: model senjata, mobil, item, dan model manusia cadangan buatan kode
+- `js/rig.js`: karakter 3D realistis dengan kerangka (skeleton): animasi diam/jalan/lari, IK tangan untuk memegang dan membidik senjata, jongkok, tiarap, reload, heal, duduk di mobil
 - `js/world.js`: pembuatan peta, tabrakan, loot
 - `js/entities.js`: pemain, bot AI, zona, pertarungan
 - `js/vehicles.js`: mobil
@@ -71,3 +72,5 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/lobby.js`: login, lobby, opsi, pengaturan tombol
 - `js/main.js`: kamera, loop utama, kontrol PC dan HP
 - `vendor/three.min.js`: Three.js r158 (lisensi MIT, lihat `vendor/three-LICENSE`)
+- `vendor/gltf-bundle.js`: GLTFLoader, SkeletonUtils, BufferGeometryUtils dari three.js r158 (MIT), dibungkus jadi script biasa
+- `assets/soldier.glb`: model prajurit contoh dari repositori three.js (`examples/models/gltf/Soldier.glb`, karakter dan animasi dari Mixamo)

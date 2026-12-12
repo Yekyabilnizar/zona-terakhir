@@ -429,7 +429,7 @@ function randomLook() {
     hairStyle: weighted({ short: 40, buzz: 20, cap: 15, beanie: 12, long: 13 }),
     hatColor: pick([0x3a3a30, 0x2a3a50, 0x6a2a2a, 0x2f2f2f, 0x5a5a40]),
     beard: Math.random() < 0.3, shortSleeve: Math.random() < 0.35, gloves: Math.random() < 0.5,
-    camo: Math.random() < 0.3, camoTint: pick([0xb4bc94, 0xc8b894, 0x9aa8b4, 0xa8b088]),
+    tint: randi(0, 6), camo: Math.random() < 0.3, camoTint: pick([0xb4bc94, 0xc8b894, 0x9aa8b4, 0xa8b088]),
     boot: pick([0x2a2018, 0x3a2a1a, 0x1a1a1a, 0x5a4a32]),
   };
 }
