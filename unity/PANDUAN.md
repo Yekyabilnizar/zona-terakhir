@@ -2,7 +2,45 @@
 
 Folder ini berisi port game **Zona Terakhir** dari JavaScript/Three.js ke **Unity (C#)**. Versi web di folder utama repo tetap ada dan tidak diubah.
 
-> **Status: belum pernah dibuka di Unity.** Kode sudah dicek bisa dikompilasi dengan pustaka referensi Unity, tetapi game ini belum dijalankan di Unity Editor. Kemungkinan masih ada hal kecil yang perlu disetel (sensitivitas, warna, posisi tombol, dll). Kalau muncul error merah di jendela **Console**, salin teksnya dan kirimkan, nanti diperbaiki.
+> **Status:** sudah dicoba jalan di Unity 6.7 (6000.7.0f1). Kalau muncul bar merah di bawah layar game atau error di **Console**, kirim screenshot-nya.
+
+> **Tidak mau memasang Unity?** Folder `unity/` ini adalah proyek Unity lengkap, dan GitHub bisa membuat game-nya (Android, Web, Windows) secara otomatis. Lihat bagian **0. Build di GitHub** di bawah.
+
+## 0. Build di GitHub (tanpa Unity di laptop)
+
+Setiap ada perubahan di folder `unity/` pada branch `main`, GitHub Actions (workflow **Build game**) otomatis membuat:
+
+| Hasil | Untuk | Tempat mengunduh |
+|---|---|---|
+| `ZonaTerakhir.apk` | HP Android | **Releases > Zona Terakhir (build terbaru)** |
+| `ZonaTerakhir-Windows.zip` | Laptop Windows | **Releases > Zona Terakhir (build terbaru)** |
+| Versi Web | Laptop & HP lewat browser | GitHub Pages, alamat `https://<akun>.github.io/zona-terakhir/unity/` (hanya jika repo publik) |
+
+### Sekali saja: isi 3 secret lisensi Unity
+
+Unity butuh lisensi (Personal gratis) untuk build. Isi di repo GitHub: **Settings > Secrets and variables > Actions > New repository secret**.
+
+1. **UNITY_EMAIL**: email akun Unity kamu.
+2. **UNITY_PASSWORD**: password akun Unity kamu.
+3. **UNITY_LICENSE**: isi file lisensi Unity dari laptop yang pernah membuka Unity:
+   - Windows: buka `C:\ProgramData\Unity\Unity_lic.ulf` dengan Notepad (folder `ProgramData` tersembunyi, ketik saja alamatnya di File Explorer).
+   - Mac: `/Library/Application Support/Unity/Unity_lic.ulf`
+   - Salin **seluruh** isinya (dari `<?xml` sampai akhir) ke kolom secret.
+
+### Menjalankan build
+
+- Otomatis setiap ada perubahan di `unity/` pada `main`, atau
+- Manual: tab **Actions > Build game > Run workflow**.
+
+Build makan waktu sekitar 30–60 menit. Kalau gagal, buka run-nya di tab **Actions** dan kirim screenshot langkah yang merah.
+
+### Versi Web (link untuk dimainkan)
+
+GitHub Pages gratis hanya untuk repo **publik**. Jika repo dijadikan publik (**Settings > General > Danger Zone > Change visibility**), aktifkan **Settings > Pages > Source: GitHub Actions**, lalu jalankan ulang workflow. Halaman utama Pages berisi versi JS, dan versi Unity ada di `/unity/`.
+
+### Pengaturan yang dibuat otomatis
+
+Skrip `Scripts/Editor/ZonaBuild.cs` menyiapkan URP, material, scene, kabut, nama aplikasi `com.zonaterakhir.game`, Android 64-bit (IL2CPP), dan kompresi Web. Menu yang sama juga ada di Unity: **Zona Terakhir > Build Android / Web / Windows**.
 
 ## Isi
 

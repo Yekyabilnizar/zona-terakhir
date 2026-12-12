@@ -1,0 +1,187 @@
+# Build game Zona Terakhir (versi Unity) di GitHub, tanpa perlu Unity di laptop.
+# Hasil:
+#  - Android (APK) dan Windows (zip) -> halaman Releases, rilis "terbaru"
+#  - Web (WebGL, bisa dimainkan di laptop & HP lewat browser) -> GitHub Pages (jika repo publik)
+# Butuh secret: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD (lihat unity/PANDUAN.md bagian "Build di GitHub").
+name: Build game
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "unity/**"
+      - ".github/workflows/build-game.yml"
+      - ".github/scripts/**"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-game
+  cancel-in-progress: true
+
+env:
+  UNITY_VERSION: 6000.7.0f1
+  IMAGE_VERSION: "4"
+
+jobs:
+  check:
+    name: Cek lisensi Unity
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.c.outputs.ok }}
+    steps:
+      - id: c
+        env:
+          L: ${{ secrets.UNITY_LICENSE }}
+          E: ${{ secrets.UNITY_EMAIL }}
+          P: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [ -n "$L" ] && [ -n "$E" ] && [ -n "$P" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::error::Secret UNITY_LICENSE, UNITY_EMAIL dan UNITY_PASSWORD belum lengkap. Isi di Settings > Secrets and variables > Actions (lihat unity/PANDUAN.md)."
+            exit 1
+          fi
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Android
+            platform: Android
+            image: android
+            method: ZonaTerakhir.EditorTools.ZonaBuild.BuildAndroid
+          - name: Web
+            platform: WebGL
+            image: webgl
+            method: ZonaTerakhir.EditorTools.ZonaBuild.BuildWebGL
+          - name: Windows
+            platform: StandaloneWindows64
+            image: windows-mono
+            method: ZonaTerakhir.EditorTools.ZonaBuild.BuildWindows
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kosongkan ruang disk
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: true
+          swap-storage: false
+
+      - name: Samakan versi paket dengan editor Unity
+        run: |
+          IMG="unityci/editor:ubuntu-${UNITY_VERSION}-${{ matrix.image }}-${IMAGE_VERSION}"
+          docker pull "$IMG"
+          docker run --rm --entrypoint bash "$IMG" -c '
+            PM=$(dirname "$(readlink -f "$(command -v unity-editor || echo /opt/unity/Editor/Unity)")")/Data/Resources/PackageManager
+            [ -d "$PM" ] || PM=/opt/unity/Editor/Data/Resources/PackageManager
+            for f in "$PM"/BuiltInPackages/*/package.json; do
+              n=$(basename "$(dirname "$f")")
+              v=$(grep -m1 "\"version\"" "$f" | sed -E "s/.*\"version\" *: *\"([^\"]+)\".*/\1/")
+              echo "$n $v"
+            done
+            for f in "$PM"/Editor/*.tgz; do
+              [ -e "$f" ] || continue
+              b=$(basename "$f" .tgz); echo "${b%-*} ${b##*-}"
+            done' > builtin.txt
+          echo "Paket bawaan editor:"; cat builtin.txt
+          python3 .github/scripts/unity_manifest.py builtin.txt unity/Packages/manifest.json
+
+      - uses: actions/cache@v4
+        with:
+          path: unity/Library
+          key: Library-${{ matrix.platform }}-${{ hashFiles('unity/Packages/manifest.json') }}
+          restore-keys: Library-${{ matrix.platform }}-
+
+      - name: Build dengan Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          unityVersion: ${{ env.UNITY_VERSION }}
+          customImage: unityci/editor:ubuntu-${{ env.UNITY_VERSION }}-${{ matrix.image }}-${{ env.IMAGE_VERSION }}
+          targetPlatform: ${{ matrix.platform }}
+          buildMethod: ${{ matrix.method }}
+          buildName: ZonaTerakhir
+          allowDirtyBuild: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZonaTerakhir-${{ matrix.platform }}
+          path: build/${{ matrix.platform }}
+          retention-days: 14
+
+  release:
+    name: Rilis APK & Windows
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Siapkan file
+        run: |
+          mkdir files
+          apk=$(find out -name '*.apk' | head -n1)
+          [ -n "$apk" ] && cp "$apk" files/ZonaTerakhir.apk
+          if [ -d out/ZonaTerakhir-StandaloneWindows64 ]; then
+            (cd out/ZonaTerakhir-StandaloneWindows64 && zip -qr ../../files/ZonaTerakhir-Windows.zip .)
+          fi
+          ls -la files
+          [ -n "$(ls files)" ] || { echo "::error::Tidak ada hasil build"; exit 1; }
+      - name: Perbarui rilis "terbaru"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete terbaru --yes --cleanup-tag || true
+          gh release create terbaru files/* --target "$GITHUB_SHA" --title "Zona Terakhir (build terbaru)" \
+            --notes "Build otomatis dari commit $GITHUB_SHA. Android: unduh ZonaTerakhir.apk lalu pasang di HP. Windows: unduh ZonaTerakhir-Windows.zip, ekstrak, jalankan ZonaTerakhir.exe."
+
+  pages:
+    name: Terbitkan versi Web
+    needs: build
+    # GitHub Pages gratis hanya untuk repo publik
+    if: ${{ !cancelled() && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ZonaTerakhir-WebGL
+          path: webgl
+      - name: Susun situs (versi Unity di /unity, versi JS di halaman utama)
+        run: |
+          mkdir -p _site/unity
+          cp -r index.html style.css js assets vendor _site/ 2>/dev/null || true
+          src=$(dirname "$(find webgl -name index.html | head -n1)")
+          cp -r "$src"/. _site/unity/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
