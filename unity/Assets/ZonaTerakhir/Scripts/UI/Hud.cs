@@ -16,6 +16,7 @@ namespace ZonaTerakhir
         static string editMode = "foot", editSel;
         static Options editBackup;
         static string nameInput;
+        static int typedFrame = -1;
         static Rect minimapRect, gearRect;
         static readonly Rect[] slotRects = new Rect[3];
 
@@ -110,10 +111,32 @@ namespace ZonaTerakhir
             if (shadow) { lbl.normal.textColor = new Color(0, 0, 0, 0.7f * c.a); GUI.Label(new Rect(r.x + 1, r.y + 1, r.width, r.height), s, lbl); }
             lbl.normal.textColor = c; GUI.Label(r, s, lbl);
         }
+        // Tombol yang tetap bisa diklik walau IMGUI tidak menerima klik mouse/sentuh
+        // (terjadi di sebagian proyek Unity 6 yang hanya memakai Input System baru).
+        static bool imguiAlive;      // true setelah IMGUI pernah menerima klik sendiri
+        static int clickUsedFrame = -1;
         bool Button(Rect r, string s, int size = 18)
         {
             btn.fontSize = size;
-            return GUI.Button(r, s, btn);
+            bool hit = GUI.Button(r, s, btn);
+            if (!hit && !imguiAlive && Event.current.type == EventType.Repaint && InputWrap.PointerDown && clickUsedFrame != Time.frameCount)
+            {
+                var p = GUI.matrix.inverse.MultiplyPoint3x4(InputWrap.PointerPos);
+                if (r.Contains(p)) { hit = true; clickUsedFrame = Time.frameCount; }
+            }
+            return hit;
+        }
+        // geser slider dengan mouse/jari jika IMGUI tidak menerima event
+        static float FallbackSlider(Rect r, float v, float min, float max)
+        {
+            if (imguiAlive || Event.current.type != EventType.Repaint) return v;
+            bool held = InputWrap.MouseLeft || InputWrap.Touches.Count > 0;
+            if (!held) return v;
+            Vector2 pos = InputWrap.Touches.Count > 0 ? InputWrap.Touches[0].pos : InputWrap.MousePos;
+            var p = GUI.matrix.inverse.MultiplyPoint3x4(pos);
+            var hr = new Rect(r.x - 6, r.y - 12, r.width + 12, r.height + 24);
+            if (!hr.Contains(p)) return v;
+            return Mathf.Lerp(min, max, Mathf.Clamp01((p.x - r.x) / r.width));
         }
         static string Time2(float t) { int m = Mathf.FloorToInt(t / 60), s = Mathf.FloorToInt(t % 60); return $"{m}:{s:00}"; }
 
@@ -124,6 +147,7 @@ namespace ZonaTerakhir
 
         void OnGUI()
         {
+            if (Event.current.type == EventType.MouseDown || Event.current.type == EventType.KeyDown && Event.current.character != 0) imguiAlive = true;
             Styles();
             S = Mathf.Max(0.5f, Screen.height / 720f);
             DW = Screen.width / S; DH = 720;
@@ -162,7 +186,20 @@ namespace ZonaTerakhir
             GUI.Box(p, "", box);
             Text(R(p.x, p.y + 20, p.width, 30), "Masukkan nama pemain", 20, Color.white, TextAnchor.MiddleCenter);
             nameInput = GUI.TextField(R(p.x + 40, p.y + 64, p.width - 80, 50), nameInput ?? "", 14, field);
-            if (Button(R(p.x + 40, p.y + 140, p.width - 80, 60), "MASUK", 24))
+            // cadangan: ketik nama lewat Input System jika kotak teks IMGUI tidak menerima ketikan
+            bool enter = false;
+            if (!imguiAlive && Event.current.type == EventType.Repaint && InputWrap.Typed.Length > 0 && typedFrame != Time.frameCount)
+            {
+                typedFrame = Time.frameCount;
+                foreach (char c in InputWrap.Typed)
+                {
+                    if (c == '\b') { if (nameInput.Length > 0) nameInput = nameInput.Substring(0, nameInput.Length - 1); }
+                    else if (c == '\n') enter = true;
+                    else if (!char.IsControl(c) && nameInput.Length < 14) nameInput += c;
+                }
+            }
+            if (Event.current.type == EventType.KeyDown && (Event.current.keyCode == KeyCode.Return || Event.current.keyCode == KeyCode.KeypadEnter)) enter = true;
+            if (Button(R(p.x + 40, p.y + 140, p.width - 80, 60), "MASUK", 24) || enter)
             {
                 Settings.PlayerName = string.IsNullOrWhiteSpace(nameInput) ? "Pemain" : nameInput.Trim();
                 G.state = GameState.Lobby;
@@ -223,6 +260,7 @@ namespace ZonaTerakhir
             var p = R(DW / 2 - 260, y, 520, 40);
             Text(R(p.x, p.y + 8, 200, 24), label, 18, Color.white);
             v = GUI.HorizontalSlider(R(p.x + 200, p.y + 14, 240, 20), v, min, max);
+            v = FallbackSlider(R(p.x + 200, p.y + 14, 240, 20), v, min, max);
             Text(R(p.x + 450, p.y + 8, 70, 24), string.Format(fmt, v), 18, new Color(0.95f, 0.8f, 0.4f), TextAnchor.UpperRight);
             return v;
         }

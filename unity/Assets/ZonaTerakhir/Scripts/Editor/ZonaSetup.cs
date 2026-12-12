@@ -22,7 +22,7 @@ namespace ZonaTerakhir.EditorTools
             AssetDatabase.Refresh();
 
             var lit = MakeMat("ZT_Lit", "Universal Render Pipeline/Lit", null);
-            MakeMat("ZT_LitEmissive", "Universal Render Pipeline/Lit", m => { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", Color.white); m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive; });
+            MakeMat("ZT_LitEmissive", "Universal Render Pipeline/Lit", m => { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", Color.white); });
             var unlit = MakeMat("ZT_UnlitTransparent", "Universal Render Pipeline/Unlit", Mats.MakeTransparent);
             MakeMat("ZT_Particle", "Universal Render Pipeline/Particles/Unlit", null);
             MakeMat("ZT_Sky", "Skybox/Procedural", PostFx.SetupSky);

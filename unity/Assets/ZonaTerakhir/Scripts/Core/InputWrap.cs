@@ -25,6 +25,12 @@ namespace ZonaTerakhir
         public static float Scroll;
         public static readonly List<TouchP> Touches = new List<TouchP>();
         public static bool IsTouch;
+        // ketukan/klik baru frame ini (koordinat GUI, 0,0 = kiri atas) + teks yang diketik frame ini.
+        // Dipakai HUD sebagai cadangan jika IMGUI tidak menerima event (mis. hanya Input System baru).
+        public static bool PointerDown;
+        public static Vector2 PointerPos, MousePos;
+        public static string Typed = "";
+        static readonly System.Text.StringBuilder typedBuf = new System.Text.StringBuilder();
         static bool inited;
 
         public static bool Key(K k) => held[(int)k];
@@ -36,6 +42,7 @@ namespace ZonaTerakhir
             IsTouch = Application.isMobilePlatform;
 #if ENABLE_INPUT_SYSTEM
             EnhancedTouchSupport.Enable();
+            if (Keyboard.current != null) Keyboard.current.onTextInput += c => typedBuf.Append(c);
 #endif
         }
 
@@ -81,6 +88,13 @@ namespace ZonaTerakhir
                 Touches.Add(new TouchP { id = t.touchId, pos = new Vector2(sp.x, Screen.height - sp.y), phase = p });
                 IsTouch = true;
             }
+            PointerDown = false;
+            foreach (var t in Touches) if (t.phase == TPhase.Began) { PointerDown = true; PointerPos = t.pos; break; }
+            if (ms != null) { var mp0 = ms.position.ReadValue(); MousePos = new Vector2(mp0.x, Screen.height - mp0.y); }
+            if (!PointerDown && ms != null && MouseLeftDown) { var mp = ms.position.ReadValue(); PointerDown = true; PointerPos = new Vector2(mp.x, Screen.height - mp.y); }
+            if (kb != null && kb[UnityEngine.InputSystem.Key.Backspace].wasPressedThisFrame) typedBuf.Append('\b');
+            if (kb != null && (kb[UnityEngine.InputSystem.Key.Enter].wasPressedThisFrame || kb[UnityEngine.InputSystem.Key.NumpadEnter].wasPressedThisFrame)) typedBuf.Append('\n');
+            Typed = typedBuf.ToString(); typedBuf.Clear();
             // pada perangkat sentuh, abaikan "mouse" tiruan dari sentuhan
             if (IsTouch && Touches.Count > 0) { MouseLeft = MouseLeftDown = MouseRight = MouseRightDown = false; MouseDelta = Vector2.zero; }
         }
@@ -115,6 +129,11 @@ namespace ZonaTerakhir
                 Touches.Add(new TouchP { id = t.fingerId, pos = new Vector2(t.position.x, Screen.height - t.position.y), phase = p });
                 IsTouch = true;
             }
+            PointerDown = false;
+            foreach (var t in Touches) if (t.phase == TPhase.Began) { PointerDown = true; PointerPos = t.pos; break; }
+            MousePos = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
+            if (!PointerDown && MouseLeftDown) { PointerDown = true; PointerPos = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y); }
+            Typed = Input.inputString.Replace('\r', '\n');
             if (IsTouch && Touches.Count > 0) { MouseLeft = MouseLeftDown = MouseRight = MouseRightDown = false; MouseDelta = Vector2.zero; }
         }
 #endif
