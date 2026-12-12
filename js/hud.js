@@ -116,6 +116,17 @@ function drawHUD() {
       ctx.fillText(lbl || String(dd), x, cy - 3);
       ctx.fillRect(x - 0.5, cy + 7, 1, 5);
     }
+    // gunfire directions on the compass
+    for (const p of shotPings) {
+      let bd = ((Math.atan2(p.y - f.y, p.x - f.x) * 180) / Math.PI + 90 + 360) % 360;
+      let rel = ((bd - deg + 540) % 360) - 180;
+      if (Math.abs(rel) > 60) continue;
+      const x = cx + rel * pxPerDeg;
+      ctx.globalAlpha = clamp(p.t, 0, 1);
+      ctx.fillStyle = '#ff4a2e';
+      ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x - 5, 36); ctx.lineTo(x + 5, 36); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     ctx.restore();
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(cx, 38); ctx.lineTo(cx - 5, 44); ctx.lineTo(cx + 5, 44); ctx.fill();
     ctx.font = font(11, true); ctx.fillText(String(Math.round(deg) % 360), cx, 52);
@@ -132,6 +143,7 @@ function drawHUD() {
     ctx.fillStyle = '#2f6a96'; ctx.fillRect(mx, my, m, m);
     drawMapView(ox, oy, WORLD * s, s, false);
     for (const c of cars) if (!c.wreck && d2(c.x, c.y, f.x, f.y) < 90 * 90) { ctx.fillStyle = '#ddd'; ctx.fillRect(ox + c.x * s - 2, oy + c.y * s - 2, 4, 4); }
+    drawPings(ox, oy, s, mx, my, m, m, mx + m / 2, my + m / 2);
     ctx.restore();
     drawArrow(mx + m / 2, my + m / 2, f.angle, 7, f.isPlayer ? '#f2c14e' : '#fff');
     ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(mx, my, m, m);
@@ -290,9 +302,57 @@ function drawFullMap(f) {
   ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
   for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(x0 + i * size / 5, y0); ctx.lineTo(x0 + i * size / 5, y0 + size); ctx.moveTo(x0, y0 + i * size / 5); ctx.lineTo(x0 + size, y0 + i * size / 5); ctx.stroke(); }
   for (const c of cars) if (!c.wreck) { ctx.fillStyle = '#eee'; ctx.fillRect(x0 + c.x * s - 2, y0 + c.y * s - 2, 4, 4); }
+  drawPings(x0, y0, s, x0 - 10, y0 - 10, size + 20, size + 20, x0 + f.x * s, y0 + f.y * s);
   drawArrow(x0 + f.x * s, y0 + f.y * s, f.angle, 9, f.isPlayer ? '#f2c14e' : '#fff');
   ctx.fillStyle = '#fff'; ctx.font = font(12); ctx.textAlign = 'left';
-  ctx.fillText('Peta pulau. Lingkaran putih = zona aman berikutnya. Kotak putih = mobil.', x0, y0 - 18 < 10 ? y0 + size + 16 : y0 - 18);
+  ctx.fillText('Peta pulau. Lingkaran putih = zona aman berikutnya. Kotak putih = mobil. Titik merah = suara tembakan.', x0, y0 - 18 < 10 ? y0 + size + 16 : y0 - 18);
+}
+
+// ---------- enemy gunfire markers ----------
+const PING_T = 3.5;
+function addShotPing(e, wid) {
+  if (!player || e === player || state !== 'play') return;
+  const lis = player.alive ? player : focusEntity();
+  const range = wid === 'sr' || wid === 'dmr' ? 420 : wid === 'p9' || wid === 'smg' ? 180 : 260;
+  if (d2(e.x, e.y, lis.x, lis.y) > range * range) return;
+  let p = shotPings.find((q) => q.e === e);
+  if (!p) { p = { e }; shotPings.push(p); }
+  p.x = e.x; p.y = e.y; p.t = PING_T; p.big = wid === 'sr' || wid === 'dmr';
+}
+// small "gunshot" glyph: dot with radiating spikes
+function drawShotGlyph(x, y, a, pulse, r) {
+  ctx.globalAlpha = a;
+  ctx.strokeStyle = 'rgba(255,90,60,' + (0.8 * (1 - pulse)) + ')'; ctx.lineWidth = 1.5;
+  circle(x, y, r + pulse * 9); ctx.stroke();
+  ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) { const an = i * Math.PI / 3 + 0.3; ctx.moveTo(x + Math.cos(an) * (r + 1), y + Math.sin(an) * (r + 1)); ctx.lineTo(x + Math.cos(an) * (r + 4), y + Math.sin(an) * (r + 4)); }
+  ctx.stroke();
+  ctx.fillStyle = '#ff4a2e'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
+  circle(x, y, r); ctx.fill(); ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+function drawPings(ox, oy, s, rx, ry, rw, rh, cxm, cym) {
+  const now = performance.now() / 1000;
+  for (const p of shotPings) {
+    const a = clamp(p.t / 1.0, 0, 1);
+    const pulse = (now * 1.6 + p.x * 0.01) % 1;
+    let x = ox + p.x * s, y = oy + p.y * s;
+    const pad = 9;
+    if (x > rx + pad && x < rx + rw - pad && y > ry + pad && y < ry + rh - pad) { drawShotGlyph(x, y, a, pulse, p.big ? 4.5 : 3.5); continue; }
+    // off the minimap: arrow on the edge pointing at the shooter
+    const dx = x - cxm, dy = y - cym, k = Math.min((rw / 2 - pad) / Math.max(1e-6, Math.abs(dx)), (rh / 2 - pad) / Math.max(1e-6, Math.abs(dy)));
+    x = cxm + dx * k; y = cym + dy * k;
+    const an = Math.atan2(dy, dx);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#ff4a2e'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(an) * 7, y + Math.sin(an) * 7);
+    ctx.lineTo(x + Math.cos(an + 2.4) * 6, y + Math.sin(an + 2.4) * 6);
+    ctx.lineTo(x + Math.cos(an - 2.4) * 6, y + Math.sin(an - 2.4) * 6);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
 }
 
 // ---------- HTML parts of the HUD ----------

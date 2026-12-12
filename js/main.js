@@ -182,7 +182,7 @@ scene.add(nextRing);
 // ---------- game flow ----------
 function newWorld() {
   clearLoot();
-  bullets = []; particles = []; feed = []; announces = [];
+  bullets = []; particles = []; feed = []; announces = []; shotPings = [];
   generateMap();
   buildWorldMeshes();
   spawnCars();
@@ -243,6 +243,8 @@ function update(dt) {
   updateBullets(dt);
   updateParticles(dt);
   for (const f of feed) f.t -= dt;
+  for (const p of shotPings) p.t -= dt;
+  if (shotPings.length) shotPings = shotPings.filter((p) => p.t > 0);
   for (const a of announces) a.t -= dt;
   announces = announces.filter((a) => a.t > 0);
   hitMarker -= dt; dmgFlash = Math.max(0, dmgFlash - dt);
@@ -257,6 +259,7 @@ function loop(now) {
   last = now;
   try {
     for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > WORLD + 600) c.position.x = -600; }
+    TEX.waves.offset.x = (TEX.waves.offset.x + dt * 0.012) % 1; TEX.waves.offset.y = Math.sin(now / 4000) * 0.02;
     if (state === 'lobby') {
       updateLobby(dt);
     } else if (state !== 'menu' && entities) {

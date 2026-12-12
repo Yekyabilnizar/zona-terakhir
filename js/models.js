@@ -291,6 +291,7 @@ const HG = (() => {
   // hand: palm + curled fingers as one rounded block
   G.palm = new T.BoxGeometry(0.075, 0.085, 0.032, 1, 1, 1);
   G.fingers = new T.CapsuleGeometry(0.019, 0.05, 3, 8);
+  G.finger = new T.CapsuleGeometry(0.0085, 0.026, 3, 6);
   G.thumb = new T.CapsuleGeometry(0.011, 0.03, 3, 6);
   return G;
 })();
@@ -304,17 +305,17 @@ function mesh(geo, mat, x, y, z, sx, sy, sz) {
 function buildHuman(opts) {
   const skinC = new T.Color(opts.skin);
   const mats = {
-    skin: std({ color: opts.skin, roughness: 0.62 }),
-    shirt: std({ color: opts.shirt, roughness: 0.92, emissive: 0xff2200, emissiveIntensity: 0 }),
-    pants: std({ color: opts.pants, roughness: 0.95 }),
+    skin: std({ color: opts.skin, roughness: 0.55, map: TEX.skin }),
+    shirt: std({ color: opts.camo ? opts.camoTint || 0xb4bc94 : opts.shirt, map: opts.camo ? TEX.camo : TEX.fabric, bumpMap: TEX.fabric, bumpScale: 1.2, roughness: 0.95, emissive: 0xff2200, emissiveIntensity: 0 }),
+    pants: std({ color: opts.camo ? opts.camoTint || 0xb4bc94 : opts.pants, map: opts.camo ? TEX.camo : TEX.fabric, bumpMap: TEX.fabric, bumpScale: 1.2, roughness: 0.97 }),
     boot: std({ color: opts.boot || 0x2a2018, roughness: 0.7 }),
     sole: std({ color: 0x111111, roughness: 0.9 }),
-    vest: std({ color: 0x46503a, roughness: 0.88 }),
+    vest: std({ color: 0x5a6448, map: TEX.fabric, bumpMap: TEX.fabric, bumpScale: 2, roughness: 0.9 }),
     strap: std({ color: 0x2b2f26, roughness: 0.9 }),
     helmet: std({ color: 0x4d553a, roughness: 0.55, metalness: 0.15 }),
     hair: std({ color: opts.hair, roughness: 1 }),
     glove: std({ color: opts.gloves ? 0x262420 : opts.skin, roughness: opts.gloves ? 0.85 : 0.62 }),
-    pack: std({ color: 0x5a5036, roughness: 0.9 }),
+    pack: std({ color: 0x6e6444, map: TEX.fabric, bumpMap: TEX.fabric, bumpScale: 2, roughness: 0.92 }),
     eye: std({ color: 0xf2f2f2, roughness: 0.4 }),
     iris: std({ color: 0x2a1c12, roughness: 0.3 }),
     lip: std({ color: skinC.clone().multiplyScalar(0.72).add(new T.Color(0.05, 0, 0)), roughness: 0.6 }),
@@ -326,13 +327,20 @@ function buildHuman(opts) {
   const body = new T.Group(); root.add(body);
   const hips = new T.Group(); hips.position.y = 0.95; body.add(hips);
   hips.add(mesh(HG.pelvis, mats.pants, 0, 0, 0, 1, 1, 0.72));
+  for (const x of [-1, 1]) hips.add(part(GEO.sphere, mats.pants, 0.085, 0.09, 0.06, x * 0.07, -0.06, -0.06));   // glutes
   hips.add(part(GEO.cyl, mats.strap, 0.152, 0.045, 0.112, 0, 0.065, 0));                  // belt
   hips.add(part(GEO.box, GM.metal, 0.04, 0.03, 0.01, 0, 0.065, 0.112));                    // buckle
   hips.add(part(GEO.box, mats.strap, 0.07, 0.08, 0.05, 0.13, 0.02, 0.07));                 // pouch
   hips.add(part(GEO.box, mats.strap, 0.05, 0.12, 0.06, -0.165, -0.02, 0, 0, 0, 0.1));      // holster
   const spine = new T.Group(); spine.position.y = 0.07; hips.add(spine);
   const torso = mesh(HG.torso, mats.shirt, 0, 0.0, 0, 1, 1, 0.66); spine.add(torso);
-  for (const x of [-1, 1]) spine.add(part(GEO.sphere, mats.shirt, 0.072, 0.065, 0.068, x * 0.19, 0.43, 0));   // deltoids
+  for (const x of [-1, 1]) {
+    spine.add(part(GEO.sphere, mats.shirt, 0.072, 0.065, 0.068, x * 0.19, 0.43, 0));   // deltoids
+    spine.add(part(GEO.sphere, mats.shirt, 0.09, 0.05, 0.06, x * 0.09, 0.47, -0.015, 0, 0, x * 0.35));  // trapezius
+    spine.add(part(GEO.sphere, mats.shirt, 0.075, 0.07, 0.05, x * 0.075, 0.33, 0.065));  // chest
+    spine.add(part(GEO.sphere, mats.shirt, 0.08, 0.12, 0.05, x * 0.08, 0.3, -0.07));    // shoulder blades / back
+  }
+  spine.add(part(GEO.box, mats.strap, 0.05, 0.035, 0.01, 0.07, 0.36, 0.108));          // chest pocket flap
   spine.add(part(GEO.cyl, mats.shirt, 0.072, 0.04, 0.065, 0, 0.5, 0.0));                 // collar
   if (!opts.shortSleeve) for (const x of [-0.05, 0.05]) spine.add(part(GEO.box, mats.shirt, 0.04, 0.03, 0.01, x, 0.49, 0.07, -0.3, 0, x > 0 ? -0.5 : 0.5)); // collar points
   const vest = new T.Group(); spine.add(vest);
@@ -387,7 +395,11 @@ function buildHuman(opts) {
     if (!opts.shortSleeve) el.add(part(GEO.cyl, mats.shirt, 0.036, 0.03, 0.036, 0, -0.23, 0));  // cuff
     const hand = new T.Group(); hand.position.y = -0.27; el.add(hand);
     hand.add(mesh(HG.palm, mats.glove, 0, -0.03, 0));
-    const fg = mesh(HG.fingers, mats.glove, 0, -0.08, 0.012); fg.rotation.z = Math.PI / 2; fg.scale.set(1, 1.05, 0.9); hand.add(fg);
+    for (let i = 0; i < 4; i++) {
+      const fx = (i - 1.5) * 0.018;
+      const f1 = mesh(HG.finger, mats.glove, fx, -0.082 + Math.abs(i - 1.5) * 0.004, 0.008); f1.rotation.x = 0.5; hand.add(f1);
+      const f2 = mesh(HG.finger, mats.glove, fx, -0.108 + Math.abs(i - 1.5) * 0.004, 0.03); f2.rotation.x = 1.5; f2.scale.y = 0.8; hand.add(f2);
+    }
     const th = mesh(HG.thumb, mats.glove, side * -0.035, -0.035, 0.022); th.rotation.set(0.6, 0, side * 0.5); hand.add(th);
     return { sh, el, hand };
   };
@@ -417,6 +429,7 @@ function randomLook() {
     hairStyle: weighted({ short: 40, buzz: 20, cap: 15, beanie: 12, long: 13 }),
     hatColor: pick([0x3a3a30, 0x2a3a50, 0x6a2a2a, 0x2f2f2f, 0x5a5a40]),
     beard: Math.random() < 0.3, shortSleeve: Math.random() < 0.35, gloves: Math.random() < 0.5,
+    camo: Math.random() < 0.3, camoTint: pick([0xb4bc94, 0xc8b894, 0x9aa8b4, 0xa8b088]),
     boot: pick([0x2a2018, 0x3a2a1a, 0x1a1a1a, 0x5a4a32]),
   };
 }
@@ -543,14 +556,29 @@ function carBodyShape(kind) {
   }
   return s;
 }
+let _csTex = null;
+function contactShadowTex() {
+  if (_csTex) return _csTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  _csTex = new T.CanvasTexture(c);
+  return _csTex;
+}
 function buildCar(kind, color) {
   const g = new T.Group();
   const body = new T.Group(); g.add(body);
-  const paint = std({ color, metalness: 0.6, roughness: 0.28 });
+  // clear-coated paint that reflects the sky
+  const paint = kind === 'jeep'
+    ? new T.MeshPhysicalMaterial({ color, metalness: 0.1, roughness: 0.6, clearcoat: 0.3, clearcoatRoughness: 0.4, envMap: ENV, envMapIntensity: 0.6 })
+    : new T.MeshPhysicalMaterial({ color, metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, envMap: ENV, envMapIntensity: 1.1 });
   const dark = std({ color: 0x18181a, roughness: 0.8 });
-  const trim = std({ color: 0x232325, roughness: 0.55, metalness: 0.3 });
-  const chrome = std({ color: 0xd6d6d6, metalness: 0.95, roughness: 0.15 });
-  const glass = new T.MeshStandardMaterial({ color: 0x1d2a33, roughness: 0.05, metalness: 0.9, transparent: true, opacity: 0.72 });
+  const trim = std({ color: 0x232325, roughness: 0.55, metalness: 0.3, envMap: ENV, envMapIntensity: 0.4 });
+  const chrome = std({ color: 0xe0e0e0, metalness: 1, roughness: 0.12, envMap: ENV, envMapIntensity: 1.3 });
+  const glass = new T.MeshPhysicalMaterial({ color: 0x1a2630, roughness: 0.03, metalness: 0.2, transparent: true, opacity: 0.78, envMap: ENV, envMapIntensity: 1.6, clearcoat: 1 });
+  const interior = std({ color: 0x2a2724, roughness: 0.9 });
   const Wd = kind === 'pickup' ? 1.9 : 1.84;
   body.add(extrudeShape(carBodyShape(kind), Wd, paint, 0.07));
   const B = (m, sx, sy, sz, x, y, z, rx, ry, rz) => body.add(part(GEO.box, m, sx, sy, sz, x, y, z, rx, ry, rz));
@@ -590,8 +618,29 @@ function buildCar(kind, color) {
     const spare = new T.Mesh(new T.TorusGeometry(0.28, 0.1, 8, 18), dark); spare.position.set(0, 0.85, -2.08); spare.castShadow = true; body.add(spare);
     rear = -2.0; front = 2.08;
   }
-  // interior bits visible through glass
-  if (kind !== 'jeep') { B(dark, 0.5, 0.5, 0.1, 0.42, 1.12, -0.35, -0.15, 0, 0); B(dark, 0.5, 0.5, 0.1, -0.42, 1.12, -0.35, -0.15, 0, 0); }
+  // interior: seats with headrests, dashboard, rear bench
+  for (const x of [0.42, -0.42]) {
+    B(interior, 0.5, 0.12, 0.5, x, 0.86, -0.1);
+    B(interior, 0.5, 0.55, 0.12, x, 1.15, -0.38, -0.15, 0, 0);
+    B(interior, 0.26, 0.16, 0.1, x, 1.5, -0.45, -0.15, 0, 0);
+  }
+  if (kind === 'sedan') { B(interior, Wd - 0.3, 0.45, 0.14, 0, 1.08, -1.05, -0.2, 0, 0); B(interior, Wd - 0.3, 0.12, 0.45, 0, 0.84, -0.85); }
+  B(dark, Wd - 0.25, 0.2, 0.45, 0, 1.0, kind === 'jeep' ? 0.72 : 0.8);
+  B(std({ color: 0x5a7a8a, emissive: 0x1a3a4a, emissiveIntensity: 0.6 }), 0.22, 0.07, 0.02, 0.42, 1.11, kind === 'jeep' ? 0.5 : 0.58, -0.6, 0, 0);
+  // dark wheel wells seen through the arches
+  const wzw = kind === 'pickup' ? 1.45 : kind === 'jeep' ? 1.3 : 1.38;
+  for (const z of [wzw, -wzw]) B(dark, Wd - 0.12, 0.5, 0.95, 0, 0.62, z);
+  // side skirts, belt line trim, fuel cap
+  for (const s of [-1, 1]) {
+    B(trim, 0.03, 0.08, kind === 'pickup' ? 1.7 : 1.5, s * (Wd / 2 + 0.01), 0.42, 0);
+    if (kind !== 'jeep') B(chrome, 0.012, 0.018, kind === 'pickup' ? 1.4 : 2.2, s * (Wd / 2 - 0.1), kind === 'pickup' ? 1.1 : 1.02, kind === 'pickup' ? 0.35 : 0.04);
+  }
+  if (kind === 'sedan') { body.add(part(GEO.cyl, trim, 0.06, 0.01, 0.06, Wd / 2 + 0.003, 0.82, -1.55, 0, 0, Math.PI / 2)); B(dark, 0.01, 0.4, 0.01, -0.5, 1.62, -0.6, 0.25, 0, 0); }
+  // wipers
+  if (kind !== 'jeep') for (const x of [-0.35, 0.35]) B(dark, 0.55, 0.015, 0.02, x, kind === 'pickup' ? 1.13 : 1.04, kind === 'pickup' ? 1.02 : 1.12, 0, 0, x > 0 ? 0.1 : -0.1);
+  // soft contact shadow so the car sits on the ground even without shadow maps
+  const cs = new T.Mesh(new T.PlaneGeometry(Wd + 0.6, (front - rear) + 0.6), new T.MeshBasicMaterial({ map: contactShadowTex(), transparent: true, depthWrite: false, opacity: 0.75 }));
+  cs.rotation.x = -Math.PI / 2; cs.position.set(0, 0.04, (front + rear) / 2); cs.renderOrder = -1; g.add(cs);
   body.add(part(new T.TorusGeometry(0.17, 0.022, 6, 18), dark, 1, 1, 1, 0.42, 1.18, 0.55, -0.5, 0, 0));
   // bumpers, grille, lights, plates, mirrors, handles, exhaust
   B(trim, Wd + 0.04, 0.18, 0.16, 0, 0.5, front - 0.02);
@@ -599,7 +648,12 @@ function buildCar(kind, color) {
   B(dark, 0.86, 0.2, 0.03, 0, 0.76, front + 0.01);
   for (let i = 0; i < 4; i++) B(chrome, 0.84, 0.012, 0.035, 0, 0.69 + i * 0.045, front + 0.02);
   const lightM = new T.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xfff0c8, emissiveIntensity: 0.4, roughness: 0.1, metalness: 0.5 });
-  B(lightM, 0.32, 0.13, 0.05, -0.68, 0.8, front - 0.01); B(lightM, 0.32, 0.13, 0.05, 0.68, 0.8, front - 0.01);
+  for (const x of [-0.68, 0.68]) {
+    B(chrome, 0.36, 0.17, 0.04, x, 0.8, front - 0.03);
+    B(lightM, 0.32, 0.13, 0.05, x, 0.8, front - 0.01);
+    body.add(part(GEO.sphere, lightM, 0.05, 0.05, 0.02, x + (x > 0 ? -0.07 : 0.07), 0.8, front + 0.02));
+    B(new T.MeshBasicMaterial({ color: 0xffb040 }), 0.12, 0.05, 0.04, x * 1.12, 0.62, front - 0.01);   // indicator
+  }
   const tailM = new T.MeshStandardMaterial({ color: 0x7a0c0c, emissive: 0x4a0000, emissiveIntensity: 0.7, roughness: 0.25 });
   B(tailM, 0.28, 0.16, 0.05, -0.7, 0.84, rear - 0.005); B(tailM, 0.28, 0.16, 0.05, 0.7, 0.84, rear - 0.005);
   const plate = std({ color: 0xf2f2e6, roughness: 0.6 });

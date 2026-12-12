@@ -50,6 +50,8 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Suara langkah kaki (rumput, aspal, lantai), mesin mobil bergigi, decit ban, pintu mobil
 - Layar masuk dan lobby: karakter 3D, statistik, level/XP, ganti baju, pilih tingkat kesulitan
 - Menu Opsi: sensitivitas kamera dan bidik, volume, kualitas grafis, ukuran dan transparansi tombol, atur posisi tombol HP dengan cara digeser
+- Suara tembakan musuh tampil di minimap, peta besar, dan kompas (panah di tepi minimap kalau jauh)
+- Grafis: atap rumah miring dengan cerobong, kusen jendela, pohon rimbun, rumput dan bunga, laut bergerak yang memantulkan langit, bahu jalan dan marka tepi
 - Zona menyusut 6 fase, minimap, peta besar, kompas, kill feed, mode menonton
 - Bot AI: menjarah, bertarung sambil jongkok/tiarap, memakai scope, lari ke zona, mengobati diri
 - 3 tingkat kesulitan (Mudah 25, Normal 35, Sulit 45 pemain)

@@ -104,6 +104,7 @@ const BOT_NAMES = ['Elang', 'Harimau', 'Kobra', 'Badak', 'Rusa', 'Komodo', 'Gaga
   'Pelatuk', 'Merpati', 'Kenari'];
 
 // ---------- state ----------
+let shotPings = [];
 let obstacles, grid, buildings, bushes, roads, loot, bullets, entities, particles, feed, announces, cars;
 let player, zone, diff, state = 'menu', gameTime = 0, spectate = null, hitMarker = 0, playerRank = 0;
 let selectedDiff = 'normal';
@@ -123,6 +124,19 @@ const skyDome = new T.Mesh(new T.SphereGeometry(1100, 32, 16), new T.ShaderMater
 }));
 skyDome.frustumCulled = false;
 scene.add(skyDome);
+// environment map (sky + ground) for reflective materials: car paint, glass, chrome, water
+const ENV = (() => {
+  const pm = new T.PMREMGenerator(renderer);
+  const es = new T.Scene();
+  const sph = new T.Mesh(new T.SphereGeometry(50, 32, 16), skyDome.material.clone());
+  sph.material.uniforms = { top: { value: SKY_TOP }, bottom: { value: SKY_BOTTOM }, sunDir: { value: new T.Vector3(0.5, 0.55, 0.35).normalize() } };
+  es.add(sph);
+  const gnd = new T.Mesh(new T.CircleGeometry(48, 32), new T.MeshBasicMaterial({ color: 0x4c5a38 }));
+  gnd.rotation.x = -Math.PI / 2; gnd.position.y = -3; es.add(gnd);
+  const tex = pm.fromScene(es, 0, 0.1, 120).texture;
+  pm.dispose();
+  return tex;
+})();
 const hemi = new T.HemisphereLight(0xd8ecff, 0x5a6b3a, 1.1);
 scene.add(hemi);
 scene.add(new T.AmbientLight(0xffffff, 0.25));
@@ -153,9 +167,55 @@ function noiseFill(g, s, base, dots, n, w, h) {
   }
 }
 const TEX = {
-  grass: canvasTex(256, (g, s) => {
-    noiseFill(g, s, '#5f8a3e', ['rgba(70,110,40,0.55)', 'rgba(120,160,80,0.35)', 'rgba(90,120,50,0.5)', 'rgba(140,150,80,0.25)'], 5000, 1.5, 4);
-  }, 160),
+  grass: canvasTex(512, (g, s) => {
+    noiseFill(g, s, '#5f8a3e', ['rgba(70,110,40,0.55)', 'rgba(120,160,80,0.35)', 'rgba(90,120,50,0.5)', 'rgba(140,150,80,0.25)'], 9000, 1.5, 3);
+    // soft patches
+    for (let i = 0; i < 40; i++) {
+      const x = Math.random() * s, y = Math.random() * s, r = rand(15, 50);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, pick(['rgba(130,140,70,0.25)', 'rgba(50,90,35,0.3)', 'rgba(110,95,60,0.18)'])); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // grass blades
+    g.lineWidth = 1;
+    for (let i = 0; i < 6000; i++) {
+      const x = Math.random() * s, y = Math.random() * s, l = rand(3, 8), a = rand(-0.5, 0.5) - Math.PI / 2;
+      g.strokeStyle = pick(['rgba(40,80,25,0.55)', 'rgba(110,160,70,0.5)', 'rgba(150,170,90,0.35)', 'rgba(70,115,40,0.6)']);
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+    }
+  }, 140),
+  fabric: canvasTex(128, (g, s) => {
+    g.fillStyle = '#e6e6e6'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 2) { g.fillStyle = `rgba(0,0,0,${0.05 + Math.random() * 0.05})`; g.fillRect(0, y, s, 1); }
+    for (let x = 0; x < s; x += 2) { g.fillStyle = `rgba(255,255,255,${0.04 + Math.random() * 0.05})`; g.fillRect(x, 0, 1, s); }
+    noiseFill(g, s, 'rgba(0,0,0,0)', ['rgba(0,0,0,0.08)', 'rgba(255,255,255,0.08)'], 1500, 2, 2);
+    // seams / folds
+    g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 1.5;
+    for (let i = 0; i < 6; i++) { g.beginPath(); const y = rand(0, s); g.moveTo(0, y); g.bezierCurveTo(s * 0.3, y + rand(-10, 10), s * 0.7, y + rand(-10, 10), s, y); g.stroke(); }
+  }, 1),
+  camo: canvasTex(256, (g, s) => {
+    g.fillStyle = '#d8d8c8'; g.fillRect(0, 0, s, s);
+    const cols = ['#9a9a80', '#6a6a58', '#3c3c34', '#b8b49a'];
+    for (let i = 0; i < 90; i++) {
+      g.fillStyle = pick(cols);
+      const x = rand(0, s), y = rand(0, s);
+      g.beginPath();
+      for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2, r = rand(8, 26); (k ? g.lineTo : g.moveTo).call(g, x + Math.cos(a) * r * 1.4, y + Math.sin(a) * r); }
+      g.closePath(); g.fill();
+    }
+    for (let y = 0; y < s; y += 2) { g.fillStyle = 'rgba(0,0,0,0.06)'; g.fillRect(0, y, s, 1); }
+  }, 1),
+  skin: canvasTex(64, (g, s) => {
+    noiseFill(g, s, '#f4f4f4', ['rgba(0,0,0,0.05)', 'rgba(255,220,210,0.25)', 'rgba(120,60,50,0.05)'], 900, 1.5, 1.5);
+  }, 1),
+  waves: canvasTex(256, (g, s) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 260; i++) {
+      g.strokeStyle = `rgba(20,70,110,${rand(0.05, 0.16)})`; g.lineWidth = rand(1, 3);
+      const x = rand(0, s), y = rand(0, s), l = rand(10, 40);
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y - rand(2, 5), x + l, y); g.stroke();
+    }
+  }, 420),
   asphalt: canvasTex(128, (g, s) => {
     noiseFill(g, s, '#4a4c50', ['rgba(30,30,32,0.5)', 'rgba(110,110,115,0.35)'], 2500, 1.5, 1.5);
   }),
@@ -191,7 +251,8 @@ const TEX = {
     for (let x = 0; x < s; x += 16) g.fillRect(x, 0, 2, s);
   }),
 };
-const sea = new T.Mesh(new T.PlaneGeometry(6000, 6000), new T.MeshStandardMaterial({ color: 0x2f7fb0, roughness: 0.25, metalness: 0.1 }));
+TEX.fabric.repeat.set(3, 3); TEX.camo.repeat.set(1.5, 1.5); TEX.skin.repeat.set(2, 2);
+const sea = new T.Mesh(new T.PlaneGeometry(6000, 6000), new T.MeshStandardMaterial({ color: 0x2a78a8, map: TEX.waves, roughness: 0.12, metalness: 0.25, envMap: ENV, envMapIntensity: 0.9 }));
 sea.rotation.x = -Math.PI / 2; sea.position.set(WORLD / 2, -0.8, WORLD / 2);
 scene.add(sea);
 const sand = new T.Mesh(new T.PlaneGeometry(WORLD + 60, WORLD + 60), new T.MeshStandardMaterial({ color: 0xd8c690, roughness: 1 }));
@@ -232,7 +293,7 @@ const MAT = {
   bush: std({ color: 0xffffff, flatShading: true }),
   road: std({ map: TEX.asphalt, roughness: 0.95 }),
   line: std({ color: 0xf2f2e0 }),
-  glass: new T.MeshStandardMaterial({ color: 0x8fb4c8, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.45 }),
+  glass: new T.MeshStandardMaterial({ color: 0x8fb4c8, roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.5, envMap: ENV, envMapIntensity: 1.2 }),
   frame: std({ color: 0xe8e8e8 }),
 };
 const GEO = {

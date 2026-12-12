@@ -138,6 +138,7 @@ function tryShoot(e, tx, ty, th) {
   addSpark(m.x, m.y, m.h, 1, 0.85, 0.45, 3, 0.06);
   flash(m.x, m.h, m.y);
   sfx('shot', e.x, e.y, w.id);
+  addShotPing(e, w.id);
   if (e.isPlayer) {
     const kick = D.recoil * (e.ads ? 0.7 : 1) * post;
     recoilKick += kick;

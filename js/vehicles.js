@@ -87,7 +87,7 @@ function damageCar(c, amount, src) {
 function explodeCar(c) {
   c.wreck = true; c.hp = 0; c.speed = 0; c.burnT = 8;
   const u = c.mesh.userData;
-  u.paint.color.set(0x1e1b18); u.paint.metalness = 0; u.paint.roughness = 1;
+  u.paint.color.set(0x1e1b18); u.paint.metalness = 0; u.paint.roughness = 1; u.paint.clearcoat = 0; u.paint.envMapIntensity = 0.1;
   for (let i = 0; i < 40; i++) addSpark(c.x + rand(-1, 1), c.y + rand(-1, 1), hAt(c.x, c.y) + rand(0.5, 1.5), 1, rand(0.3, 0.7), 0.1, 1, rand(0.4, 1.0), 8);
   sfx('boom', c.x, c.y);
   const src = c.lastHit;
