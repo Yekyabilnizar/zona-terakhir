@@ -22,6 +22,12 @@ namespace ZonaTerakhir.EditorTools
                 EditorUtility.DisplayDialog("Zona Terakhir", "Hentikan Play dulu (tekan tombol Play lagi), lalu jalankan menu ini.", "OK");
                 return;
             }
+            if (Run(true)) EditorUtility.DisplayDialog("Zona Terakhir", "Scene siap: " + ScenePath + "\n\nTekan tombol Play untuk mencoba.", "OK");
+        }
+
+        // interactive = false dipakai build otomatis di GitHub (tanpa dialog)
+        public static bool Run(bool interactive)
+        {
             Directory.CreateDirectory(ResDir);
             Directory.CreateDirectory(Root + "/Scenes");
             AssetDatabase.Refresh();
@@ -33,12 +39,19 @@ namespace ZonaTerakhir.EditorTools
             MakeMat("ZT_Sky", "Skybox/Procedural", PostFx.SetupSky);
             if (lit == null)
             {
-                EditorUtility.DisplayDialog("Zona Terakhir", "Shader URP tidak ditemukan. Pastikan proyek dibuat dengan template \"Universal 3D\" (URP).", "OK");
-                return;
+                const string msg = "Shader URP tidak ditemukan. Pastikan proyek dibuat dengan template \"Universal 3D\" (URP).";
+                if (interactive) EditorUtility.DisplayDialog("Zona Terakhir", msg, "OK"); else Debug.LogError(msg);
+                return false;
             }
 
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (interactive && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return false;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+            // kabut disimpan di scene supaya varian shader kabut ikut ter-build
+            RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.77f, 0.86f, 0.92f);
+            RenderSettings.fogStartDistance = 160; RenderSettings.fogEndDistance = 620;
+            var sky = AssetDatabase.LoadAssetAtPath<Material>($"{ResDir}/ZT_Sky.mat");
+            if (sky) RenderSettings.skybox = sky;
             var go = new GameObject("GameManager");
             var gm = go.AddComponent<GameManager>();
             gm.litMaterial = lit;
@@ -59,8 +72,9 @@ namespace ZonaTerakhir.EditorTools
             if (PlayerSettings.productName == "My project" || string.IsNullOrEmpty(PlayerSettings.productName)) PlayerSettings.productName = "Zona Terakhir";
 
             AssetDatabase.SaveAssets();
-            EditorUtility.DisplayDialog("Zona Terakhir", "Scene siap: " + ScenePath + "\n\nTekan tombol Play untuk mencoba.", "OK");
+            return true;
         }
+        public const string Scene = ScenePath;
 
         static Material MakeMat(string name, string shader, System.Action<Material> setup)
         {
