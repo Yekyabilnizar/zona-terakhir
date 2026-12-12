@@ -1,0 +1,85 @@
+# Build aplikasi Android (APK) dari versi web memakai Capacitor. Tanpa Unity, tanpa secret.
+# Hasil: halaman Releases, rilis "android-terbaru" (file ZonaTerakhir.apk).
+name: Build APK Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "unity/**"
+      - ".github/workflows/build-game.yml"
+      - ".github/workflows/web.yml"
+      - "README.md"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      # kunci tanda tangan tetap sama antar build, supaya APK baru bisa menimpa yang lama
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: zt-debug-keystore
+      - name: Siapkan proyek Capacitor
+        run: |
+          mkdir -p app/www
+          cp -r index.html style.css manifest.webmanifest sw.js js vendor assets icons app/www/
+          cd app
+          cat > package.json <<'JSON'
+          { "name": "zona-terakhir", "version": "1.0.0", "private": true }
+          JSON
+          cat > capacitor.config.json <<'JSON'
+          { "appId": "id.zonaterakhir.game", "appName": "Zona Terakhir", "webDir": "www",
+            "android": { "backgroundColor": "#141a16" } }
+          JSON
+          npm install --no-audit --no-fund @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9
+          npx cap add android
+          npx cap sync android
+      - name: Landscape, layar penuh, ikon
+        run: |
+          cd app/android/app/src/main
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' AndroidManifest.xml
+          grep -n screenOrientation AndroidManifest.xml
+          cp "$GITHUB_WORKSPACE/.github/android/MainActivity.java" java/id/zonaterakhir/game/MainActivity.java
+          rm -rf res/mipmap-anydpi-v26
+          for d in res/mipmap-*dpi; do
+            cp "$GITHUB_WORKSPACE/icons/icon-192.png" "$d/ic_launcher.png"
+            cp "$GITHUB_WORKSPACE/icons/icon-192.png" "$d/ic_launcher_round.png"
+          done
+      - name: Build APK
+        run: |
+          cd app/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/ZonaTerakhir.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZonaTerakhir-apk
+          path: ZonaTerakhir.apk
+      - name: Terbitkan di Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-terbaru --yes --cleanup-tag || true
+          gh release create android-terbaru ZonaTerakhir.apk \
+            --title "Zona Terakhir untuk Android (terbaru)" \
+            --notes "Unduh ZonaTerakhir.apk di HP Android, lalu buka untuk memasang (izinkan 'pasang dari sumber tidak dikenal' jika diminta). Dibuat otomatis dari commit ${GITHUB_SHA::7}." \
+            --target "$GITHUB_SHA"

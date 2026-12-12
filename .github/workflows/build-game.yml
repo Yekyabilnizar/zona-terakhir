@@ -3,16 +3,11 @@
 #  - Android (APK) dan Windows (zip) -> halaman Releases, rilis "terbaru"
 #  - Web (WebGL, bisa dimainkan di laptop & HP lewat browser) -> GitHub Pages (jika repo publik)
 # Butuh secret: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD (lihat unity/PANDUAN.md bagian "Build di GitHub").
-name: Build game
+name: Build Unity (manual, tidak dipakai)
 
+# DIMATIKAN: versi utama sekarang versi web (tanpa Unity). Workflow ini hanya jalan kalau dijalankan manual.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "unity/**"
-      - ".github/workflows/build-game.yml"
-      - ".github/scripts/**"
 
 permissions:
   contents: write
@@ -20,7 +15,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: build-game
+  group: build-game-unity
   cancel-in-progress: true
 
 env:

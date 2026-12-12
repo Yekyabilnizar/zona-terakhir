@@ -1,6 +1,14 @@
 # Zona Terakhir
 
-> **Versi Unity (C#)** ada di folder [`unity/`](unity/PANDUAN.md): panduan membuka di Unity 6 dan build ke Android ada di [`unity/PANDUAN.md`](unity/PANDUAN.md).
+## Main sekarang
+
+- **Laptop / PC / HP (browser):** https://yekyabilnizar.github.io/zona-terakhir/
+- **Pasang di HP Android:**
+  - Cara 1: buka link di atas pakai Chrome, ketuk tombol "Pasang di HP / laptop" (atau menu ⋮ > "Tambahkan ke layar utama"). Game terbuka layar penuh dan landscape seperti aplikasi.
+  - Cara 2 (APK): unduh `ZonaTerakhir.apk` dari [Releases > android-terbaru](https://github.com/Yekyabilnizar/zona-terakhir/releases/tag/android-terbaru), lalu buka file-nya di HP untuk memasang.
+- Laptop pakai keyboard dan mouse, HP pakai tombol sentuh (bisa diatur posisinya di Opsi).
+
+Game dan APK dibangun otomatis oleh GitHub Actions setiap ada perubahan di `main` (`.github/workflows/web.yml` dan `.github/workflows/android.yml`). Folder `unity/` adalah percobaan lama dan tidak dipakai lagi; build Unity-nya sudah dimatikan.
 
 Game **battle royale 3D orang ketiga** yang bisa langsung dimainkan di browser. Dibuat dengan [Three.js](https://threejs.org) (sudah disertakan di `vendor/`), tanpa proses build.
 
@@ -71,6 +79,7 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/hud.js`: HUD, peta, tas
 - `js/lobby.js`: login, lobby, opsi, pengaturan tombol
 - `js/main.js`: kamera, loop utama, kontrol PC dan HP
+- `js/pwa.js`, `sw.js`, `manifest.webmanifest`, `icons/`: supaya bisa dipasang di HP sebagai aplikasi dan jalan tanpa internet
 - `vendor/three.min.js`: Three.js r158 (lisensi MIT, lihat `vendor/three-LICENSE`)
 - `vendor/gltf-bundle.js`: GLTFLoader, SkeletonUtils, BufferGeometryUtils dari three.js r158 (MIT), dibungkus jadi script biasa
 - `assets/soldier.json`: model prajurit contoh dari repositori three.js (`examples/models/gltf/Soldier.glb`, dikonversi ke glTF JSON; karakter dan animasi dari Mixamo)

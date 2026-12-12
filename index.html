@@ -8,6 +8,10 @@
 <meta name="screen-orientation" content="landscape">
 <title>Zona Terakhir — Battle Royale 3D</title>
 <meta name="claude:search" content="Game battle royale 3D orang ketiga yang dimainkan di browser, di PC atau HP mode landscape. Pemain diterjunkan ke pulau berbukit bersama bot, mencari senjata, peluru, helm, rompi, scope dan obat, mengendarai mobil, lalu bertahan di dalam zona yang menyusut sampai tinggal satu yang hidup. Karakter manusia bersendi, kota dengan jalan raya, bangunan berjendela, pohon dan kontainer.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#141a16">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -53,6 +57,7 @@
       <input id="nameInput" maxlength="14" value="Pemain" autocomplete="off">
     </label>
     <button id="loginBtn" class="big">MASUK</button>
+    <button id="installBtn" class="hidden">Pasang di HP / laptop</button>
     <p class="tiny">Data pemain (nama, statistik, pengaturan) disimpan di perangkat ini.</p>
   </div>
 </div>
@@ -167,5 +172,6 @@
 <script src="js/hud.js"></script>
 <script src="js/lobby.js"></script>
 <script src="js/main.js"></script>
+<script src="js/pwa.js"></script>
 </body>
 </html>

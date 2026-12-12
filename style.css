@@ -147,3 +147,6 @@ body.editing #lobby, body.editing #end, body.editing #tOpt { display: none !impo
   .optBtns { margin-top: 8px; }
 }
 button:disabled { opacity: .6; cursor: wait; }
+
+#installBtn { margin-top: 10px; background: transparent; border: 1px solid rgba(240,200,80,.7); color: #f0c850; padding: 8px 14px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+#installBtn.hidden { display: none; }

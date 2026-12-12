@@ -1,0 +1,45 @@
+# Terbitkan game (versi web) ke GitHub Pages setiap ada perubahan di main.
+# Link main: https://<pemilik>.github.io/<repo>/  (bisa di laptop dan HP)
+# Sekali saja: Settings > Pages > Build and deployment > Source = "GitHub Actions".
+name: Terbitkan game web
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "unity/**"
+      - ".github/workflows/build-game.yml"
+      - ".github/workflows/android.yml"
+      - ".github/android/**"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kumpulkan file game
+        run: |
+          mkdir _site
+          cp -r index.html style.css manifest.webmanifest sw.js js vendor assets icons _site/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: d
+        uses: actions/deploy-pages@v4
