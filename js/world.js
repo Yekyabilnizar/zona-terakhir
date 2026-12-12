@@ -242,6 +242,8 @@ function buildContourMap() {
   }
   if (typeof drawZipMap === 'function') drawZipMap(g, k);
   for (const b of buildings) { g.fillStyle = b.tower ? '#3e4a56' : b.station ? '#4b7d94' : '#6d625a'; g.fillRect(b.x / k, b.y / k, b.w / k, b.h / k); }
+  g.font = '700 9px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const a of areas) { g.lineWidth = 2.5; g.strokeStyle = 'rgba(10,20,30,0.7)'; g.strokeText(a.name, a.x / k, a.y / k); g.fillStyle = '#fff3c4'; g.fillText(a.name, a.x / k, a.y / k); }
 }
 // ground height for an obstacle (minimum over its footprint, sunk a bit)
 function obsGround(o) {
@@ -469,6 +471,7 @@ function generateMap() {
     if (onRoad(p.x, p.y, 1.2) || buildings.some((b) => p.x > b.x - 1 && p.x < b.x + b.w + 1 && p.y > b.y - 1 && p.y < b.y + b.h + 1)) continue;
     addObs({ kind: 'circle', x: p.x, y: p.y, r: 0.7, ht: p.h - 0.5, type: 'pylon', ang: Math.atan2(p.dy, p.dx), deck: p.h });
   }
+  genDetails();
   for (const o of obstacles) gridAdd(o);
   genZiplines();
   tries = 0;
@@ -613,6 +616,7 @@ function buildWorldMeshes() {
   scene.add(worldGroup);
   buildGroundMesh();
   buildZipMeshes(worldGroup);
+  buildDetailMeshes(worldGroup);
   // roads: smooth ribbons that follow the terrain (shoulders, asphalt, edge lines, centre dashes)
   const shoulderMat = std({ map: TEX.asphalt, color: 0xc9c3ae, roughness: 1 });
   roads.forEach((r, k) => {
@@ -684,9 +688,16 @@ function buildWorldMeshes() {
   // elevated rail: deck, side skirts, glowing guide beam, pylons
   if (rail) {
     const H = (i) => rail.h[i];
-    worldGroup.add(ribbon(rail, -2.4, 2.4, 0, MAT.deck, { across: 2, height: (i) => H(i), vLen: 8, cast: true }));
-    worldGroup.add(ribbon(rail, -2.4, 2.4, 0, MAT.deck, { across: 1, height: (i) => H(i) - 1.1 }));
-    for (const sg of [-1, 1]) worldGroup.add(ribbon(rail, sg * 2.4, sg * 2.4, 0, MAT.deck, { across: 1, height: (i, x, y, j) => H(i) - (j ? 0 : 1.1) }));
+    const deckDS = new T.MeshStandardMaterial({ color: 0xc8c9c6, roughness: 0.8, side: T.DoubleSide });
+    const underM = new T.MeshStandardMaterial({ color: 0x8f959b, roughness: 0.7, metalness: 0.3, side: T.DoubleSide });
+    worldGroup.add(ribbon(rail, -2.4, 2.4, 0, deckDS, { across: 2, height: (i) => H(i), vLen: 8, cast: true }));
+    worldGroup.add(ribbon(rail, -2.4, 2.4, 0, underM, { across: 1, height: (i) => H(i) - 1.1, cast: true }));
+    for (const sg of [-1, 1]) worldGroup.add(ribbon(rail, sg * 2.4, sg * 2.4, 0, deckDS, { across: 1, height: (i, x, y, j) => H(i) - (j ? 0 : 1.1) }));
+    // underside: neon strips and cross-ribs so the viaduct looks solid from below
+    for (const sg of [-1, 1]) worldGroup.add(ribbon(rail, sg * 1.7, sg * 1.85, 0, MAT.guide, { across: 1, height: (i) => H(i) - 1.12 }));
+    const ribs = [];
+    for (let d = 0; d < rail.len; d += 4) { const q = railAt(d); ribs.push(q); }
+    instanced(GEO.box, underM, ribs, (q, o) => { o.position.set(q.x, q.h - 1.28, q.y); o.rotation.y = -Math.atan2(q.dy, q.dx); o.scale.set(0.35, 0.3, 4.6); }, false);
     worldGroup.add(ribbon(rail, -0.35, 0.35, 0, MAT.guide, { across: 1, height: (i) => H(i) + 0.03 }));
     for (const sg of [-1, 1]) worldGroup.add(ribbon(rail, sg * 2.3, sg * 2.4, 0, MAT.metal, { across: 1, height: (i, x, y, j) => H(i) + (j ? 0.5 : 0) }));
     const pyl = obstacles.filter((o) => o.type === 'pylon');

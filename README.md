@@ -73,6 +73,8 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Layar hasil: peringkat, eliminasi, headshot, waktu, XP, dan misi yang selesai
 - Sungai berkelok dari pantai ke pantai (bisa diseberangi dengan berjalan kaki pelan) dengan jembatan di setiap persimpangan jalan: lantai rata, pagar berlampu neon, tiang penyangga; orang, bot, dan mobil bisa lewat
 - Tata letak jalan baru: jalan lingkar pantai, lingkar dalam di pusat kota, 4 jalan raya melengkung dari pusat ke pantai, 1 jalan panjang menyilang, lampu neon cyan di tepi jalan
+- Detail pulau: area bernama (Pusat Kota, bukit, stasiun, pelabuhan kontainer, mercusuar, muara) tampil di peta dan muncul saat dimasuki; rambu jalan, bangku, pagar rumah, ladang panel surya, kincir angin, menara air, pohon kelapa dan payung di pantai, alang-alang di tepi sungai
+- Rel kereta layang terlihat solid dari bawah (rusuk penyangga dan lampu neon)
 - Bot berbaju merah supaya mudah dibedakan, dan tidak terlalu jago (bidikan meleset lebih sering, reaksi lebih lambat, damage ke pemain lebih kecil)
 - Kereta bisa dimasuki: pintu geser terbuka di sisi peron saat berhenti, kursi panjang, tiang pegangan, lampu kabin, lorong antar gerbong; penumpang ikut terbawa
 - Zipline dari puncak menara ke tanah dan antar bukit: dekati tiangnya lalu tekan F (atau tombol Zipline), lepas dengan F/Spasi
@@ -84,6 +86,7 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `index.html`: halaman dan menu
 - `style.css`: tampilan menu, HUD, dan tombol sentuh
 - `js/core.js`: renderer, data senjata/peluru/obat, langit, tekstur
+- `js/details.js`: area bernama dan detail lingkungan
 - `js/zipline.js`: zipline (kabel, tiang, meluncur)
 - `js/models.js`: model senjata, mobil, item, dan model manusia cadangan buatan kode
 - `js/rig.js`: karakter 3D realistis dengan kerangka (skeleton): animasi diam/jalan/lari, IK tangan untuk memegang dan membidik senjata, jongkok, tiarap, reload, heal, duduk di mobil

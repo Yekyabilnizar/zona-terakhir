@@ -190,6 +190,7 @@ function drawHUD() {
   }
 
   drawAimHud();
+  drawAreaBanner(1 / 60);
   const w = curWeapon(player);
 
   // health bar + boost + armour (above the weapon slots)

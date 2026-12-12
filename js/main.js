@@ -249,6 +249,7 @@ function update(dt) {
   updateDrop(dt);
   updateTrain(dt);
   syncZipTrolley();
+  updateDetails(dt);
   if (player.vehicle) player.driveDist += Math.abs(player.vehicle.speed || 0) * dt;
   for (const l of loot) if (l.cool > 0) l.cool -= dt;
   if (player.alive && state === 'play' && !player.drop) updatePlayer(dt);
