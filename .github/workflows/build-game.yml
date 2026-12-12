@@ -132,7 +132,7 @@ jobs:
   release:
     name: Rilis APK & Windows
     needs: build
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -161,7 +161,7 @@ jobs:
     name: Terbitkan versi Web
     needs: build
     # GitHub Pages gratis hanya untuk repo publik
-    if: ${{ !cancelled() && !github.event.repository.private }}
+    if: ${{ !cancelled() && needs.build.result != 'skipped' && !github.event.repository.private }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
