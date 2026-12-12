@@ -1,5 +1,7 @@
 # Zona Terakhir
 
+> **Versi Unity (C#)** ada di folder [`unity/`](unity/PANDUAN.md): panduan membuka di Unity 6 dan build ke Android ada di [`unity/PANDUAN.md`](unity/PANDUAN.md).
+
 Game **battle royale 3D orang ketiga** yang bisa langsung dimainkan di browser. Dibuat dengan [Three.js](https://threejs.org) (sudah disertakan di `vendor/`), tanpa proses build.
 
 Kamu diterjunkan ke sebuah pulau bersama 24–44 bot. Cari senjata, peluru, helm, rompi, scope, dan obat, lalu naik mobil untuk mengejar zona. Zona aman terus menyusut, dan di luar zona HP-mu berkurang. Jadilah yang terakhir bertahan!
