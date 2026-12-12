@@ -1,0 +1,259 @@
+// Pengatur utama permainan: alur lobi -> main -> selesai, dan loop update.
+// Port dari js/main.js (bagian game flow & loop). Bagian lain ada di file
+// GameManager.*.cs (partial class) supaya mirip struktur versi JS.
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace ZonaTerakhir
+{
+    public enum GameState { Login, Lobby, Play, Won, Lost }
+
+    public partial class GameManager : MonoBehaviour
+    {
+        public static GameManager I;
+
+        [Header("Opsional: material URP (otomatis dibuat oleh menu Zona Terakhir > Siapkan Scene)")]
+        public Material litMaterial;
+        public Material unlitTransparentMaterial;
+        public Material terrainMaterial;
+
+        public GameState state = GameState.Login;
+        public DiffDef diff = Data.DIFFS["normal"];
+        public string selectedDiff = "normal";
+
+        public List<Fighter> entities = new List<Fighter>();
+        public List<Car> cars = new List<Car>();
+        public List<Loot> loot = new List<Loot>();
+        public List<Bullet> bullets = new List<Bullet>();
+        public List<FeedItem> feed = new List<FeedItem>();
+        public List<Announce> announces = new List<Announce>();
+        public List<ShotPing> shotPings = new List<ShotPing>();
+        public Fighter player, spectate;
+        public float gameTime, hitMarker, dmgFlash, dmgDir;
+        public int playerRank;
+        public int lastXp;
+
+        public Camera cam;
+        public Light sun;
+        Transform worldRoot, dynRoot;
+        float menuT, endTimer = -1; bool endWin;
+
+        // Jika scene belum punya GameManager (mis. langsung menekan Play di SampleScene), buat otomatis.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void AutoBoot()
+        {
+            if (FindFirstObjectByType<GameManager>() == null) new GameObject("GameManager").AddComponent<GameManager>();
+        }
+
+        void Awake()
+        {
+            I = this;
+            Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            Mats.Init(litMaterial, unlitTransparentMaterial, terrainMaterial);
+            Settings.Load();
+            SetupCameraAndLight();
+            Sfx.Init(gameObject);
+            if (GetComponent<Hud>() == null) gameObject.AddComponent<Hud>();
+            Settings.ApplyGfx();
+            NewWorld();
+            state = string.IsNullOrEmpty(PlayerPrefs.GetString("zt_name", "")) ? GameState.Login : GameState.Lobby;
+        }
+
+        void SetupCameraAndLight()
+        {
+            cam = Camera.main;
+            if (cam == null)
+            {
+                var cgo = new GameObject("Main Camera"); cgo.tag = "MainCamera";
+                cam = cgo.AddComponent<Camera>(); cgo.AddComponent<AudioListener>();
+            }
+            cam.nearClipPlane = 0.08f; cam.farClipPlane = 1400; cam.fieldOfView = 70;
+            cam.clearFlags = CameraClearFlags.Skybox;
+            sun = FindObjectsByType<Light>(FindObjectsSortMode.None).FirstOrDefault(l => l.type == LightType.Directional);
+            if (sun == null)
+            {
+                var lgo = new GameObject("Matahari");
+                sun = lgo.AddComponent<Light>(); sun.type = LightType.Directional;
+            }
+            sun.color = new Color(1f, 0.94f, 0.85f); sun.intensity = 1.6f; sun.shadows = LightShadows.Soft;
+            sun.transform.rotation = Quaternion.Euler(48, -125, 0);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.72f, 0.82f, 0.95f);
+            RenderSettings.ambientEquatorColor = new Color(0.62f, 0.68f, 0.62f);
+            RenderSettings.ambientGroundColor = new Color(0.33f, 0.38f, 0.24f);
+            RenderSettings.fog = true; RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.77f, 0.86f, 0.92f);
+            RenderSettings.fogStartDistance = 160; RenderSettings.fogEndDistance = 620;
+        }
+
+        // ---------- alur permainan ----------
+        void NewWorld()
+        {
+            if (worldRoot) Destroy(worldRoot.gameObject);
+            if (dynRoot) Destroy(dynRoot.gameObject);
+            foreach (var e in entities) if (e.model) Destroy(e.model.gameObject);
+            entities.Clear(); cars.Clear(); loot.Clear(); bullets.Clear(); feed.Clear(); announces.Clear(); shotPings.Clear();
+            player = null;
+            worldRoot = new GameObject("Dunia").transform;
+            dynRoot = new GameObject("Dinamis").transform;
+            World.Generate();
+            WorldBuilder.Build(worldRoot);
+            World.SpawnLoot(this);
+            SpawnCars();
+            zone = new Zone { x = Data.WORLD / 2, y = Data.WORLD / 2, r = Data.WORLD * 0.72f, toX = Data.WORLD / 2, toY = Data.WORLD / 2, toR = Data.WORLD * 0.36f };
+            Fx.Init(dynRoot);
+            ZoneVisual.Init(dynRoot);
+        }
+        public Transform DynRoot => dynRoot;
+
+        public void StartGame()
+        {
+            diff = Data.DIFFS[selectedDiff];
+            string name = Settings.PlayerName;
+            Sfx.StopEngine();
+            NewWorld();
+            SpawnAll(name);
+            InitZone();
+            gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; dmgFlash = 0; endTimer = -1;
+            PlayerControl.ResetForMatch();
+            state = GameState.Play;
+            Announce($"{entities.Count} pemain di pulau. Cari senjata!");
+        }
+
+        public void ShowEndLater(bool win, float delay) { if (endTimer < 0) { endTimer = delay; endWin = win; } }
+        void ShowEnd(bool win)
+        {
+            if (state != GameState.Play) return;
+            state = win ? GameState.Won : GameState.Lost;
+            lastXp = Settings.RecordMatch(win, win ? 1 : playerRank, player.kills);
+            Sfx.StopEngine();
+            PlayerControl.ReleaseCursor();
+        }
+        public void GoLobby()
+        {
+            state = GameState.Lobby;
+            Sfx.StopEngine();
+            NewWorld();
+        }
+
+        void Update()
+        {
+            float dt = Mathf.Min(0.05f, Time.deltaTime);
+            InputWrap.Tick();
+            if (state == GameState.Play || state == GameState.Won || state == GameState.Lost)
+            {
+                if (endTimer >= 0) { endTimer -= dt; if (endTimer < 0) ShowEnd(endWin); }
+                PlayerControl.HandleInput(dt);
+                Tick(dt);
+                PlayerControl.UpdateCamera(dt);
+                SyncScene(dt);
+            }
+            else
+            {
+                // kamera berputar di atas pulau di belakang menu
+                menuT += dt * 0.04f;
+                cam.fieldOfView = 60;
+                cam.transform.position = new Vector3(Data.WORLD / 2 + Mathf.Cos(menuT) * 190, 75, Data.WORLD / 2 + Mathf.Sin(menuT) * 190);
+                cam.transform.LookAt(new Vector3(Data.WORLD / 2, 0, Data.WORLD / 2));
+                SyncCars();
+                ZoneVisual.Sync(zone, false);
+            }
+        }
+
+        void Tick(float dt)
+        {
+            gameTime += dt;
+            UpdateZone(dt);
+            foreach (var l in loot) if (l.cool > 0) l.cool -= dt;
+            if (player.alive && state == GameState.Play) PlayerControl.UpdatePlayer(dt);
+            for (int i = 0; i < entities.Count; i++)
+            {
+                var e = entities[i];
+                if (!e.alive) continue;
+                if (!e.isPlayer) UpdateBot(e, dt);
+                UpdateEntity(e, dt);
+            }
+            UpdateCars(dt);
+            Sfx.UpdateEngine(dt);
+            UpdateBullets(dt);
+            Fx.Tick(dt);
+            foreach (var f in feed) f.t -= dt;
+            foreach (var p in shotPings) p.t -= dt;
+            shotPings.RemoveAll(p => p.t <= 0);
+            foreach (var a in announces) a.t -= dt;
+            announces.RemoveAll(a => a.t <= 0);
+            hitMarker -= dt; dmgFlash = Mathf.Max(0, dmgFlash - dt);
+            PlayerControl.camShake *= 0.85f;
+        }
+
+        public void Announce(string text)
+        {
+            announces.Add(new Announce { text = text, t = 2.6f });
+            if (announces.Count > 3) announces.RemoveAt(0);
+        }
+
+        public Fighter FocusEntity()
+        {
+            if (player == null) return null;
+            if (player.alive) return player;
+            if (spectate != null && spectate.alive) return spectate;
+            spectate = entities.FirstOrDefault(e => e.alive);
+            return spectate ?? player;
+        }
+
+        // ---------- pemain & bot ----------
+        Fighter MakeEntity(float x, float y, string name, Look look, bool isPlayer)
+        {
+            var e = new Fighter(x, y, name, isPlayer) { look = look };
+            e.model = HumanModel.Build(look, dynRoot);
+            return e;
+        }
+        void SpawnAll(string name)
+        {
+            entities.Clear();
+            var pts = new List<Vector2>();
+            int total = diff.bots + 1, tries = 0;
+            while (pts.Count < total && tries++ < 10000)
+            {
+                float x = U.Rand(10, Data.WORLD - 10), y = U.Rand(10, Data.WORLD - 10);
+                if (!World.CircleFree(x, y, 1)) continue;
+                if (pts.Any(p => U.D2(p.x, p.y, x, y) < 26 * 26)) continue;
+                pts.Add(new Vector2(x, y));
+            }
+            var names = Data.BOT_NAMES.OrderBy(_ => Random.value).ToArray();
+            for (int i = 0; i < pts.Count; i++)
+            {
+                var p = pts[i];
+                if (i == 0) entities.Add(player = MakeEntity(p.x, p.y, name, Settings.PlayerLook(), true));
+                else entities.Add(MakeEntity(p.x, p.y, names[(i - 1) % names.Length] + U.Randi(1, 99), HumanModel.RandomLook(), false));
+            }
+        }
+
+        // ---------- sinkron tampilan ----------
+        void SyncScene(float dt)
+        {
+            Vector3 cp = cam.transform.position;
+            foreach (var e in entities)
+            {
+                var m = e.model;
+                if (!m) continue;
+                bool far = U.D2(e.x, e.y, cp.x, cp.z) > 260 * 260;
+                if (!e.alive) { e.deadT += dt; if (e.deadT > 12) { m.gameObject.SetActive(false); continue; } }
+                if (m.gameObject.activeSelf == far) m.gameObject.SetActive(!far);
+                if (far) continue;
+                bool hideAll = e == player && PlayerControl.fpMode && player.ads && player.scope >= 2;
+                m.Sync(e, dt, e == player && PlayerControl.fpMode, hideAll);
+            }
+            foreach (var l in loot) if (l.go)
+                {
+                    bool vis = U.D2(l.x, l.y, cp.x, cp.z) < 75 * 75;
+                    if (l.go.activeSelf != vis) l.go.SetActive(vis);
+                }
+            SyncCars();
+            ZoneVisual.Sync(zone, true);
+            Fx.Sync();
+        }
+    }
+}
