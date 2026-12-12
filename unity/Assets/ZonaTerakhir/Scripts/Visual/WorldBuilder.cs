@@ -19,14 +19,9 @@ namespace ZonaTerakhir
             BuildProps(batch);
             batch.Build(root, "Dunia");
             var bushBatch = new MeshBatch();
-            var bushMat = Mats.Get(new Color(0.3f, 0.45f, 0.2f), 0.1f, 0, Mats.TexLeaf);
-            foreach (var b in World.bushes)
-            {
-                float g = World.HAt(b.x, b.y);
-                bushBatch.Add(Mats.LowSphere, bushMat, new Vector3(b.x, g + b.r * 0.35f, b.y), Quaternion.Euler(0, b.x * 37 % 360, 0), new Vector3(b.r * 2, b.r * 1.1f, b.r * 1.8f));
-                bushBatch.Add(Mats.LowSphere, bushMat, new Vector3(b.x + b.r * 0.4f, g + b.r * 0.5f, b.y - b.r * 0.2f), Quaternion.identity, new Vector3(b.r * 1.2f, b.r, b.r * 1.2f));
-            }
+            foreach (var b in World.bushes) Nature.Bush(bushBatch, b);
             bushBatch.Build(root, "Semak", false);
+            Nature.Grass(root);
         }
 
         // ---------- tanah: mesh dari heightmap + peta warna (rumput, tanah, batu, pasir, jalan) ----------
@@ -183,14 +178,10 @@ namespace ZonaTerakhir
         {
             var crateMat = Mats.Get(Color.white, 0.15f, 0, Mats.TexCrate);
             var concrete = Mats.Get(Color.white, 0.1f, 0, Mats.TexConcrete);
-            var bark = Mats.Get(new Color(0.4f, 0.3f, 0.2f), 0.05f, 0, Mats.TexBark);
-            var leaf1 = Mats.Get(new Color(0.22f, 0.4f, 0.18f), 0.05f, 0, Mats.TexLeaf);
-            var leaf2 = Mats.Get(new Color(0.3f, 0.48f, 0.2f), 0.05f, 0, Mats.TexLeaf);
-            var pine = Mats.Get(new Color(0.15f, 0.3f, 0.17f), 0.05f, 0, Mats.TexLeaf);
-            var rock = Mats.Get(new Color(0.55f, 0.55f, 0.52f), 0.15f, 0, Mats.TexRock);
             var wood = Mats.Get(new Color(0.36f, 0.27f, 0.18f), 0.1f, 0, Mats.TexBark);
             var wire = Mats.Get(new Color(0.1f, 0.1f, 0.1f), 0.3f);
-            foreach (var o in World.obstacles)
+            // urutkan per petak 50 m supaya mesh gabungan berdekatan (lebih banyak yang tidak digambar saat di luar layar)
+            foreach (var o in System.Linq.Enumerable.OrderBy(World.obstacles, ob => Mathf.Floor(ob.y / 50) * 100 + Mathf.Floor(ob.x / 50)))
             {
                 if (o.kind == ObsKind.Rect)
                 {
@@ -207,30 +198,8 @@ namespace ZonaTerakhir
                 else
                 {
                     float g = o.gy;
-                    if (o.type == "tree")
-                    {
-                        float s = o.scale;
-                        B.Add(Mats.Cyl, bark, new Vector3(o.x, g + 2.2f * s, o.y), Quaternion.identity, new Vector3(o.r * 2, 2.2f * s, o.r * 2));
-                        if (o.pine)
-                        {
-                            for (int k = 0; k < 3; k++)
-                            {
-                                float r = (2.4f - k * 0.6f) * s, hh = (2.6f - k * 0.3f) * s;
-                                B.Add(Mats.Cone, pine, new Vector3(o.x, g + (3.0f + k * 1.7f) * s + hh / 2, o.y), Quaternion.Euler(0, k * 40, 0), new Vector3(r * 2, hh, r * 2));
-                            }
-                        }
-                        else
-                        {
-                            var lm = (int)(o.x * 7) % 2 == 0 ? leaf1 : leaf2;
-                            B.Add(Mats.LowSphere, lm, new Vector3(o.x, g + 5.6f * s, o.y), Quaternion.identity, new Vector3(4.2f, 3.4f, 4.2f) * s);
-                            B.Add(Mats.LowSphere, lm, new Vector3(o.x + 1.1f * s, g + 6.6f * s, o.y + 0.5f * s), Quaternion.identity, new Vector3(2.8f, 2.4f, 2.8f) * s);
-                            B.Add(Mats.LowSphere, lm, new Vector3(o.x - 0.9f * s, g + 6.4f * s, o.y - 0.7f * s), Quaternion.identity, new Vector3(2.6f, 2.2f, 2.6f) * s);
-                        }
-                    }
-                    else if (o.type == "rock")
-                    {
-                        B.Add(Mats.LowSphere, rock, new Vector3(o.x, g + o.r * 0.55f, o.y), Quaternion.Euler(o.x * 13 % 30, o.y * 31 % 360, 0), new Vector3(o.r * 2.1f, o.r * 1.5f, o.r * 1.8f));
-                    }
+                    if (o.type == "tree") Nature.Tree(B, o);
+                    else if (o.type == "rock") Nature.Rock(B, o);
                     else if (o.type == "pole")
                     {
                         B.Add(Mats.Cyl, wood, new Vector3(o.x, g + 4, o.y), Quaternion.identity, new Vector3(0.28f, 4, 0.28f));
