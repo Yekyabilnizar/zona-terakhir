@@ -197,6 +197,12 @@ namespace ZonaTerakhir
                     break;
             }
             if (optOpen) DrawOptions();
+            if (!string.IsNullOrEmpty(GameManager.LastError))
+            {
+                var er = R(10, DH - 70, DW - 20, 60);
+                Fill(er, new Color(0.4f, 0, 0, 0.85f));
+                Text(new Rect(er.x + 10, er.y + 6, er.width - 20, er.height - 12), GameManager.LastError + "  (detail di Console)", 15, Color.white);
+            }
         }
 
         // ---------- layar masuk & lobi ----------
@@ -276,7 +282,7 @@ namespace ZonaTerakhir
                 if (Button(r, d.name, 18)) G.selectedDiff = id;
             }
             Text(R(q.x, q.y + 124, q.width, 24), $"{Data.DIFFS[G.selectedDiff].bots} bot + kamu", 17, new Color(1, 1, 1, 0.8f), TextAnchor.UpperCenter);
-            if (Button(R(q.x + 20, q.y + 170, q.width - 40, 90), "MAIN", 40)) G.StartGame();
+            if (Button(R(q.x + 20, q.y + 170, q.width - 40, 90), G.Starting ? "Memuat..." : "MAIN", 40)) G.RequestStart();
             if (Button(R(q.x + 20, q.y + 280, q.width - 40, 50), "Opsi", 20)) optOpen = true;
             Text(R(q.x, q.y + 344, q.width, 40), InputWrap.IsTouch ? "Main dengan HP posisi landscape" : "Klik layar untuk mengunci mouse · Tab = tas · M = peta", 14, new Color(1, 1, 1, 0.6f), TextAnchor.UpperCenter);
         }

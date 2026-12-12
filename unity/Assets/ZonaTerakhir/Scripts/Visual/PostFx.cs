@@ -17,9 +17,11 @@ namespace ZonaTerakhir
             // langit: material Skybox/Procedural (dibuat oleh menu Siapkan Scene, atau dibuat di sini)
             var sky = Resources.Load<Material>("ZT_Sky");
             if (!sky) { var sh = Shader.Find("Skybox/Procedural"); if (sh) { sky = new Material(sh); SetupSky(sky); } }
-            if (sky) RenderSettings.skybox = sky;
+            if (sky && !Mats.IsBroken(sky)) RenderSettings.skybox = sky; else sky = null;
             RenderSettings.sun = sun;
-            cam.clearFlags = CameraClearFlags.Skybox;
+            // jika langit tidak bisa digambar, pakai warna langit biasa (bukan biru tua bawaan Unity)
+            cam.backgroundColor = new Color(0.62f, 0.76f, 0.9f);
+            cam.clearFlags = sky ? CameraClearFlags.Skybox : CameraClearFlags.SolidColor;
 
             if (GraphicsSettings.currentRenderPipeline == null) return;   // efek URP hanya jika URP aktif
             var go = new GameObject("EfekKamera");

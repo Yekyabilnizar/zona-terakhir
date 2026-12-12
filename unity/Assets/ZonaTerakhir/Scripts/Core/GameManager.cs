@@ -73,9 +73,20 @@ namespace ZonaTerakhir
         static void Step(string name, System.Action a)
         {
             try { a(); }
-            catch (System.Exception ex) { Debug.LogError($"[Zona Terakhir] Gagal saat {name}: {ex}"); }
+            catch (System.Exception ex) { ReportError(name, ex); }
+        }
+        // error terakhir juga ditampilkan di layar Game (lihat Hud) supaya mudah difoto
+        public static string LastError;
+        public static void ReportError(string where, System.Exception ex)
+        {
+            Debug.LogError($"[Zona Terakhir] Gagal saat {where}: {ex}");
+            LastError = $"Gagal saat {where}: {ex.GetType().Name}: {ex.Message}";
         }
         int updateErrors;
+        bool startRequested;
+        public bool Starting => startRequested;
+        // dipanggil tombol MAIN; permainan dimulai di Update (bukan di tengah OnGUI)
+        public void RequestStart() { startRequested = true; LastError = null; }
 
         void SetupCameraAndLight()
         {
@@ -116,6 +127,7 @@ namespace ZonaTerakhir
             dynRoot = new GameObject("Dinamis").transform;
             World.Generate();
             WorldBuilder.Build(worldRoot);
+            Mats.FixBroken(worldRoot);
             World.SpawnLoot(this);
             SpawnCars();
             zone = new Zone { x = Data.WORLD / 2, y = Data.WORLD / 2, r = Data.WORLD * 0.72f, toX = Data.WORLD / 2, toY = Data.WORLD / 2, toR = Data.WORLD * 0.36f };
@@ -132,6 +144,7 @@ namespace ZonaTerakhir
             NewWorld();
             lobbyModel = null; lobbyFighter = null;
             SpawnAll(name);
+            Mats.FixBroken(dynRoot);
             InitZone();
             gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; dmgFlash = 0; endTimer = -1;
             PlayerControl.ResetForMatch();
@@ -162,13 +175,20 @@ namespace ZonaTerakhir
             catch (System.Exception ex)
             {
                 // tampilkan beberapa error pertama saja agar Console tidak banjir
-                if (updateErrors++ < 5) Debug.LogError($"[Zona Terakhir] Error saat update ({state}): {ex}");
+                if (updateErrors++ < 5) ReportError($"update ({state})", ex);
             }
         }
         void UpdateInner()
         {
             if (!cam) cam = Camera.main;
             float dt = Mathf.Min(0.05f, Time.deltaTime);
+            if (startRequested)
+            {
+                startRequested = false;
+                try { StartGame(); }
+                catch (System.Exception ex) { ReportError("memulai permainan", ex); state = GameState.Lobby; lobbyModel = null; lobbyFighter = null; }
+                return;
+            }
             InputWrap.Tick();
             if (state == GameState.Play || state == GameState.Won || state == GameState.Lost)
             {
@@ -237,6 +257,7 @@ namespace ZonaTerakhir
                 lobbyFighter.weapons[1] = new WeaponInst { id = "rk7", mag = 30 };
                 lobbyFighter.helmet = 0;
                 lobbyModel = HumanModel.Build(Settings.PlayerLook(), DynRoot);
+                Mats.FixBroken(dynRoot);
                 lobbyKey = key;
             }
             var f = lobbyFighter;
