@@ -32,7 +32,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
+      - name: Terima lisensi Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       # kunci tanda tangan tetap sama antar build, supaya APK baru bisa menimpa yang lama
       - uses: actions/cache@v4
         with:
