@@ -33,7 +33,7 @@ function startDrop() {
       do {
         const s = rand(0.18, 0.82) * drop.len, off = rand(-110, 110) * (Math.random() < 0.6 ? 0.6 : 1);
         tx = drop.ax + dx * s - dy * off; ty = drop.ay + dy * s + dx * off;
-      } while ((tx < 15 || ty < 15 || tx > WORLD - 15 || ty > WORLD - 15 || !circleFree(tx, ty, 1)) && tries++ < 40);
+      } while ((tx < 15 || ty < 15 || tx > WORLD - 15 || ty > WORLD - 15 || islandD(tx, ty) < 15 || !circleFree(tx, ty, 1)) && tries++ < 40);
       e.dropTarget = { x: clamp(tx, 15, WORLD - 15), y: clamp(ty, 15, WORLD - 15) };
       const proj = (e.dropTarget.x - drop.ax) * dx + (e.dropTarget.y - drop.ay) * dy;
       e.dropAt = clamp(proj - rand(20, 60), drop.len * 0.12, drop.len * 0.9);
@@ -48,7 +48,7 @@ function placeInPlane() {
   const x = clamp(p.x, 2, WORLD - 2), y = clamp(p.y, 2, WORLD - 2);
   for (const e of entities) if (e.drop === 'plane') { e.x = x; e.y = y; e.jy = PLANE_ALT - 2 - hAt(x, y); }
 }
-const inMap = (x, y, m) => x > m && y > m && x < WORLD - m && y < WORLD - m;
+const inMap = (x, y, m) => x > 0 && y > 0 && x < WORLD && y < WORLD && islandD(x, y) > m;
 function dropJump(e) {
   if (!drop || e.drop !== 'plane') return;
   const p = planePos();

@@ -1,6 +1,7 @@
 'use strict';
 // ---------- terrain: heightmap with hills, valleys and flat pads for roads/buildings ----------
-const HM_STEP = 2.5, HM_N = Math.round(WORLD / HM_STEP) + 1;
+const HM_STEP = 2.5, HM_N = Math.round(WORLD / HM_STEP) + 1, SAND_Y = -0.3;
+let HM_RAW = null;
 const ROAD_H = 0.5;
 let HM = null, hillList = [], terrPh = [0, 0, 0, 0];
 const smooth01 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -39,6 +40,7 @@ function makeHills() {
   let tries = 0;
   while (hillList.length < 13 && tries++ < 400) {
     const x = rand(25, WORLD - 25), y = rand(25, WORLD - 25);
+    if (islandD(x, y) < 30) continue;
     if (roadDist(x, y, 2) < 26 || railDist(x, y) < 34) continue;
     if (hillList.some((k) => d2(k.x, k.y, x, y) < 55 * 55)) continue;
     const big = hillList.length < 5;
@@ -48,7 +50,7 @@ function makeHills() {
 }
 function buildHeightmap() {
   for (const b of buildings) b.gz = baseHeight(b.x + b.w / 2, b.y + b.h / 2);
-  HM = new Float32Array(HM_N * HM_N);
+  HM = new Float32Array(HM_N * HM_N); HM_RAW = new Float32Array(HM_N * HM_N);
   for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) {
     const x = ix * HM_STEP, y = iy * HM_STEP;
     let h = baseHeight(x, y);
@@ -58,9 +60,11 @@ function buildHeightmap() {
       if (w > bw) { bw = w; bz = b.gz; }
     }
     h = lerp(h, bz, bw);
-    const edge = Math.min(x, y, WORLD - x, WORLD - y);
-    h = lerp(-0.2, h, smooth01(2, 30, edge));
-    HM[iy * HM_N + ix] = h;
+    // natural shoreline: land slopes down into the sea; the beach is the flat sand sheet at SAND_Y
+    const id = islandD(x, y);
+    h = lerp(-3.2, h, smooth01(-4, 24, id));
+    HM_RAW[iy * HM_N + ix] = h;
+    HM[iy * HM_N + ix] = id > -7 ? Math.max(h, SAND_Y) : h;
   }
 }
 // rebuild the ground mesh from the heightmap, coloured by height / slope
@@ -70,8 +74,8 @@ function buildGroundMesh() {
   const pos = geo.attributes.position, cols = new Float32Array(pos.count * 3);
   const cLow = new T.Color(0x9cae74), cMid = new T.Color(0xb0ad7c), cHigh = new T.Color(0xa49a76), cRock = new T.Color(0x8c8478), cDirt = new T.Color(0x9e8c6c), tmp = new T.Color();
   for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) {
-    const i = iy * HM_N + ix, h = HM[i];
-    pos.setZ(i, h);
+    const i = iy * HM_N + ix, h = HM[i], hr = HM_RAW[i];
+    pos.setZ(i, hr - (1 - smooth01(-0.3, 0.6, hr)) * 0.6);   // dip under the sand sheet near the shore
     const x = ix * HM_STEP, y = iy * HM_STEP;
     const gx = (HM[iy * HM_N + Math.min(seg, ix + 1)] - HM[iy * HM_N + Math.max(0, ix - 1)]) / (2 * HM_STEP);
     const gy = (HM[Math.min(seg, iy + 1) * HM_N + ix] - HM[Math.max(0, iy - 1) * HM_N + ix]) / (2 * HM_STEP);
@@ -89,7 +93,30 @@ function buildGroundMesh() {
   geo.computeVertexNormals();
   ground.geometry.dispose();
   ground.geometry = geo;
+  buildCoastMeshes();
   buildContourMap();
+}
+// sand sheet shaped like the coastline + a band of shallow turquoise water around it
+function coastShape(off, holeOff) {
+  const sh = new T.Shape(), N = 240;
+  for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, r = coastR(a) + off; const px = Math.cos(a) * r, py = -Math.sin(a) * r; i ? sh.lineTo(px, py) : sh.moveTo(px, py); }
+  if (holeOff !== undefined) {
+    const hp = new T.Path();
+    for (let i = N; i >= 0; i--) { const a = i / N * Math.PI * 2, r = coastR(a) + holeOff; const px = Math.cos(a) * r, py = -Math.sin(a) * r; i === N ? hp.moveTo(px, py) : hp.lineTo(px, py); }
+    sh.holes.push(hp);
+  }
+  return sh;
+}
+let shallow = null;
+function buildCoastMeshes() {
+  sand.geometry.dispose(); sand.geometry = new T.ShapeGeometry(coastShape(7), 1);
+  sand.position.set(WORLD / 2, SAND_Y, WORLD / 2);
+  if (!shallow) {
+    shallow = new T.Mesh(new T.BufferGeometry(), new T.MeshStandardMaterial({ color: 0x4fb6c0, transparent: true, opacity: 0.38, roughness: 0.15, metalness: 0.1, depthWrite: false }));
+    shallow.rotation.x = -Math.PI / 2; shallow.renderOrder = 1; scene.add(shallow);
+  }
+  shallow.geometry.dispose(); shallow.geometry = new T.ShapeGeometry(coastShape(30, 6), 1);
+  shallow.position.set(WORLD / 2, -0.74, WORLD / 2);
 }
 // minimap background: hillshade + contour lines, drawn once per round
 let contourCanvas = null;
@@ -106,6 +133,9 @@ function buildContourMap() {
     let r = 92, gg = 128, b = 70;
     const t = smooth01(2, 24, h);
     r += t * 60; gg += t * 30; b += t * 30;
+    const id = islandD(x, y);
+    if (id < -6) { const dp = smooth01(-6, -40, id); r = lerp(110, 52, dp); gg = lerp(178, 104, dp); b = lerp(190, 140, dp); }
+    else if (h < 0.5) { r = 222; gg = 204; b = 150; }
     // contour line every 3 m (darker every 12 m)
     const c = h / 3, f = c - Math.floor(c);
     const line = h > 1.2 && (f < 0.09 || f > 0.91);
@@ -128,6 +158,7 @@ function buildContourMap() {
     g.beginPath(); rail.pts.forEach((p, i) => (i ? g.lineTo(p.x / k, p.y / k) : g.moveTo(p.x / k, p.y / k))); g.closePath(); g.stroke();
     g.setLineDash([]);
   }
+  if (typeof drawZipMap === 'function') drawZipMap(g, k);
   for (const b of buildings) { g.fillStyle = b.tower ? '#3e4a56' : b.station ? '#4b7d94' : '#6d625a'; g.fillRect(b.x / k, b.y / k, b.w / k, b.h / k); }
 }
 // ground height for an obstacle (minimum over its footprint, sunk a bit)
@@ -176,6 +207,7 @@ function los(ax, ay, ah, bx, by, bh) {
 }
 function circleFree(x, y, r) {
   if (x < r || y < r || x > WORLD - r || y > WORLD - r) return false;
+  if (coastTab && islandD(x, y) < r + 5) return false;
   for (const o of obstacles) {
     if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < (r + o.r) * (r + o.r)) return false; }
     else {
@@ -273,6 +305,7 @@ function generateMap() {
       x = q.x - q.dy * gap * side - w / 2; y = q.y + q.dx * gap * side - h / 2;
     } else { x = rand(15, WORLD - 15 - w); y = rand(15, WORLD - 15 - h); }
     if (x < 12 || y < 12 || x + w > WORLD - 12 || y + h > WORLD - 12) continue;
+    if (Math.min(islandD(x, y), islandD(x + w, y), islandD(x, y + h), islandD(x + w, y + h)) < 12) continue;
     if (rectHitsRoad(x, y, w, h, 3)) continue;
     if (overlaps(x, y, w, h, 7) || nearRail(x, y, w, h, 7)) continue;
     addBuilding(x, y, w, h);
@@ -349,6 +382,7 @@ function generateMap() {
     addObs({ kind: 'circle', x: p.x, y: p.y, r: 0.7, ht: p.h - 0.5, type: 'pylon', ang: Math.atan2(p.dy, p.dx), deck: p.h });
   }
   for (const o of obstacles) gridAdd(o);
+  genZiplines();
   tries = 0;
   while (bushes.length < 320 && tries++ < 6000) {
     const r = rand(0.9, 1.7);
@@ -490,6 +524,7 @@ function buildWorldMeshes() {
   worldGroup = new T.Group();
   scene.add(worldGroup);
   buildGroundMesh();
+  buildZipMeshes(worldGroup);
   // roads: smooth ribbons that follow the terrain (shoulders, asphalt, edge lines, centre dashes)
   const shoulderMat = std({ map: TEX.asphalt, color: 0xc9c3ae, roughness: 1 });
   roads.forEach((r, k) => {
@@ -608,7 +643,7 @@ function buildWorldMeshes() {
     const tufts = [];
     for (let i = 0; i < n; i++) {
       const x = rand(2, WORLD - 2), y = rand(2, WORLD - 2);
-      if (onRoad(x, y, 1.5) || buildings.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h)) continue;
+      if (islandD(x, y) < 4 || onRoad(x, y, 1.5) || buildings.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h)) continue;
       tufts.push({ x, y, s: rand(0.6, 1.25), r: rand(0, 6.3) });
     }
     const grassMat = std({ vertexColors: true, side: T.DoubleSide, roughness: 1 });
@@ -617,7 +652,7 @@ function buildWorldMeshes() {
     const flowers = [];
     for (let i = 0; i < n / 10; i++) {
       const cx = rand(5, WORLD - 5), cy = rand(5, WORLD - 5);
-      if (onRoad(cx, cy, 2)) continue;
+      if (islandD(cx, cy) < 8 || onRoad(cx, cy, 2)) continue;
       const col = pick([0xe8e6df, 0xe0c45a, 0xa58cc4, 0xd88a7a]);
       for (let k = 0; k < 5; k++) { const x = cx + rand(-1.2, 1.2), y = cy + rand(-1.2, 1.2); flowers.push({ x, y, c: new T.Color(col) }); }
     }

@@ -5,6 +5,7 @@
 // duduk di mobil dan mati dibuat di atasnya dengan IK (inverse kinematics) pada tulang.
 
 let RIG = null;           // { scene, clips }
+const RED_TINTS = [0xd24b3e, 0xc23b30, 0xd85a46, 0xb9473a, 0xe0604c].map((c) => new T.Color(c));
 const RIG_TINTS = [0xffffff, 0xd8e0c8, 0xe0d4bc, 0xc4ccd8, 0xc8d0b0, 0xe8dcc8, 0xb8c0a8].map((c) => new T.Color(c));
 const _buildHumanProc = buildHuman, _poseHumanProc = poseHuman;
 
@@ -44,7 +45,7 @@ buildHuman = function (opts) {
   };
   // per-character material (tint + red flash when hit)
   let bodyMat = null, visor = null;
-  const tint = opts.tint !== undefined ? RIG_TINTS[opts.tint % RIG_TINTS.length] : opts.isPlayerLook ? RIG_TINTS[0] : pick(RIG_TINTS);
+  const tint = opts.red ? pick(RED_TINTS) : opts.tint !== undefined ? RIG_TINTS[opts.tint % RIG_TINTS.length] : opts.isPlayerLook ? RIG_TINTS[0] : pick(RIG_TINTS);
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.material = o.material.clone();

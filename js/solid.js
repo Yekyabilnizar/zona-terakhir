@@ -60,21 +60,55 @@ function stationSupport(x, y, maxH) {
   }
   return best;
 }
-// train car roofs (cars are about 3.2 m tall)
+// ---------- train cars: walkable floor and roof, walls with doors, gangways between cars ----------
 function trainCarLocal(car, x, y) {
   const a = -car.rotation.y, dx = x - car.position.x, dy = y - car.position.z;
   return { lx: dx * Math.cos(a) + dy * Math.sin(a), ly: -dx * Math.sin(a) + dy * Math.cos(a) };
 }
+function carBase(car, lx) { return car.position.y + lx * Math.sin(car.rotation.z); }
+function trainDoorOpen(side) { return train && train.stopT > 0 && train.door > 0.6 && side === train.doorSide; }
+function nearDoor(lx, m) { return Math.abs(lx - TR.DOORS[0]) < TR.DOOR_HW - m || Math.abs(lx - TR.DOORS[1]) < TR.DOOR_HW - m; }
 function trainSupport(x, y, maxH) {
   let best = -1e9;
   if (!train) return best;
-  for (const car of train.cars) {
-    const top = car.position.y + 3.2;
-    if (top > maxH) continue;
-    const l = trainCarLocal(car, x, y);
-    if (Math.abs(l.lx) < CAR_LEN / 2 && Math.abs(l.ly) < 1.5) best = Math.max(best, top);
+  for (let i = 0; i < train.cars.length; i++) {
+    const car = train.cars[i], l = trainCarLocal(car, x, y), sp = carSpan(i);
+    if (Math.abs(l.lx) > sp.hl + 1.5 || Math.abs(l.ly) > TR.OUT_W) continue;
+    const base = carBase(car, l.lx), roof = base + TR.ROOF, floor = base + TR.FLOOR;
+    const inBody = l.lx > sp.x0 && l.lx < sp.x1;
+    if (inBody && roof <= maxH) best = Math.max(best, roof);
+    else if ((inBody || (Math.abs(l.ly) < TR.GANG_HW + 0.05 && ((!sp.head && l.lx >= sp.x1 && l.lx < sp.hl + CAR_GAP / 2 + 0.05) || (!sp.tail && l.lx <= sp.x0 && l.lx > -sp.hl - CAR_GAP / 2 - 0.05)))) && floor <= maxH) best = Math.max(best, floor);
   }
   return best;
+}
+// is (x, y, h) inside a solid part of a car? windows / open doors count as open unless solidGlass
+function trainShell(x, y, h, solidGlass) {
+  if (!train) return false;
+  for (let i = 0; i < train.cars.length; i++) {
+    const car = train.cars[i];
+    if (Math.abs(h - car.position.y - 1.6) > 2) continue;
+    const l = trainCarLocal(car, x, y), sp = carSpan(i);
+    if (Math.abs(l.lx) > sp.hl + 1 || Math.abs(l.ly) > TR.OUT_W + 0.05) continue;
+    const hb = h - carBase(car, l.lx), aly = Math.abs(l.ly);
+    if (hb < -0.2 || hb > TR.ROOF + 0.05) continue;
+    if (l.lx > sp.x1 || l.lx < sp.x0) {
+      if ((l.lx > sp.x1 && sp.head) || (l.lx < sp.x0 && sp.tail)) return true;   // nose
+      continue;                                                                   // gangway gap
+    }
+    if (hb < TR.FLOOR || hb > TR.CEIL - 0.02) return true;                       // floor / roof
+    if (aly > TR.IN_W - 0.06) {                                                   // side wall
+      if (nearDoor(l.lx, 0) && hb < TR.DOOR_H) { if (!trainDoorOpen(Math.sign(l.ly))) return true; continue; }
+      if (hb > TR.WIN0 && hb < TR.WIN1 && !solidGlass) continue;
+      return true;
+    }
+    // end walls
+    const endX = (end) => end > 0 ? sp.x1 : sp.x0;
+    for (const end of [1, -1]) {
+      const nose = end > 0 ? sp.head : sp.tail, ex = endX(end);
+      if (Math.abs(l.lx - ex) < 0.14) { if (nose || aly > TR.GANG_HW || hb > 2.3) return true; }
+    }
+  }
+  return false;
 }
 // highest walkable surface under (x, y) that is not higher than maxH
 function supportTop(x, y, maxH) {
@@ -116,38 +150,65 @@ function overlapsBody(e, o) {
   const ob = o.gy + o.base, ot = o.gy + o.ht;
   return ot > feet + STEP_UP && ob < top;
 }
-// rail deck, platforms and train cars push the entity sideways
+// local-frame box push (used for car walls and benches)
+function pushLocal(l, x0, x1, y0, y1, r) {
+  const cx = clamp(l.lx, x0, x1), cy = clamp(l.ly, y0, y1), dx = l.lx - cx, dy = l.ly - cy, dd = dx * dx + dy * dy;
+  if (dd >= r * r) return false;
+  if (dd > 1e-8) { const d = Math.sqrt(dd); l.lx = cx + dx / d * r; l.ly = cy + dy / d * r; }
+  else {
+    const m = [l.lx - x0 + r, x1 - l.lx + r, l.ly - y0 + r, y1 - l.ly + r], k = m.indexOf(Math.min(...m));
+    if (k === 0) l.lx = x0 - r; else if (k === 1) l.lx = x1 + r; else if (k === 2) l.ly = y0 - r; else l.ly = y1 + r;
+  }
+  return true;
+}
+// train cars: walls, benches and end walls push people around; doors let them in and out at stations
 function collideElevated(e) {
-  if (!rail) return;
+  if (!rail || !train) return;
   const feet = gH(e), top = feet + bodyTop(e);
   if (top < 5) return; // everything elevated is well above people on the ground
-  if (train) {
-    for (const car of train.cars) {
-      const base = car.position.y, ctop = base + 3.2;
-      if (ctop <= feet + STEP_UP || base >= top) continue;
-      const l = trainCarLocal(car, e.x, e.y), hx = CAR_LEN / 2 + e.r, hy = 1.5 + e.r;
-      if (Math.abs(l.lx) < hx && Math.abs(l.ly) < hy) {
-        const a = -car.rotation.y, ny = (l.ly >= 0 ? hy : -hy);
-        e.x = car.position.x + l.lx * Math.cos(a) - ny * Math.sin(a);
-        e.y = car.position.z + l.lx * Math.sin(a) + ny * Math.cos(a);
-      }
-    }
-  }
-}
-// carry people standing on a moving train car
-function carryOnTrain(car, dx, dy, dyaw) {
-  if (!entities) return;
-  const top = car.position.y + 3.2;
-  for (const e of entities) {
-    if (!e.alive || e.vehicle || e.drop) continue;
-    if (Math.abs(gH(e) - top) > 0.35) continue;
+  for (let i = 0; i < train.cars.length; i++) {
+    const car = train.cars[i], sp = carSpan(i);
     const l = trainCarLocal(car, e.x, e.y);
-    if (Math.abs(l.lx) < CAR_LEN / 2 + 0.2 && Math.abs(l.ly) < 1.6) { e.x += dx; e.y += dy; e.angle += dyaw; }
+    if (Math.abs(l.lx) > sp.hl + 2.5 || Math.abs(l.ly) > TR.OUT_W + 1) continue;
+    const base = carBase(car, l.lx), floor = base + TR.FLOOR, roof = base + TR.ROOF;
+    if (feet >= roof - STEP_UP || top <= base + 0.05) continue;
+    const r = e.r, ox = l.lx, oy = l.ly;
+    const inside = feet > floor - 0.25 && Math.abs(l.ly) < TR.IN_W + 0.05 && l.lx > sp.x0 - (sp.tail ? 0 : CAR_GAP) && l.lx < sp.x1 + (sp.head ? 0 : CAR_GAP);
+    if (inside) {
+      const side = Math.sign(l.ly) || 1;
+      // side walls, open only at an open door
+      const lim = TR.IN_W - 0.07 - r;
+      if (Math.abs(l.ly) > lim && !(nearDoor(l.lx, r * 0.6) && trainDoorOpen(side)) && l.lx > sp.x0 && l.lx < sp.x1) l.ly = side * lim;
+      // benches
+      for (const [a, b] of benchSegs(sp)) { pushLocal(l, a, b, TR.BENCH_W, TR.IN_W, r); pushLocal(l, a, b, -TR.IN_W, -TR.BENCH_W, r); }
+      // end walls (nose partitions, gangway door frames)
+      for (const end of [1, -1]) {
+        const nose = end > 0 ? sp.head : sp.tail, ex = end > 0 ? sp.x1 : sp.x0, w0 = ex - 0.12, w1 = ex + 0.12;
+        if (nose) { if (end > 0 ? l.lx > ex - 0.12 - r : l.lx < ex + 0.12 + r) l.lx = end > 0 ? ex - 0.12 - r : ex + 0.12 + r; }
+        else { pushLocal(l, w0, w1, TR.GANG_HW, TR.OUT_W + 0.3, r); pushLocal(l, w0, w1, -TR.OUT_W - 0.3, -TR.GANG_HW, r); }
+      }
+      // inside the gangway: stay between the bellows
+      if ((l.lx > sp.x1 && !sp.head) || (l.lx < sp.x0 && !sp.tail)) l.ly = clamp(l.ly, -TR.GANG_HW + r, TR.GANG_HW - r);
+    } else {
+      // outside: the car body is a solid box (open doors let people step in from the platform)
+      const ex0 = sp.tail ? -sp.hl - 0.4 : sp.x0, ex1 = sp.head ? sp.hl + 0.4 : sp.x1;
+      if (l.lx < ex0 - r || l.lx > ex1 + r || Math.abs(l.ly) > TR.OUT_W + r) continue;
+      const side = Math.sign(l.ly) || 1;
+      if (nearDoor(l.lx, r * 0.6) && trainDoorOpen(side) && feet > floor - 0.7) continue;
+      if (l.lx < ex0 || l.lx > ex1) pushLocal(l, ex0, ex1, -TR.OUT_W, TR.OUT_W, r);
+      else l.ly = side * (TR.OUT_W + r);
+    }
+    if (l.lx !== ox || l.ly !== oy) {
+      const a = -car.rotation.y;
+      e.x = car.position.x + l.lx * Math.cos(a) - l.ly * Math.sin(a);
+      e.y = car.position.z + l.lx * Math.sin(a) + l.ly * Math.cos(a);
+    }
   }
 }
 // bullets: rail deck and train cars are solid
 function elevatedBlocks(x, y, h) {
   if (!rail || h < 4) return false;
+  if (trainShell(x, y, h, false)) return true;
   const r = railNear(x, y);
   if (r && r.d < 2.4 && h < r.h && h > r.h - 1.1) return true;
   for (const st of rail.stations || []) {

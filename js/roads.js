@@ -40,13 +40,40 @@ function pathAt(r, s) {
   const dx = (b.x - a.x) / seg, dy = (b.y - a.y) / seg;
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dx, dy, i: lo, t };
 }
+// ---------- natural coastline: wobbly radius around the centre ----------
+const COAST_N = 720;
+let coastTab = null;
+function genCoast() {
+  const p = [rand(0, 6.3), rand(0, 6.3), rand(0, 6.3), rand(0, 6.3)];
+  coastTab = new Float32Array(COAST_N + 1);
+  for (let i = 0; i < COAST_N; i++) {
+    const a = i / COAST_N * Math.PI * 2;
+    coastTab[i] = Math.min(243, 226 + 10 * Math.sin(2 * a + p[0]) + 7 * Math.sin(3 * a + p[1]) + 4 * Math.sin(5 * a + p[2]) + 2 * Math.sin(9 * a + p[3]));
+  }
+  coastTab[COAST_N] = coastTab[0];
+}
+function coastR(a) {
+  if (!coastTab) return 240;
+  let u = a / (Math.PI * 2); u -= Math.floor(u); u *= COAST_N;
+  const i = Math.floor(u);
+  return coastTab[i] + (coastTab[i + 1] - coastTab[i]) * (u - i);
+}
+// signed distance-ish to the shoreline: > 0 on land, < 0 at sea
+function islandD(x, y) { const dx = x - WORLD / 2, dy = y - WORLD / 2; return coastR(Math.atan2(dy, dx)) - Math.hypot(dx, dy); }
+// push a point back onto the island (keeps people and cars out of deep water)
+function keepOnIsland(e, m) {
+  const dx = e.x - WORLD / 2, dy = e.y - WORLD / 2, d = Math.hypot(dx, dy) || 1, lim = coastR(Math.atan2(dy, dx)) + m;
+  if (d > lim) { e.x = WORLD / 2 + dx / d * lim; e.y = WORLD / 2 + dy / d * lim; return true; }
+  return false;
+}
 function genRoads() {
   roads = [];
+  genCoast();
   const C = WORLD / 2;
   // ring road around the island
   const ph1 = rand(0, 6.3), ph2 = rand(0, 6.3), ring = [];
   for (let i = 0; i < 24; i++) {
-    const a = i / 24 * Math.PI * 2, r = 196 + Math.sin(a * 3 + ph1) * 10 + Math.sin(a * 5 + ph2) * 6;
+    const a = i / 24 * Math.PI * 2, r = coastR(a) - 34 + Math.sin(a * 5 + ph2) * 3;
     ring.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r });
   }
   roads.push(finishPath({ pts: splinePts(ring, true, 4), w: 10, closed: true, ring: true }));

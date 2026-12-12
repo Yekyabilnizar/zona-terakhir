@@ -422,6 +422,11 @@ function buildHuman(opts) {
   root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
   return root;
 }
+function botLook() {
+  const l = randomLook();
+  l.red = true; l.shirt = pick([0xb8352a, 0xc4402f, 0xa82e24]); l.camo = false;
+  return l;
+}
 function randomLook() {
   const hair = pick([0x1a1410, 0x2b1d12, 0x4a3420, 0x111111, 0x6a4a2a]);
   return {
@@ -550,9 +555,10 @@ function carBodyShape(kind) {
     s.moveTo(-2.3, 0.42); s.lineTo(-2.33, 1.08); s.lineTo(1.05, 1.1); s.lineTo(2.05, 1.02); s.lineTo(2.3, 0.78); s.lineTo(2.28, 0.42);
     arch(1.45, 0.46); arch(-1.45, 0.46); s.lineTo(-2.3, 0.42);
   } else {
-    s.moveTo(-2.18, 0.4); s.lineTo(-2.25, 0.66); s.quadraticCurveTo(-2.22, 0.96, -2.0, 1.0); s.lineTo(-1.15, 1.03);
-    s.lineTo(1.2, 1.03); s.quadraticCurveTo(1.7, 0.98, 2.05, 0.92); s.quadraticCurveTo(2.27, 0.88, 2.26, 0.62); s.lineTo(2.22, 0.4);
-    arch(1.38, 0.44); arch(-1.38, 0.44); s.lineTo(-2.18, 0.4);
+    // low modern fastback: short rear deck with a ducktail lip, long sloping hood
+    s.moveTo(-2.24, 0.34); s.quadraticCurveTo(-2.36, 0.5, -2.34, 0.7); s.quadraticCurveTo(-2.32, 0.94, -2.16, 1.02); s.lineTo(-1.98, 1.0);
+    s.lineTo(1.12, 0.97); s.quadraticCurveTo(1.75, 0.9, 2.15, 0.8); s.quadraticCurveTo(2.38, 0.72, 2.37, 0.52); s.lineTo(2.3, 0.34);
+    arch(1.4, 0.42); arch(-1.38, 0.42); s.lineTo(-2.24, 0.34);
   }
   return s;
 }
@@ -605,23 +611,32 @@ function buildCar(kind, color) {
   const chrome = std({ color: 0xe0e0e0, metalness: 1, roughness: 0.12, envMap: ENV, envMapIntensity: 1.3 });
   const glass = new T.MeshPhysicalMaterial({ color: 0x1a2630, roughness: 0.03, metalness: 0.2, transparent: true, opacity: 0.78, envMap: ENV, envMapIntensity: 1.6, clearcoat: 1 });
   const interior = std({ color: 0x2a2724, roughness: 0.9 });
-  const Wd = kind === 'pickup' ? 1.9 : 1.84;
+  const Wd = kind === 'pickup' ? 1.9 : kind === 'sedan' ? 1.82 : 1.84;
   body.add(extrudeShape(carBodyShape(kind), Wd, paint, 0.07));
   const B = (m, sx, sy, sz, x, y, z, rx, ry, rz) => body.add(part(GEO.box, m, sx, sy, sz, x, y, z, rx, ry, rz));
   const strut = (m, a, b, xs, thick) => {   // thin bar between two profile points on both sides
     const dz = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dz, dy);
     for (const x of xs) B(m, thick, thick, len, x, (a[1] + b[1]) / 2, (a[0] + b[0]) / 2, -Math.atan2(dy, dz), 0, 0);
   };
-  let front = 2.26, rear = -2.2;
+  let front = 2.36, rear = -2.33;
   if (kind === 'sedan') {
-    const gh = [[-1.12, 1.0], [-0.55, 1.42], [0.42, 1.44], [1.2, 1.0]];
-    body.add(extrudeSide(gh, Wd - 0.22, glass, 0.03));
-    body.add(extrudeSide([[-0.6, 1.4], [0.47, 1.42], [0.47, 1.47], [-0.6, 1.45]], Wd - 0.2, paint, 0.03));
-    const xs = [-(Wd - 0.22) / 2, (Wd - 0.22) / 2];
-    strut(paint, gh[0], gh[1], xs, 0.07); strut(paint, gh[2], gh[3], xs, 0.07);
-    for (const x of xs) B(paint, 0.06, 0.42, 0.08, x, 1.22, -0.08);
-    // trunk lid line, door seams
-    for (const x of [-Wd / 2 - 0.005, Wd / 2 + 0.005]) { B(dark, 0.01, 0.55, 0.012, x, 0.72, 0.05); B(dark, 0.01, 0.5, 0.012, x, 0.72, -0.95); B(dark, 0.01, 0.012, 2.1, x, 0.98, 0.1); }
+    // fastback greenhouse: steep A-pillar, long flowing roof into the rear glass
+    const gh = [[-1.98, 0.99], [-1.35, 1.2], [-0.6, 1.37], [0.1, 1.415], [0.48, 1.385], [1.13, 0.97]];
+    body.add(extrudeSide(gh, Wd - 0.26, glass, 0.03));
+    const xs = [-(Wd - 0.26) / 2, (Wd - 0.26) / 2];
+    for (let i = 1; i < gh.length - 1; i++) strut(paint, gh[i], gh[i + 1], xs, 0.075);   // roof rails + A-pillars
+    strut(paint, gh[1], gh[2], xs, 0.075);
+    body.add(extrudeSide([[-1.35, 1.2], [-0.6, 1.37], [0.1, 1.415], [0.48, 1.385], [0.5, 1.405], [0.1, 1.44], [-0.6, 1.395], [-1.35, 1.225]], Wd - 0.3, paint, 0.02));   // roof skin
+    strut(paint, [-1.98, 0.99], [-1.35, 1.2], xs, 0.05);
+    // thick fastback C-pillar and gloss-black B-pillar
+    for (const x of xs) B(dark, 0.065, 0.36, 0.09, x, 1.19, -0.12, -0.1, 0, 0);
+    // character line along the flank, door seams, ducktail spoiler
+    for (const sx of [-1, 1]) {
+      const x = sx * (Wd / 2 + 0.006);
+      B(dark, 0.01, 0.55, 0.012, x, 0.7, 0.12); B(dark, 0.01, 0.5, 0.012, x, 0.72, -0.98);
+      B(chrome, 0.012, 0.012, 3.0, sx * (Wd / 2 - 0.005), 0.86, 0.05);
+    }
+    B(paint, Wd - 0.3, 0.04, 0.16, 0, 1.04, -2.14, 0.25, 0, 0);
   } else if (kind === 'pickup') {
     const gh = [[-0.35, 1.08], [-0.28, 1.6], [0.45, 1.62], [1.1, 1.08]];
     body.add(extrudeSide(gh, Wd - 0.2, glass, 0.03));
@@ -647,10 +662,10 @@ function buildCar(kind, color) {
   // interior: seats with headrests, dashboard, rear bench
   for (const x of [0.42, -0.42]) {
     B(interior, 0.5, 0.12, 0.5, x, 0.86, -0.1);
-    B(interior, 0.5, 0.55, 0.12, x, 1.15, -0.38, -0.15, 0, 0);
-    B(interior, 0.26, 0.16, 0.1, x, 1.5, -0.45, -0.15, 0, 0);
+    B(interior, 0.5, kind === 'sedan' ? 0.4 : 0.55, 0.12, x, kind === 'sedan' ? 1.05 : 1.15, -0.38, -0.15, 0, 0);
+    B(interior, 0.26, 0.16, 0.1, x, kind === 'sedan' ? 1.3 : 1.5, -0.45, -0.15, 0, 0);
   }
-  if (kind === 'sedan') { B(interior, Wd - 0.3, 0.45, 0.14, 0, 1.08, -1.05, -0.2, 0, 0); B(interior, Wd - 0.3, 0.12, 0.45, 0, 0.84, -0.85); }
+  if (kind === 'sedan') { B(interior, Wd - 0.3, 0.32, 0.14, 0, 1.0, -1.05, -0.2, 0, 0); B(interior, Wd - 0.3, 0.12, 0.45, 0, 0.84, -0.85); }
   B(dark, Wd - 0.25, 0.2, 0.45, 0, 1.0, kind === 'jeep' ? 0.72 : 0.8);
   B(std({ color: 0x5a7a8a, emissive: 0x1a3a4a, emissiveIntensity: 0.6 }), 0.22, 0.07, 0.02, 0.42, 1.11, kind === 'jeep' ? 0.5 : 0.58, -0.6, 0, 0);
   // dark wheel wells seen through the arches
@@ -661,7 +676,7 @@ function buildCar(kind, color) {
     B(trim, 0.03, 0.08, kind === 'pickup' ? 1.7 : 1.5, s * (Wd / 2 + 0.01), 0.42, 0);
     if (kind !== 'jeep') B(chrome, 0.012, 0.018, kind === 'pickup' ? 1.4 : 2.2, s * (Wd / 2 - 0.1), kind === 'pickup' ? 1.1 : 1.02, kind === 'pickup' ? 0.35 : 0.04);
   }
-  if (kind === 'sedan') { body.add(part(GEO.cyl, trim, 0.06, 0.01, 0.06, Wd / 2 + 0.003, 0.82, -1.55, 0, 0, Math.PI / 2)); B(dark, 0.01, 0.4, 0.01, -0.5, 1.62, -0.6, 0.25, 0, 0); }
+  if (kind === 'sedan') { body.add(part(GEO.cyl, trim, 0.06, 0.01, 0.06, Wd / 2 + 0.003, 0.82, -1.55, 0, 0, Math.PI / 2)); }
   // wipers
   if (kind !== 'jeep') for (const x of [-0.35, 0.35]) B(dark, 0.55, 0.015, 0.02, x, kind === 'pickup' ? 1.13 : 1.04, kind === 'pickup' ? 1.02 : 1.12, 0, 0, x > 0 ? 0.1 : -0.1);
   // soft contact shadow so the car sits on the ground even without shadow maps
@@ -669,6 +684,25 @@ function buildCar(kind, color) {
   cs.rotation.x = -Math.PI / 2; cs.position.set(0, 0.04, (front + rear) / 2); cs.renderOrder = -1; g.add(cs);
   body.add(part(new T.TorusGeometry(0.17, 0.022, 6, 18), dark, 1, 1, 1, 0.42, 1.18, 0.55, -0.5, 0, 0));
   // bumpers, grille, lights, plates, mirrors, handles, exhaust
+  if (kind === 'sedan') {
+    const led = new T.MeshStandardMaterial({ color: 0xf4f8ff, emissive: 0xe8f2ff, emissiveIntensity: 0.9, roughness: 0.1 });
+    const lens = new T.MeshPhysicalMaterial({ color: 0x0e1218, roughness: 0.05, metalness: 0.6, clearcoat: 1, envMap: ENV });
+    // wide low intake with honeycomb bars, slim upper grille between the lamps
+    B(dark, 1.3, 0.26, 0.04, 0, 0.5, front + 0.02);
+    for (let i = 0; i < 3; i++) B(trim, 1.26, 0.012, 0.045, 0, 0.42 + i * 0.075, front + 0.03);
+    B(lens, 0.82, 0.1, 0.04, 0, 0.77, front - 0.02, 0.35, 0, 0);
+    for (const x of [-1, 1]) {
+      B(lens, 0.46, 0.11, 0.06, x * 0.6, 0.8, front - 0.06, 0.35, x * 0.25, 0);       // slim swept headlamp
+      B(led, 0.4, 0.022, 0.065, x * 0.6, 0.835, front - 0.04, 0.35, x * 0.25, 0);       // LED daytime strip
+      B(dark, 0.2, 0.18, 0.04, x * 0.74, 0.48, front - 0.02, 0, x * 0.4, 0);             // corner vents
+      B(new T.MeshBasicMaterial({ color: 0xffb040 }), 0.16, 0.025, 0.05, x * 0.72, 0.79, front - 0.08, 0.35, x * 0.25, 0);
+    }
+    const tailM = new T.MeshStandardMaterial({ color: 0x8a0c10, emissive: 0x6a0000, emissiveIntensity: 0.9, roughness: 0.2 });
+    B(tailM, Wd - 0.22, 0.045, 0.04, 0, 0.94, rear - 0.07);                                       // full-width light bar
+    for (const x of [-1, 1]) { B(tailM, 0.42, 0.11, 0.05, x * 0.68, 0.9, rear - 0.05); B(tailM, 0.08, 0.1, 0.25, x * (Wd / 2 - 0.02), 0.9, rear + 0.09); }
+    B(dark, Wd - 0.35, 0.14, 0.06, 0, 0.4, rear - 0.01);                                          // diffuser
+    for (const x of [-0.55, 0.55]) body.add(part(GEO.cyl, chrome, 0.05, 0.06, 0.05, x, 0.42, rear - 0.03, Math.PI / 2, 0, 0));
+  } else {
   B(trim, Wd + 0.04, 0.18, 0.16, 0, 0.5, front - 0.02);
   B(trim, Wd + 0.04, 0.18, 0.16, 0, 0.5, rear + 0.02);
   B(dark, 0.86, 0.2, 0.03, 0, 0.76, front + 0.01);
@@ -682,29 +716,34 @@ function buildCar(kind, color) {
   }
   const tailM = new T.MeshStandardMaterial({ color: 0x7a0c0c, emissive: 0x4a0000, emissiveIntensity: 0.7, roughness: 0.25 });
   B(tailM, 0.28, 0.16, 0.05, -0.7, 0.84, rear - 0.005); B(tailM, 0.28, 0.16, 0.05, 0.7, 0.84, rear - 0.005);
+  }
   const plate = std({ color: 0xf2f2e6, roughness: 0.6 });
-  B(plate, 0.42, 0.1, 0.02, 0, 0.5, front + 0.09); B(plate, 0.42, 0.1, 0.02, 0, 0.62, rear - 0.03);
+  if (kind === 'sedan') { B(plate, 0.42, 0.1, 0.02, 0, 0.36, front + 0.045); B(plate, 0.42, 0.11, 0.02, 0, 0.66, rear - 0.04); }
+  else { B(plate, 0.42, 0.1, 0.02, 0, 0.5, front + 0.09); B(plate, 0.42, 0.1, 0.02, 0, 0.62, rear - 0.03); }
   for (const s of [-1, 1]) {
     B(dark, 0.16, 0.1, 0.06, s * (Wd / 2 + 0.07), 1.12, kind === 'pickup' ? 1.02 : 0.98);
     B(chrome, 0.015, 0.025, 0.12, s * (Wd / 2 + 0.005), 0.92, 0.25);
     if (kind === 'sedan') B(chrome, 0.015, 0.025, 0.12, s * (Wd / 2 + 0.005), 0.92, -0.6);
   }
-  body.add(part(GEO.cyl, chrome, 0.035, 0.18, 0.035, 0.6, 0.36, rear - 0.05, Math.PI / 2, 0, 0));
+  if (kind !== 'sedan') body.add(part(GEO.cyl, chrome, 0.035, 0.18, 0.035, 0.6, 0.36, rear - 0.05, Math.PI / 2, 0, 0));
   // wheels with tread and rims
   const tyre = std({ color: 0x121212, roughness: 0.95 });
-  const rim = std({ color: kind === 'jeep' ? 0x2a2a2a : 0xa8abb0, metalness: 0.85, roughness: 0.3 });
-  const R = kind === 'jeep' ? 0.42 : 0.37;
+  const rim = std({ color: kind === 'jeep' ? 0x2a2a2a : kind === 'sedan' ? 0x8d9196 : 0xa8abb0, metalness: 0.85, roughness: 0.3 });
+  const spokeM = kind === 'sedan' ? std({ color: 0xc9ccd0, metalness: 0.95, roughness: 0.18, envMap: ENV }) : trim;
+  const R = kind === 'jeep' ? 0.42 : kind === 'sedan' ? 0.36 : 0.37;
   const tyreGeo = new T.CylinderGeometry(R, R, 0.27, 24);
-  const rimGeo = new T.CylinderGeometry(R * 0.6, R * 0.6, 0.285, 18);
+  const rimGeo = new T.CylinderGeometry(R * (kind === 'sedan' ? 0.74 : 0.6), R * (kind === 'sedan' ? 0.74 : 0.6), 0.285, 22);
   const wheels = [];
-  const wz = kind === 'pickup' ? 1.45 : kind === 'jeep' ? 1.3 : 1.38;
-  for (const [x, z] of [[-0.88, wz], [0.88, wz], [-0.88, -wz], [0.88, -wz]]) {
+  const wz = kind === 'pickup' ? 1.45 : kind === 'jeep' ? 1.3 : 1.39;
+  const wx = kind === 'sedan' ? 0.84 : 0.88;
+  for (const [x, z] of [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]]) {
     const pivot = new T.Group(); pivot.position.set(x, R, z); g.add(pivot);
     const wheel = new T.Group(); pivot.add(wheel);
     wheel.add(part(tyreGeo, tyre, 1, 1, 1, 0, 0, 0, 0, 0, Math.PI / 2));
-    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; wheel.add(part(GEO.box, tyre, 0.26, 0.05, 0.09, 0, Math.cos(a) * R, Math.sin(a) * R, -a, 0, 0)); }
+    if (kind !== 'sedan') for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; wheel.add(part(GEO.box, tyre, 0.26, 0.05, 0.09, 0, Math.cos(a) * R, Math.sin(a) * R, -a, 0, 0)); }
     wheel.add(part(rimGeo, rim, 1, 1, 1, 0, 0, 0, 0, 0, Math.PI / 2));
-    for (let i = 0; i < 5; i++) wheel.add(part(GEO.box, trim, 0.292, 0.035, R * 1.1, 0, 0, 0, i * Math.PI / 5, 0, 0));
+    if (kind === 'sedan') { for (let i = 0; i < 10; i++) wheel.add(part(GEO.box, spokeM, 0.295, 0.03, R * 0.68, 0, Math.cos(i * Math.PI / 5) * R * 0.36, Math.sin(i * Math.PI / 5) * R * 0.36, i * Math.PI / 5 - Math.PI / 2 + (i % 2 ? 0.12 : -0.12), 0, 0)); pivot.add(part(GEO.box, std({ color: 0xb02020, roughness: 0.4 }), 0.12, 0.2, 0.12, 0, R * 0.42, -R * 0.2)); }
+    else for (let i = 0; i < 5; i++) wheel.add(part(GEO.box, trim, 0.292, 0.035, R * 1.1, 0, 0, 0, i * Math.PI / 5, 0, 0));
     wheel.add(part(GEO.cyl, chrome, 0.06, 0.3, 0.06, 0, 0, 0, 0, 0, Math.PI / 2));
     wheels.push({ pivot, wheel, front: z > 0 });
   }

@@ -255,7 +255,11 @@ function drawHUD() {
     ctx.fillText(`Peluru ${AMMO[WEAPONS[w.id].ammo].name} habis`, W / 2, H / 2 + 62);
   }
   // car prompt / driving help (desktop)
-  if (!isTouch && !player.vehicle && nearestCar(player, 5)) {
+  if (!isTouch && player.zip) {
+    ctx.fillStyle = '#fff'; ctx.font = font(14, true); ctx.textAlign = 'center'; ctx.fillText('[F] / [Spasi] Lepas zipline', W / 2, H / 2 + 84);
+  } else if (!isTouch && !player.vehicle && zipNear(player)) {
+    ctx.fillStyle = '#ffd48a'; ctx.font = font(14, true); ctx.textAlign = 'center'; ctx.fillText('[F] Naik zipline', W / 2, H / 2 + 84);
+  } else if (!isTouch && !player.vehicle && nearestCar(player, 5)) {
     ctx.fillStyle = '#fff'; ctx.font = font(14, true); ctx.textAlign = 'center'; ctx.fillText('[F] Naik mobil', W / 2, H / 2 + 84);
   }
   if (!isTouch && player.vehicle) {
@@ -383,9 +387,11 @@ function updateHtmlHud(dt) {
   if (dr) { const lbl = player.drop === 'plane' ? 'TERJUN' : player.drop === 'fall' ? 'PARASUT' : ''; const b = $('#tDrop'); if (b.textContent !== lbl) b.textContent = lbl; b.classList.toggle('hidden', !lbl); }
   if (isTouch) {
     const cb = $('#tCar');
-    const near = player.vehicle ? null : nearestCar(player, 5);
-    cb.classList.toggle('hidden', !player.vehicle && !near);
-    cb.textContent = player.vehicle ? 'Turun' : 'Naik mobil';
+    const zn = player.vehicle || player.zip ? null : zipNear(player);
+    const near = player.vehicle || player.zip || zn ? null : nearestCar(player, 5);
+    cb.classList.toggle('hidden', !player.vehicle && !player.zip && !zn && !near);
+    const lbl = player.vehicle ? 'Turun' : player.zip ? 'Lepas' : zn ? 'Zipline' : 'Naik mobil';
+    if (cb.textContent !== lbl) cb.textContent = lbl;
   }
   if (bagOpen) renderBag();
 }

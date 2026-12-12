@@ -246,6 +246,7 @@ function update(dt) {
   if (!dropBusy()) updateZone(dt);
   updateDrop(dt);
   updateTrain(dt);
+  syncZipTrolley();
   if (player.vehicle) player.driveDist += Math.abs(player.vehicle.speed || 0) * dt;
   for (const l of loot) if (l.cool > 0) l.cool -= dt;
   if (player.alive && state === 'play' && !player.drop) updatePlayer(dt);
@@ -319,6 +320,9 @@ document.addEventListener('pointerlockerror', () => { lockFailed = true; });
 function interact() {
   if (!player.alive) return;
   if (player.vehicle) { exitVehicle(player); return; }
+  if (player.zip) { stopZip(player); return; }
+  const zn = zipNear(player);
+  if (zn) { startZip(player, zn); return; }
   const c = nearestCar(player, 5);
   const items = nearbyLoot(player, 2.4).filter((l) => l.type === 'weapon' || !lootWanted(player, l));
   if (c && (!items.length || d2(player.x, player.y, c.x, c.y) < d2(player.x, player.y, items[0].x, items[0].y))) { enterVehicle(player, c); return; }
@@ -502,6 +506,8 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
   }
 }
 function interactCar() {
+  if (player.zip) { stopZip(player); return; }
+  if (!player.vehicle) { const zn = zipNear(player); if (zn) { startZip(player, zn); return; } }
   if (player.vehicle) exitVehicle(player);
   else { const c = nearestCar(player, 5); if (c) enterVehicle(player, c); }
 }

@@ -35,7 +35,7 @@ python3 -m http.server 8000
 | Klik kanan | Bidik / scope (klik = tetap, tahan = sementara) |
 | R | Isi peluru |
 | B | Ganti mode tembak (otomatis / tunggal) |
-| F | Ambil barang / naik-turun mobil |
+| F | Ambil barang / naik-turun mobil / naik-lepas zipline |
 | 1 / 2 / 3, scroll | Ganti senjata |
 | X | Simpan senjata (tangan kosong) |
 | 7 / 8 / 9 / 0 | Perban / P3K / Medkit / Minuman energi |
@@ -46,10 +46,10 @@ python3 -m http.server 8000
 | Mobil | W/S gas-rem, A/D belok, Spasi rem tangan, F turun |
 
 ### HP / Tablet (mode landscape)
-Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan untuk melihat. Tombol TEMBAK ada di kanan dan kiri. Tombol lainnya: BIDIK, Lompat, Jongkok, Tiarap, Isi, Obat, Lari, Tas, FPP/TPP, dan Naik mobil (muncul saat dekat mobil). Saat menyetir: tombol ◀ ▶ di kiri untuk belok (joystick juga bisa), tombol GAS dan REM/MUNDUR di kanan. Kamera otomatis kembali ke belakang mobil. Ketuk minimap untuk membuka peta besar.
+Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan untuk melihat. Tombol TEMBAK ada di kanan dan kiri. Tombol lainnya: BIDIK, Lompat, Jongkok, Tiarap, Isi, Obat, Lari, Tas, FPP/TPP, dan Naik mobil / Zipline (muncul saat dekat mobil atau tiang zipline). Saat menyetir: tombol ◀ ▶ di kiri untuk belok (joystick juga bisa), tombol GAS dan REM/MUNDUR di kanan. Kamera otomatis kembali ke belakang mobil. Ketuk minimap untuk membuka peta besar.
 
 ## Fitur
-- Pulau 500×500 m yang diacak tiap ronde: jalan raya, kota dengan rumah berjendela dan beratap, kontainer, peti, pohon, batu, semak
+- Pulau berbentuk alami (garis pantai berkelok, pantai pasir, air dangkal) yang diacak tiap ronde: jalan raya, kota dengan rumah berjendela dan beratap, kontainer, peti, pohon, batu, semak
 - Karakter manusia bersendi (kepala, badan, lengan, kaki) dengan helm, rompi, tas, dan animasi jalan, lari, jongkok, tiarap, mengemudi
 - 7 senjata dengan 5 jenis peluru: Pistol P9, SMG Kilat, Shotgun S12, Senapan AR-5, Senapan RK-7, DMR Garuda, Sniper Elang
 - Peluru 3D dengan bullet drop, recoil, headshot, damage berkurang di jarak jauh, mode tembak otomatis/tunggal
@@ -71,12 +71,17 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Awal pertandingan naik pesawat: pilih tempat terjun, terjun bebas, parasut terbuka otomatis, jalur pesawat tampil di peta
 - Lobby bersuasana senja di landasan pesawat, musik lobby, misi harian, hadiah harian, tips, dan tutorial untuk pemain baru
 - Layar hasil: peringkat, eliminasi, headshot, waktu, XP, dan misi yang selesai
+- Bot berbaju merah supaya mudah dibedakan, dan tidak terlalu jago (bidikan meleset lebih sering, reaksi lebih lambat, damage ke pemain lebih kecil)
+- Kereta bisa dimasuki: pintu geser terbuka di sisi peron saat berhenti, kursi panjang, tiang pegangan, lampu kabin, lorong antar gerbong; penumpang ikut terbawa
+- Zipline dari puncak menara ke tanah dan antar bukit: dekati tiangnya lalu tekan F (atau tombol Zipline), lepas dengan F/Spasi
+- Mobil sedan fastback modern: lampu LED tipis, lampu belakang menyambung, velg alloy (desain sendiri, tanpa logo merek)
 - Grafis lebih nyaman di mata: warna kalem, cahaya dan bayangan lembut, kabut jarak jauh, anti-gerigi di HP, pohon dan semak halus
 
 ## Struktur
 - `index.html`: halaman dan menu
 - `style.css`: tampilan menu, HUD, dan tombol sentuh
 - `js/core.js`: renderer, data senjata/peluru/obat, langit, tekstur
+- `js/zipline.js`: zipline (kabel, tiang, meluncur)
 - `js/models.js`: model senjata, mobil, item, dan model manusia cadangan buatan kode
 - `js/rig.js`: karakter 3D realistis dengan kerangka (skeleton): animasi diam/jalan/lari, IK tangan untuk memegang dan membidik senjata, jongkok, tiarap, reload, heal, duduk di mobil
 - `js/roads.js`: jalan berkelok, jalan lingkar, rel kereta layang

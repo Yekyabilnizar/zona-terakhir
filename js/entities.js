@@ -36,7 +36,7 @@ function spawnAll(name) {
   const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
   pts.forEach((p, i) => {
     if (i === 0) entities.push(player = makeEntity(p.x, p.y, name, playerLook(), true));
-    else entities.push(makeEntity(p.x, p.y, names[(i - 1) % names.length] + randi(1, 99), randomLook(), false));
+    else entities.push(makeEntity(p.x, p.y, names[(i - 1) % names.length] + randi(1, 99), botLook(), false));
   });
 }
 
@@ -53,6 +53,8 @@ function setupNextZone() {
   zone.toR = toR;
   zone.toX = clamp(zone.x + Math.cos(a) * off, toR * 0.5 + 15, WORLD - toR * 0.5 - 15);
   zone.toY = clamp(zone.y + Math.sin(a) * off, toR * 0.5 + 15, WORLD - toR * 0.5 - 15);
+  // keep most of the next circle on land
+  for (let k = 0; k < 30 && islandD(zone.toX, zone.toY) < toR * 0.6 + 10; k++) { zone.toX += (WORLD / 2 - zone.toX) * 0.1; zone.toY += (WORLD / 2 - zone.toY) * 0.1; }
 }
 function updateZone(dt) {
   if (zone.stage === 'done') return;
@@ -189,6 +191,7 @@ function switchSlot(e, s) {
 }
 function damage(t, amount, src, head) {
   if (!t.alive) return;
+  if (t.isPlayer && src && !src.isPlayer && diff) amount *= diff.dmgMul || 1;
   if (head) {
     amount *= 2.0;
     if (t.helmet > 0) { const ab = amount * ARMOR_RED[t.helmet]; t.helmetDur -= ab; amount -= ab; if (t.helmetDur <= 0) t.helmet = 0; }
@@ -205,6 +208,7 @@ function damage(t, amount, src, head) {
 let dmgFlash = 0, dmgDir = 0;
 function kill(t, src, head) {
   if (t.vehicle) exitVehicle(t, true);
+  t.zip = null;
   t.alive = false; t.hp = 0; t.deadT = 0; t.posture = 'dead';
   const aliveNow = entities.filter((e) => e.alive).length;
   if (t.isPlayer) playerRank = aliveNow + 1;
@@ -327,6 +331,7 @@ function collideRect(e, o) {
 function collide(e) {
   e.x = clamp(e.x, e.r, WORLD - e.r);
   e.y = clamp(e.y, e.r, WORLD - e.r);
+  keepOnIsland(e, -1);
   for (const o of cellAt(e.x, e.y)) {
     if (!overlapsBody(e, o)) continue;
     if (o.kind === 'circle') {
@@ -338,6 +343,7 @@ function collide(e) {
   collideElevated(e);
 }
 function move(e, mx, my, dt) {
+  if (e.zip) { updateZip(e, dt); return; }
   let len = Math.hypot(mx, my);
   if (len > 1) { mx /= len; my /= len; len = 1; }
   const wants = len > 0.1;
@@ -379,6 +385,7 @@ function move(e, mx, my, dt) {
 }
 function jump(e) {
   if (e.vehicle) return;
+  if (e.zip) { stopZip(e); return; }
   if (e.posture !== 'stand') { setPosture(e, 'stand'); return; }
   if ((e.air || 0) > 0.05 || e.jv !== 0 || e.healT > 0) return;
   // vault: climb onto a ledge up to ~2 m high right in front

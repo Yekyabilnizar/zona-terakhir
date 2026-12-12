@@ -85,9 +85,9 @@ const HEALS = {
 const ARMOR_RED = { 1: 0.3, 2: 0.4, 3: 0.55 };
 const ARMOR_DUR = { 1: 80, 2: 150, 3: 230 };
 const DIFFS = {
-  easy:   { bots: 24, aimErr: 0.05,  react: 0.8,  detect: 55, turn: 5,  name: 'Mudah' },
-  normal: { bots: 34, aimErr: 0.03,  react: 0.5,  detect: 75, turn: 8,  name: 'Normal' },
-  hard:   { bots: 44, aimErr: 0.016, react: 0.3,  detect: 95, turn: 12, name: 'Sulit' },
+  easy:   { bots: 24, aimErr: 0.10,  react: 1.25, detect: 42, turn: 3.5, dmgMul: 0.55, name: 'Mudah' },
+  normal: { bots: 34, aimErr: 0.07,  react: 0.9,  detect: 58, turn: 5,   dmgMul: 0.7,  name: 'Normal' },
+  hard:   { bots: 44, aimErr: 0.045, react: 0.6,  detect: 78, turn: 7.5, dmgMul: 0.85, name: 'Sulit' },
 };
 const PHASES = [
   { wait: 70, shrink: 45, f: 0.55, dmg: 1.5 },
@@ -303,7 +303,7 @@ TEX.fabric.repeat.set(3, 3); TEX.camo.repeat.set(1.5, 1.5); TEX.skin.repeat.set(
 const sea = new T.Mesh(new T.PlaneGeometry(6000, 6000), new T.MeshStandardMaterial({ color: 0x3d6f88, map: TEX.waves, roughness: 0.12, metalness: 0.25, envMap: ENV, envMapIntensity: 0.9 }));
 sea.rotation.x = -Math.PI / 2; sea.position.set(WORLD / 2, -0.8, WORLD / 2);
 scene.add(sea);
-const sand = new T.Mesh(new T.PlaneGeometry(WORLD + 60, WORLD + 60), new T.MeshStandardMaterial({ color: 0xd8c690, roughness: 1 }));
+const sand = new T.Mesh(new T.PlaneGeometry(WORLD + 60, WORLD + 60), new T.MeshStandardMaterial({ color: 0xe0cf98, roughness: 1 }));   // reshaped to the coastline each round
 sand.rotation.x = -Math.PI / 2; sand.position.set(WORLD / 2, -0.3, WORLD / 2);
 sand.receiveShadow = true;
 scene.add(sand);

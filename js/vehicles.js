@@ -18,7 +18,7 @@ function spawnCars() {
     if (!CAR_CIRCLES.every((o) => circleFree(x + fx0 * o, y + fy0 * o, CAR_R + 0.6))) continue;
     if (Math.abs(hAt(x + fx0 * 2, y + fy0 * 2) - hAt(x - fx0 * 2, y - fy0 * 2)) > 1.2 || Math.abs(hAt(x - fy0, y + fx0) - hAt(x + fy0, y - fx0)) > 0.6) continue;
     if (cars.some((c) => d2(c.x, c.y, x, y) < 15 * 15)) continue;
-    const kind = weighted({ sedan: 45, pickup: 30, jeep: 25 });
+    const kind = weighted({ sedan: 70, pickup: 15, jeep: 15 });
     const c = { x, y, angle, tp: 0, tr: 0, slip: 0, speed: 0, vx: 0, vy: 0, roll: 0, pitchA: 0, steer: 0, hp: 500, maxHp: 500, driver: null, kind, wreck: false, burnT: 0, lastHit: null, wheelRot: 0 };
     c.mesh = buildCar(kind, pick(CAR_COLORS));
     scene.add(c.mesh);
@@ -177,6 +177,7 @@ function updateCars(dt) {
         } else collideRect(e, o);
       }
       e.x = clamp(e.x, 2, WORLD - 2); e.y = clamp(e.y, 2, WORLD - 2);
+      keepOnIsland(e, -2);
       if (e.x !== ox || e.y !== oy) { c.x += e.x - ox; c.y += e.y - oy; hit = Math.max(hit, 1); }
     }
     // other cars
