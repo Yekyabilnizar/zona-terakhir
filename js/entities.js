@@ -126,7 +126,7 @@ function tryShoot(e, tx, ty, th) {
   const dx = tx - m.x, dy = ty - m.y, dh = th - m.h;
   const yaw = Math.atan2(dy, dx), horiz = Math.hypot(dx, dy), pit = Math.atan2(dh, horiz);
   const post = e.posture === 'prone' ? 0.45 : e.posture === 'crouch' ? 0.75 : 1;
-  const acc = (e.ads ? 0.3 : 1) * (e.moving ? 1.7 : 1) * (e.jy > 0.05 ? 3 : 1) * post * (D.kind === 'shotgun' ? 1 : 1);
+  const acc = (e.ads ? 0.3 : 1) * (e.moving ? 1.7 : 1) * ((e.air || 0) > 0.05 ? 3 : 1) * post * (D.kind === 'shotgun' ? 1 : 1);
   const sp0 = D.speed;
   for (let i = 0; i < D.pellets; i++) {
     const a = yaw + (Math.random() + Math.random() - 1) * D.spread * (D.kind === 'shotgun' ? 1 : acc);
@@ -328,13 +328,14 @@ function collide(e) {
   e.x = clamp(e.x, e.r, WORLD - e.r);
   e.y = clamp(e.y, e.r, WORLD - e.r);
   for (const o of cellAt(e.x, e.y)) {
-    if (!o.solid) continue;
+    if (!overlapsBody(e, o)) continue;
     if (o.kind === 'circle') {
       const dx = e.x - o.x, dy = e.y - o.y, m = e.r + o.r, dd = dx * dx + dy * dy;
-      if (dd < m * m && dd > 1e-6) { const d = Math.sqrt(dd); e.x = o.x + (dx / d) * m; e.y = o.y + (dy / d) * m; }
+      if (dd < m * m) { if (dd > 1e-6) { const d = Math.sqrt(dd); e.x = o.x + (dx / d) * m; e.y = o.y + (dy / d) * m; } else e.x = o.x + m; }
     } else collideRect(e, o);
   }
-  for (const c of cars) collideWithCar(e, c);
+  for (const c of cars) if (gH(e) - hAt(c.x, c.y) < 1.4) collideWithCar(e, c);
+  collideElevated(e);
 }
 function move(e, mx, my, dt) {
   let len = Math.hypot(mx, my);
@@ -355,7 +356,7 @@ function move(e, mx, my, dt) {
     slopeMul = sl > 0 ? 1 - Math.min(0.5, sl * 1.1) : 1 + Math.min(0.12, -sl * 0.35);
   }
   const tvx = mx * speed * slopeMul, tvy = my * speed * slopeMul;
-  const acc = Math.min(1, dt * (wants ? 8 : 11) * (e.jy > 0 ? 0.25 : 1));
+  const acc = Math.min(1, dt * (wants ? 8 : 11) * ((e.air || 0) > 0.05 ? 0.25 : 1));
   e.mvx = (e.mvx || 0) + (tvx - (e.mvx || 0)) * acc;
   e.mvy = (e.mvy || 0) + (tvy - (e.mvy || 0)) * acc;
   const ox = e.x, oy = e.y;
@@ -368,21 +369,30 @@ function move(e, mx, my, dt) {
   if (e.moving) {
     const before = Math.floor(e.walkPh / Math.PI);
     e.walkPh += dt * e.spd * (e.posture === 'prone' ? 2.2 : e.posture === 'crouch' ? 2.6 : 1.85);
-    if (Math.floor(e.walkPh / Math.PI) !== before && e.jy <= 0) footstep(e);
+    if (Math.floor(e.walkPh / Math.PI) !== before && !((e.air || 0) > 0.05)) footstep(e);
   }
   // turn rate (for leaning)
   const da = angDiff(e.prevAngle === undefined ? e.angle : e.prevAngle, e.angle);
   e.turnRate = lerp(e.turnRate || 0, da / dt, Math.min(1, dt * 8));
   e.prevAngle = e.angle;
-  if (e.jy > 0 || e.jv > 0) {
-    e.jv -= 20 * dt; e.jy += e.jv * dt;
-    if (e.jy <= 0) { e.jy = 0; e.jv = 0; }
-  }
+  verticalMove(e, dt);
 }
 function jump(e) {
   if (e.vehicle) return;
   if (e.posture !== 'stand') { setPosture(e, 'stand'); return; }
-  if (e.jy <= 0 && e.healT <= 0) { e.jv = 5.6; e.jy = 0.001; }
+  if ((e.air || 0) > 0.05 || e.jv !== 0 || e.healT > 0) return;
+  // vault: climb onto a ledge up to ~2 m high right in front
+  const feet = gH(e), fx = Math.cos(e.angle), fy = Math.sin(e.angle);
+  let ledge = 0, px = 0, py = 0;
+  for (const d of [0.3, 0.6, 0.9]) {
+    px = e.x + fx * (e.r + d); py = e.y + fy * (e.r + d);
+    ledge = supportTop(px, py, feet + 2.1) - feet;
+    if (ledge > STEP_UP) break;
+  }
+  if (ledge > STEP_UP && ledge <= 2.1 && !blocked3(px, py, feet + ledge + 0.9)) {
+    e.jv = Math.sqrt(40 * (ledge + 0.35)); e.mvx = (e.mvx || 0) + fx * 1.5; e.mvy = (e.mvy || 0) + fy * 1.5;
+  } else e.jv = 5.6;
+  e.jy += 0.001;
 }
 function setPosture(e, p) {
   if (e.vehicle || e.posture === p) return;

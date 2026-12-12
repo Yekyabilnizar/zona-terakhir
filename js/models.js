@@ -458,7 +458,7 @@ function poseHuman(u, e, dt) {
   if (moving) legAmp = e.posture === 'prone' ? 0.35 : run ? 0.9 : 0.55 * Math.max(0.5, strideK);
   if (moving && e.posture === 'stand') spineRx = run ? 0.32 : 0.07;
   // jumping: tuck legs
-  if (e.jy > 0.05 && !e.drop) { hipBase = -0.6; kneeBase = 1.0; legAmp = 0; }
+  if ((e.air || 0) > 0.05 && !e.drop) { hipBase = -0.6; kneeBase = 1.0; legAmp = 0; }
   const ph = e.walkPh;
   const bob = moving && e.posture === 'stand' ? Math.abs(Math.sin(ph)) * (run ? 0.07 : 0.035) : 0;
   const breathe = Math.sin(t * 2.2 + e.x) * 0.006;

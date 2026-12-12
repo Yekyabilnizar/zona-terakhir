@@ -161,6 +161,7 @@ function blocked3(x, y, h) {
     if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < o.r * o.r) return true; }
     else if (x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h) return true;
   }
+  if (h > 4 && elevatedBlocks(x, y, h)) return true;
   return false;
 }
 // line of sight between two points with absolute heights
@@ -259,7 +260,8 @@ function generateMap() {
     const x = WORLD / 2 + Math.cos(a) * r - w / 2, y = WORLD / 2 + Math.sin(a) * r - h / 2;
     if (rectHitsRoad(x, y, w, h, 5) || overlaps(x, y, w, h, 14) || nearRail(x, y, w, h, 8)) continue;
     const o = addRect(x, y, w, h, 0, rand(26, 48), 'tower', 'tower');
-    buildings.push({ x, y, w, h, tower: true, mat: 'tower', obs: [o], wins: [] });
+    const ant = addObs({ kind: 'circle', x: x + w / 2, y: y + h / 2, r: 0.25, base: o.ht, ht: o.ht + 6.3, type: 'antenna' });
+    buildings.push({ x, y, w, h, tower: true, mat: 'tower', obs: [o, ant], wins: [] });
   }
   // houses: most of them line the roads (towns), some scattered
   tries = 0;
@@ -280,6 +282,16 @@ function generateMap() {
   buildHeightmap();
   for (const b of buildings) { for (const o of b.obs) o.gy = b.gz; for (const wn of b.wins) wn.gy = b.gz; }
   railHeights();
+  buildRailGrid();
+  // station canopy columns are solid
+  for (const st of rail.stations) {
+    const p = railAt(st.s), nx = -p.dy * st.side, ny = p.dx * st.side;
+    for (const lx of [-18, -6, 6, 18]) {
+      const x = p.x + p.dx * lx + nx * 6, y = p.y + p.dy * lx + ny * 6, g = hAt(x, y);
+      const o = addObs({ kind: 'circle', x, y, r: 0.2, base: 0, ht: 1, type: 'column' });
+      o.gy = g; o.base = p.h - g; o.ht = p.h + 4.8 - g;
+    }
+  }
   const insideBuilding = (x, y, m) => buildings.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
   // shipping containers
   tries = 0; let cont = 0;

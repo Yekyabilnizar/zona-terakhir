@@ -111,20 +111,25 @@ function updateDrop(dt) {
     const k = Math.min(1, dt * (fall ? 1.6 : 2.2));
     e.vx += (wx * maxH - e.vx) * k; e.vy += (wy * maxH - e.vy) * k;
     e.x = clamp(e.x + e.vx * dt, 6, WORLD - 6); e.y = clamp(e.y + e.vy * dt, 6, WORLD - 6);
+    { const j0 = e.jy, g1 = hAt(e.x, e.y); collide(e); e.jy = j0 + g1 - hAt(e.x, e.y); }
     const vz = fall ? FALL_VZ : CHUTE_VZ;
     e.dropV += (vz - e.dropV) * Math.min(1, dt * (fall ? 1.5 : 2.5));
     e.jy -= e.dropV * dt;
     const g2 = hAt(e.x, e.y);
     e.jy += g - g2; // keep absolute altitude while moving over hills
     if (fall && e.jy < CHUTE_AT) openChute(e);
-    if (e.jy <= 0) land(e);
+    const floor = supportTop(e.x, e.y, g2 + e.jy + 0.3) - g2;
+    if (e.jy <= floor) { e.jy = floor; land(e); }
   }
   if (!drop.active && airborne === 0) drop.done = true;
   updateDropAudio();
 }
 function land(e) {
-  e.drop = null; e.jy = 0; e.jv = 0; e.vx = 0; e.vy = 0; e.dropTarget = null; e.landT = gameTime; e.mesh.rotation.x = 0; e.dropTilt = 0;
-  if (!circleFree(e.x, e.y, 0.6) || blocked3(e.x, e.y, gH(e) + 1)) {
+  e.drop = null; e.jv = 0; e.vx = 0; e.vy = 0; e.dropTarget = null; e.landT = gameTime; e.mesh.rotation.x = 0; e.dropTilt = 0; e.air = 0;
+  // landed on a roof, tower, rail deck...: stay there; only move out if stuck inside something solid
+  { const j0 = e.jy, g1 = hAt(e.x, e.y); collide(e); e.jy = j0 + g1 - hAt(e.x, e.y); }
+  if (blocked3(e.x, e.y, gH(e) + 1)) {
+    e.jy = 0;
     for (let r = 1; r < 30; r += 1) {
       let ok = false;
       for (let a = 0; a < 12; a++) {

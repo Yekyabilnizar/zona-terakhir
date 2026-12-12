@@ -220,9 +220,9 @@ function poseRig(u, e, dt) {
     }
   }
   // tuck the legs in a jump
-  if (e.jy > 0.05 && u.prone < 0.5 && !e.drop) {
+  if ((e.air || 0) > 0.05 && u.prone < 0.5 && !e.drop) {
     for (const [up, lg, ft] of [[B.lUp, B.lLeg, B.lFoot], [B.rUp, B.rLeg, B.rFoot]]) {
-      const p = ft.getWorldPosition(new T.Vector3()).addScaledVector(UP, Math.min(0.3, e.jy * 0.4)).addScaledVector(fwd, 0.05);
+      const p = ft.getWorldPosition(new T.Vector3()).addScaledVector(UP, Math.min(0.3, (e.air || 0) * 0.4)).addScaledVector(fwd, 0.05);
       ik2(up, lg, ft, p, lg.getWorldPosition(new T.Vector3()).addScaledVector(fwd, 1));
     }
   }

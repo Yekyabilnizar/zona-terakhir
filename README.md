@@ -66,6 +66,7 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Bot AI: menjarah, bertarung sambil jongkok/tiarap, memakai scope, lari ke zona, mengobati diri
 - 3 tingkat kesulitan (Mudah 25, Normal 35, Sulit 45 pemain)
 - Peta futuristik: jalan berkelok dan jalan lingkar mengelilingi pulau, kereta layang yang berkeliling dan berhenti di 2 stasiun, menara kaca dengan lampu neon, rumah modern beratap panel surya, lampu jalan
+- Semua benda padat (kecuali tumbuhan): bisa mendarat dan berdiri di atap rumah, menara, kontainer, peti, batu, rel layang, peron dan atap stasiun, atap kereta (ikut terbawa); bisa memanjat peti/tembok rendah dengan lompat; jatuh dari tempat tinggi melukai
 - Menembak nyaman: bantuan bidik (Mati/Ringan/Kuat, bawaan Kuat di HP), recoil naik halus lalu kembali sendiri, crosshair bergaris tepi yang memerah saat di atas musuh, tanda kena / headshot / eliminasi, angka damage
 - Awal pertandingan naik pesawat: pilih tempat terjun, terjun bebas, parasut terbuka otomatis, jalur pesawat tampil di peta
 - Lobby bersuasana senja di landasan pesawat, musik lobby, misi harian, hadiah harian, tips, dan tutorial untuk pemain baru
@@ -81,6 +82,7 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/roads.js`: jalan berkelok, jalan lingkar, rel kereta layang
 - `js/world.js`: pembuatan peta, gedung, tabrakan, loot
 - `js/train.js`: kereta dan stasiun
+- `js/solid.js`: permukaan yang bisa diinjak, gravitasi, tabrakan bertinggi
 - `js/aim.js`: recoil, bantuan bidik, crosshair, tanda kena
 - `js/entities.js`: pemain, bot AI, zona, pertarungan
 - `js/vehicles.js`: mobil

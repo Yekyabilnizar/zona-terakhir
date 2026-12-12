@@ -50,6 +50,7 @@ function updateTrain(dt) {
 }
 function syncTrain() {
   for (let i = 0; i < train.cars.length; i++) {
+    const car0 = train.cars[i], ox = car0.position.x, oz = car0.position.z, oyaw = car0.rotation.y, had = car0.userData.placed;
     const s = train.s - i * (CAR_LEN + CAR_GAP);
     const a = railAt(s - CAR_LEN * 0.4), b = railAt(s + CAR_LEN * 0.4), c = railAt(s);
     const car = train.cars[i];
@@ -57,6 +58,8 @@ function syncTrain() {
     car.rotation.order = 'YZX';
     car.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x);
     car.rotation.z = Math.atan2(b.h - a.h, Math.hypot(b.x - a.x, b.y - a.y));
+    if (had && train.v > 0) carryOnTrain(car, car.position.x - ox, car.position.z - oz, -(car.rotation.y - oyaw));
+    car.userData.placed = true;
   }
 }
 // trains are elevated: they only block bullets
