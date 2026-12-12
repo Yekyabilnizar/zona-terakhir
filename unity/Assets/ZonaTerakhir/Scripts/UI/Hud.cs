@@ -199,9 +199,11 @@ namespace ZonaTerakhir
             if (optOpen) DrawOptions();
             if (!string.IsNullOrEmpty(GameManager.LastError))
             {
-                var er = R(10, DH - 70, DW - 20, 60);
+                var er = R(10, DH - 90, DW - 20, 80);
                 Fill(er, new Color(0.4f, 0, 0, 0.85f));
+                lbl.wordWrap = true;
                 Text(new Rect(er.x + 10, er.y + 6, er.width - 20, er.height - 12), GameManager.LastError + "  (detail di Console)", 15, Color.white);
+                lbl.wordWrap = false;
             }
         }
 

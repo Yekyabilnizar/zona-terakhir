@@ -17,6 +17,11 @@ namespace ZonaTerakhir.EditorTools
         [MenuItem("Zona Terakhir/Siapkan Scene", priority = 0)]
         public static void Setup()
         {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                EditorUtility.DisplayDialog("Zona Terakhir", "Hentikan Play dulu (tekan tombol Play lagi), lalu jalankan menu ini.", "OK");
+                return;
+            }
             Directory.CreateDirectory(ResDir);
             Directory.CreateDirectory(Root + "/Scenes");
             AssetDatabase.Refresh();
