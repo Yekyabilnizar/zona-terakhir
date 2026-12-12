@@ -25,9 +25,12 @@ namespace ZonaTerakhir
         float DW, DH;
         static GameManager G => GameManager.I;
 
-        void Awake()
+        void Awake() { EnsureTex(); nameInput = Settings.PlayerName; }
+        // tekstur dibuat ulang kapan saja jika hilang (mis. Awake belum jalan atau tekstur ikut terhapus)
+        static void EnsureTex()
         {
-            white = Texture2D.whiteTexture;
+            if (white && disc && ring && arrow && vignette) return;
+            white = MakeTex(4, (x, y) => Color.white);
             disc = MakeTex(64, (x, y) => { float d = new Vector2(x - 31.5f, y - 31.5f).magnitude; return new Color(1, 1, 1, Mathf.Clamp01(32 - d)); });
             ring = MakeTex(64, (x, y) => { float d = new Vector2(x - 31.5f, y - 31.5f).magnitude; return new Color(1, 1, 1, Mathf.Clamp01(32 - d) * Mathf.Clamp01(d - 27)); });
             arrow = MakeTex(32, (x, y) =>
@@ -38,7 +41,6 @@ namespace ZonaTerakhir
                 return inside ? Color.white : new Color(1, 1, 1, 0);
             });
             vignette = MakeTex(256, (x, y) => { float d = new Vector2(x - 127.5f, y - 127.5f).magnitude / 128f; return new Color(0, 0, 0, Mathf.Clamp01((d - 0.92f) * 30)); });
-            nameInput = Settings.PlayerName;
         }
         static Texture2D MakeTex(int n, Func<int, int, Color> f)
         {
@@ -65,8 +67,8 @@ namespace ZonaTerakhir
 
         // ---------- pembantu gambar ----------
         static Rect R(float x, float y, float w, float h) => new Rect(x, y, w, h);
-        static void Fill(Rect r, Color c) { var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, white); GUI.color = o; }
-        static void Tex(Rect r, Texture t, Color c) { var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, t); GUI.color = o; }
+        static void Fill(Rect r, Color c) { if (!white) return; var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, white); GUI.color = o; }
+        static void Tex(Rect r, Texture t, Color c) { if (!t) return; var o = GUI.color; GUI.color = c; GUI.DrawTexture(r, t); GUI.color = o; }
         static void Rotated(float deg, Vector2 pivot, Action draw)
         {
             var m = GUI.matrix;
@@ -165,6 +167,8 @@ namespace ZonaTerakhir
         static string FirstLines(string s, int n) => s == null ? "" : string.Join("\n", s.Split('\n').Take(n));
         void DrawAll()
         {
+            EnsureTex();
+            if (nameInput == null) nameInput = Settings.PlayerName;
             if (Event.current.type == EventType.MouseDown || Event.current.type == EventType.KeyDown && Event.current.character != 0) imguiAlive = true;
             Styles();
             S = Mathf.Max(0.5f, Screen.height / 720f);
@@ -193,6 +197,12 @@ namespace ZonaTerakhir
                     break;
             }
             if (optOpen) DrawOptions();
+            if (!string.IsNullOrEmpty(GameManager.LastError))
+            {
+                var er = R(10, DH - 70, DW - 20, 60);
+                Fill(er, new Color(0.4f, 0, 0, 0.85f));
+                Text(new Rect(er.x + 10, er.y + 6, er.width - 20, er.height - 12), GameManager.LastError + "  (detail di Console)", 15, Color.white);
+            }
         }
 
         // ---------- layar masuk & lobi ----------
@@ -272,7 +282,7 @@ namespace ZonaTerakhir
                 if (Button(r, d.name, 18)) G.selectedDiff = id;
             }
             Text(R(q.x, q.y + 124, q.width, 24), $"{Data.DIFFS[G.selectedDiff].bots} bot + kamu", 17, new Color(1, 1, 1, 0.8f), TextAnchor.UpperCenter);
-            if (Button(R(q.x + 20, q.y + 170, q.width - 40, 90), "MAIN", 40)) G.StartGame();
+            if (Button(R(q.x + 20, q.y + 170, q.width - 40, 90), G.Starting ? "Memuat..." : "MAIN", 40)) G.RequestStart();
             if (Button(R(q.x + 20, q.y + 280, q.width - 40, 50), "Opsi", 20)) optOpen = true;
             Text(R(q.x, q.y + 344, q.width, 40), InputWrap.IsTouch ? "Main dengan HP posisi landscape" : "Klik layar untuk mengunci mouse · Tab = tas · M = peta", 14, new Color(1, 1, 1, 0.6f), TextAnchor.UpperCenter);
         }

@@ -115,6 +115,62 @@ namespace ZonaTerakhir
             return m;
         }
 
+        // ---------- pengaman material pink ----------
+        // Material berwarna pink/magenta = shader rusak atau tidak didukung. Cari renderer seperti itu
+        // dan ganti dengan material cadangan yang pasti jalan, lalu laporkan di Console.
+        static readonly Dictionary<Material, (Color c, Texture t)> info = new Dictionary<Material, (Color, Texture)>();
+        static Material safeBase;
+        static bool loggedOnce;
+        static void Remember(Material m, Color c, Texture t) { if (m) info[m] = (c, t); }
+        public static bool IsBroken(Material m)
+        {
+            if (!m || !m.shader) return true;
+            var sh = m.shader;
+            return !sh.isSupported || sh.name == "Hidden/InternalErrorShader" || sh.passCount == 0;
+        }
+        static Material SafeBase()
+        {
+            if (safeBase) return safeBase;
+            foreach (var n in new[] { "Universal Render Pipeline/Lit", "Universal Render Pipeline/Simple Lit", "Universal Render Pipeline/Unlit", "Standard", "Unlit/Color", "Sprites/Default" })
+            {
+                var sh = Shader.Find(n);
+                if (sh && sh.isSupported) { safeBase = new Material(sh) { name = "ZT_Cadangan" }; break; }
+            }
+            return safeBase;
+        }
+        public static int FixBroken(Transform root)
+        {
+            if (!root) return 0;
+            int fixedCount = 0; var names = new List<string>();
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is ParticleSystemRenderer) continue;
+                var mats = r.sharedMaterials; bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    var m = mats[i];
+                    if (!IsBroken(m)) continue;
+                    var b = SafeBase(); if (!b) continue;
+                    Color c = new Color(0.5f, 0.5f, 0.45f); Texture t = null;
+                    if (m && info.TryGetValue(m, out var inf)) { c = inf.c; t = inf.t; }
+                    else if (m && m.HasProperty("_BaseColor")) c = m.GetColor("_BaseColor");
+                    else if (m && m.HasProperty("_Color")) c = m.GetColor("_Color");
+                    var nm = new Material(b) { name = (m ? m.name : "null") + "_cadangan", color = c };
+                    if (nm.HasProperty("_BaseColor")) nm.SetColor("_BaseColor", c);
+                    if (t) nm.mainTexture = t;
+                    mats[i] = nm; changed = true; fixedCount++;
+                    if (names.Count < 6) names.Add($"{r.name} (shader: {(m && m.shader ? m.shader.name : "kosong")})");
+                }
+                if (changed) r.sharedMaterials = mats;
+            }
+            if (fixedCount > 0 && !loggedOnce)
+            {
+                loggedOnce = true;
+                Debug.LogWarning($"[Zona Terakhir] {fixedCount} material rusak (pink) diganti cadangan, contoh: {string.Join(", ", names)}");
+            }
+            return fixedCount;
+        }
+
         public static Material Get(Color c, float smooth = 0.25f, float metal = 0, Texture tex = null, Vector2? tiling = null)
         {
             string key = ColorUtility.ToHtmlStringRGBA(c) + smooth + "_" + metal + "_" + (tex ? tex.name : "") + "_" + tiling;
@@ -123,6 +179,7 @@ namespace ZonaTerakhir
             m.SetFloat("_Smoothness", smooth); m.SetFloat("_Glossiness", smooth);
             m.SetFloat("_Metallic", metal);
             if (tex) { m.mainTexture = tex; if (tiling.HasValue) m.mainTextureScale = tiling.Value; }
+            Remember(m, c, tex);
             cache[key] = m;
             return m;
         }
@@ -133,6 +190,7 @@ namespace ZonaTerakhir
             m = new Material(litEmissive ? litEmissive : lit) { color = c };
             m.EnableKeyword("_EMISSION");
             m.SetColor("_EmissionColor", c * 2f);
+            Remember(m, c, null);
             cache[key] = m;
             return m;
         }
@@ -140,6 +198,7 @@ namespace ZonaTerakhir
         {
             var m = new Material(unlitT);
             m.color = c; m.SetColor("_BaseColor", c);
+            Remember(m, c, null);
             return m;
         }
         public static Material Terrain(Texture2D colorMap)
@@ -147,6 +206,7 @@ namespace ZonaTerakhir
             var m = new Material(terrainMat ? terrainMat : lit) { color = Color.white };
             m.mainTexture = colorMap;
             m.SetFloat("_Smoothness", 0.05f); m.SetFloat("_Glossiness", 0.05f);
+            Remember(m, Color.white, colorMap);
             return m;
         }
 

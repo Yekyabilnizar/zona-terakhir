@@ -74,7 +74,7 @@ namespace ZonaTerakhir
             return m;
         }
 
-        static Material TwoSided(Material m) { m.SetFloat("_Cull", 0); m.doubleSidedGI = true; return m; }
+        static Material TwoSided(Material m) { if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0); m.doubleSidedGI = true; return m; }
 
         // ---------- pohon, batu, semak ----------
         public static void Tree(MeshBatch B, Obstacle o)
