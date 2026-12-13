@@ -1,7 +1,7 @@
 'use strict';
 // Detail pulau: area bernama, rambu, bangku, pagar, ladang panel surya, kincir angin, menara air, mercusuar,
 // pelabuhan kontainer, pohon kelapa, batu pantai dan alang-alang di tepi sungai. Semuanya ringan (instancing).
-let areas = [], areaDeco = null, areaLast = null, areaT = 0, turbines = [];
+let riverTex = null, areas = [], areaDeco = null, areaLast = null, areaT = 0, turbines = [];
 function genDetails() {
   areas = []; turbines = [];
   areaDeco = { dock: null, signs: [], palms: [], towers: [], light: null, reeds: [], umbrellas: [] };
@@ -52,18 +52,21 @@ function genDetails() {
     }
   }
 
-  // ---- ship harbour on the river: quay, moored ships, cranes, warehouse and containers (away from the island centre) ----
+  // ---- ship harbour on the river: concrete quay, cargo ship, cranes, warehouse and control tower (off-centre, in front of the flyover) ----
   if (river && river.pts.length > 40) {
-    const P = river.pts, order = [];
+    const P = river.pts, order = [], WIDEN = 6;
     for (let i = 10; i < P.length - 10; i++) order.push(i);
-    order.sort(() => Math.random() - 0.5);
+    const rv = flyBridge && flyBridge.reserve;
+    order.sort(rv ? (a, b) => Math.hypot(P[a].x - rv.x, P[a].y - rv.y) - Math.hypot(P[b].x - rv.x, P[b].y - rv.y) : () => Math.random() - 0.5);
+    const fb = flyBridge ? flyBridge.pts[flyBridge.pts.length >> 1] : null;
     let found = null;
-    for (const ext of [24, 12]) for (const tol of [0.13, 0.22, 0.32]) {
+    for (const near of fb ? [[45, 115], [30, 170], [0, 1e9]] : [[0, 1e9]]) for (const ext of [28, 14]) for (const tol of [0.13, 0.22, 0.32]) {
       if (found) break;
       for (const minD of [115, 85]) {
         for (const i of order) {
-          const q = P[i], hw = river.hw[i];
+          const q = P[i], hw = river.hw[i] + WIDEN;
           if (Math.hypot(q.x - C, q.y - C) < minD * MAPK || islandD(q.x, q.y) < 55) continue;
+          if (fb) { const dd = Math.hypot(q.x - fb.x, q.y - fb.y); if (dd < near[0] || dd > near[1]) continue; }
           const t0 = { x: P[i + 6].x - P[i - 6].x, y: P[i + 6].y - P[i - 6].y }, t1 = { x: P[i + 10].x - P[i - 10].x, y: P[i + 10].y - P[i - 10].y };
           const ok = (t) => Math.min(Math.abs(t.x), Math.abs(t.y)) / Math.max(Math.abs(t.x), Math.abs(t.y)) < tol;
           if (!ok(t0) || !ok(t1)) continue;
@@ -72,21 +75,36 @@ function genDetails() {
           for (const sd of [1, -1]) {
             const nr = alx ? { x: 0, y: sd } : { x: sd, y: 0 };
             let bad = false;
-            for (let u = -22; u <= 22 && !bad; u += 5) for (let v = -hw - 2; v <= hw + ext && !bad; v += 5) {
+            for (let u = -34; u <= 34 && !bad; u += 6) for (let v = -hw - 2; v <= hw + ext && !bad; v += 5) {
               const x = q.x + al.x * u + nr.x * v, y = q.y + al.y * u + nr.y * v;
               if (islandD(x, y) < 9 || onRoad(x, y, 3) || insideB(x, y, 3) || railDist(x, y) < 9) bad = true;
               else if (v > hw + 4 && riverD(x, y) < 1.5) bad = true;       // the bank bends back into the river
             }
-            if (!bad) { found = { q, hw, al, nr, i, full: ext > 12 }; break; }
+            if (!bad) { found = { q, hw, al, nr, i, full: ext > 14 }; break; }
           }
           if (found) break;
         }
         if (found) break;
       }
-      if (found) break;
     }
     if (found) {
-      const { q, hw, al, nr, full } = found;
+      const { q, al, nr, full } = found, ex = Math.abs(al.x) > 0.5;
+      const hw = found.hw;
+      // widen and deepen the river around the harbour, then re-carve the bed
+      const s0 = river.cum[found.i];
+      for (let j = 0; j < P.length; j++) river.hw[j] += WIDEN * (1 - smooth01(30, 62, Math.abs(river.cum[j] - s0)));
+      {
+        const rr = hw + 80, x0 = Math.max(0, Math.floor((q.x - rr) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((q.x + rr) / HM_STEP));
+        const y0 = Math.max(0, Math.floor((q.y - rr) / HM_STEP)), y1 = Math.min(HM_N - 1, Math.ceil((q.y + rr) / HM_STEP));
+        for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
+          const x = ix * HM_STEP, y = iy * HM_STEP, re = riverD(x, y);
+          if (re >= 4) continue;
+          const i = iy * HM_N + ix, wc = 1 - smooth01(-2.5, 3.5, re);
+          if (bridges.some((b) => b.pts.some((p) => d2(p.x, p.y, x, y) < 100))) continue;    // never touch a bridge deck
+          HM[i] = Math.min(HM[i], lerp(HM[i], RIVER_BED, wc)); HM_RAW[i] = Math.min(HM_RAW[i], lerp(HM_RAW[i], RIVER_BED, wc));
+          if (re < 0.9) WMASK[i] = 1;
+        }
+      }
       const W = (u, v) => ({ x: q.x + al.x * u + nr.x * v, y: q.y + al.y * u + nr.y * v });
       const rectUV = (u0, u1, v0, v1, base, ht, type, mat) => {
         const a = W(u0, v0), b = W(u1, v1);
@@ -94,43 +112,44 @@ function genDetails() {
       };
       // level the land behind the quay (a flat pad at road height, feathered into the terrain)
       {
-        const rr = hw + 32, x0 = Math.max(0, Math.floor((q.x - rr) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((q.x + rr) / HM_STEP));
+        const rr = hw + 40, x0 = Math.max(0, Math.floor((q.x - rr) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((q.x + rr) / HM_STEP));
         const y0 = Math.max(0, Math.floor((q.y - rr) / HM_STEP)), y1 = Math.min(HM_N - 1, Math.ceil((q.y + rr) / HM_STEP));
         for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
           const dx = ix * HM_STEP - q.x, dy = iy * HM_STEP - q.y, u = dx * al.x + dy * al.y, v = dx * nr.x + dy * nr.y;
-          const w = (1 - smooth01(14, 22, Math.abs(u))) * smooth01(hw + 0.3, hw + 2.8, v) * (1 - smooth01(hw + 17, hw + 24, v));
+          const w = (1 - smooth01(24, 34, Math.abs(u))) * smooth01(hw + 0.3, hw + 2.8, v) * (1 - smooth01(hw + (full ? 21 : 10), hw + (full ? 28 : 16), v));
           if (w <= 0) continue;
           const i = iy * HM_N + ix;
           HM[i] = lerp(HM[i], 0.5, w); HM_RAW[i] = lerp(HM_RAW[i], 0.5, w);
         }
       }
       const mid = W(0, hw + 8);
-      clearArea(mid.x, mid.y, 30);
-      const D = { q, hw, al, nr, decks: [], boats: [], cranes: [], U0: -12, U1: 12 };
+      clearArea(mid.x, mid.y, 42);
+      const D = { q, hw, al, nr, decks: [], boats: [], cranes: [], masts: [], full, wh: null, tower: null };
       areaDeco.dock = D;
-      // quay deck (top at 0.55 above sea level); it sticks a little over the water
-      const deck = rectUV(-12, 12, hw - 1.2, hw + 7, 0, 0.55, 'dock', 'dock'); deck.gy = 0; D.decks.push(deck);
-      // ships moored along the quay
-      const mkBoat = (u0, u1, col, big) => {
-        const o = rectUV(u0, u1, hw - 4.6, hw - 1.4, 0, 1.3, 'boat', 'boat'); o.gy = -0.75; o.color = col; o.big = big; o.u1 = u1; o.u0 = u0;
-        D.boats.push(o); return o;
-      };
-      mkBoat(-11, 3, 0x2f4f6e, true); mkBoat(5.5, 11.5, 0xa8402e, false);
-      // warehouse and container stacks behind the quay
-      const wh = full ? rectUV(-11, 1, hw + 12, hw + 20, 0, 5.2, 'wall', 'wall') : null; D.wh = wh;
-      for (let k = 0; full && k < 4; k++) {
-        const u = 3.5 + (k % 2) * 6.6, v = hw + 10 + Math.floor(k / 2) * 2.7;
-        const o = rectUV(u, u + 6.1, v, v + 2.45, 0, 2.6, 'container', 'container'); o.color = pick([0x9a5444, 0x52708c, 0x5d7754, 0xb09a5e, 0xa8402e]);
-        if (k === 1 || k === 2) { const t = rectUV(u, u + 6.1, v, v + 2.45, 2.6, 5.2, 'container', 'container'); t.color = pick([0x52708c, 0xb09a5e, 0x9a5444]); }
+      // concrete quay (top at 0.55 above sea level)
+      const deck = rectUV(-28, 28, hw - 0.2, hw + 9, 0, 0.55, 'dock', 'dock'); deck.gy = 0; D.decks.push(deck);
+      // cargo ship (44 m) and a tug moored along the quay; the hull top is the collision block
+      const mk = (u0, u1, v0, v1, ht, big, col) => { const o = rectUV(u0, u1, v0, v1, 0, ht, 'boat', 'boat'); o.gy = -0.75; o.big = big; o.u0 = u0; o.u1 = u1; o.vm = (v0 + v1) / 2; o.wd = Math.abs(v1 - v0); o.color = col; D.boats.push(o); };
+      mk(-27, 17, hw - 7.2, hw - 1.8, 2.75, true, 0x1f3a5a);
+      mk(19.5, 27, hw - 5.0, hw - 1.8, 1.5, false, 0xb5392b);
+      if (full) {
+        D.wh = rectUV(-25, -5, hw + 13, hw + 25, 0, 7, 'wall', 'dockw'); D.wh.u0 = -25; D.wh.u1 = -5; D.wh.v0 = hw + 13; D.wh.v1 = hw + 25;
+        D.tower = rectUV(9, 11.4, hw + 14, hw + 16.4, 0, 14, 'wall', 'dockw');
+        for (let k = 0; k < 4; k++) {
+          const u = 15 + (k % 2) * 6.6, v = hw + 11 + Math.floor(k / 2) * 2.7;
+          const o = rectUV(u, u + 6.1, v, v + 2.45, 0, 2.6, 'container', 'container'); o.color = pick([0x9a5444, 0x52708c, 0x5d7754, 0xb09a5e, 0xa8402e]);
+          if (k === 1 || k === 2) { const t = rectUV(u, u + 6.1, v, v + 2.45, 2.6, 5.2, 'container', 'container'); t.color = pick([0x52708c, 0xb09a5e, 0x9a5444]); }
+        }
       }
-      // two gantry cranes
-      for (const u of [-6, 9]) {
-        const a = W(u, hw + 0.8), b = W(u, hw + 5.6);
-        addObs({ kind: 'circle', x: a.x, y: a.y, r: 0.55, base: 0, ht: 14, type: 'crane' });
-        addObs({ kind: 'circle', x: b.x, y: b.y, r: 0.55, base: 0, ht: 14, type: 'crane' });
-        const m = W(u, hw + 3.2); D.cranes.push({ x: m.x, y: m.y });
+      // gantry cranes and light masts
+      for (const u of [-16, 4]) {
+        const a = W(u, hw + 1.0), b = W(u, hw + 6.6);
+        addObs({ kind: 'circle', x: a.x, y: a.y, r: 0.55, base: 0, ht: 16, type: 'crane' });
+        addObs({ kind: 'circle', x: b.x, y: b.y, r: 0.55, base: 0, ht: 16, type: 'crane' });
+        const m = W(u, hw + 3.8); D.cranes.push({ x: m.x, y: m.y, hang: u === -16 });
       }
-      areas.push({ name: 'PELABUHAN SUNGAI', x: mid.x, y: mid.y, r: 28 });
+      for (const u of [-26, -8, 14, 26]) { const m = W(u, hw + 8.2); addObs({ kind: 'circle', x: m.x, y: m.y, r: 0.25, base: 0, ht: 11, type: 'crane' }); D.masts.push({ x: m.x, y: m.y }); }
+      areas.push({ name: 'PELABUHAN SUNGAI', x: mid.x, y: mid.y, r: 34 });
     }
   }
   // ---- lighthouse on the opposite side of the island ----
@@ -222,7 +241,7 @@ function genDetails() {
     const i = randi(0, river.pts.length - 1), q = river.pts[i], a = rand(0, 6.28), d = river.hw[i] + rand(-0.3, 2.4);
     const x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d;
     if (riverD(x, y) > 2.2 || riverD(x, y) < -0.2 || islandD(x, y) < 6 || onRoad(x, y, 2)) continue;
-    if (areaDeco.dock && Math.hypot(x - areaDeco.dock.q.x, y - areaDeco.dock.q.y) < 22) continue;
+    if (areaDeco.dock && Math.hypot(x - areaDeco.dock.q.x, y - areaDeco.dock.q.y) < 38) continue;
     areaDeco.reeds.push({ x, y, s: rand(1.2, 2.1), r: rand(0, 6.3) });
   }
 }
@@ -265,37 +284,106 @@ function buildDetailMeshes(group) {
 
   // ship harbour visuals
   if (D.dock) {
-    const K = D.dock, rs = (o, d) => { d.position.set(o.x + o.w / 2, o.gy + (o.base + o.ht) / 2, o.y + o.h / 2); d.scale.set(o.w, o.ht - o.base, o.h); };
-    instanced(GEO.box, std({ color: 0x6f5c49, roughness: 0.95 }), K.decks, rs);
-    const al = K.al, nr = K.nr, W = (u, v) => ({ x: K.q.x + al.x * u + nr.x * v, y: K.q.y + al.y * u + nr.y * v });
-    // pilings under the quay edge and a neon strip along it
-    const piles = []; for (let u = -12; u <= 12; u += 3) piles.push(W(u, K.hw - 1.0));
-    instanced(GEO.cyl, std({ color: 0x4a3b2c, roughness: 1 }), piles, (p, d) => { d.position.set(p.x, -0.4, p.y); d.scale.set(0.32, 1.9, 0.32); }, false);
-    const e0 = W(0, K.hw - 1.0), ex = Math.abs(al.x) > 0.5;
-    instanced(GEO.box, MAT.neonCyan, [e0], (p, d) => { d.position.set(p.x, 0.58, p.y); d.scale.set(ex ? 24 : 0.14, 0.06, ex ? 0.14 : 24); }, false);
-    // ships: hull, pointed bow, cabin, funnel / mast
-    const hullM = std({ color: 0xffffff, roughness: 0.6 }), cabM = std({ color: 0xe9e6dc, roughness: 0.6 });
-    instanced(GEO.box, hullM, K.boats, (o, d) => { rs(o, d); return new T.Color(o.color); });
-    const bows = K.boats.map((o) => { const wd = ex ? o.h : o.w, c = W(o.u1, (o.big ? K.hw - 3.0 : K.hw - 3.0)); return { o, wd, x: c.x, y: c.y }; });
-    instanced(GEO.box, hullM, bows, (b, d) => { d.position.set(b.x, b.o.gy + b.o.ht / 2, b.y); d.rotation.y = Math.PI / 4; d.scale.set(b.wd * 0.707, b.o.ht, b.wd * 0.707); return new T.Color(b.o.color); });
-    const cabs = K.boats.map((o) => { const c = W(o.u0 + (o.u1 - o.u0) * 0.22, K.hw - 3.0); return { x: c.x, y: c.y, big: o.big, len: o.u1 - o.u0 }; });
-    instanced(GEO.box, cabM, cabs, (c, d) => { d.position.set(c.x, 0.55 + 0.9 + (c.big ? 0.6 : 0), c.y); const L = c.len * (c.big ? 0.26 : 0.4), Wd = 2.3; d.scale.set(ex ? L : Wd, c.big ? 3.0 : 1.8, ex ? Wd : L); });
-    instanced(GEO.cyl, std({ color: 0xcf3b2f, roughness: 0.6 }), cabs, (c, d) => { d.position.set(c.x, 0.55 + (c.big ? 3.6 : 2.4), c.y); d.scale.set(0.6, c.big ? 1.6 : 1.2, 0.6); });
-    // deck cargo on the big ship
-    const big = K.boats.find((o) => o.big);
-    if (big) { const cg = []; for (let k = 0; k < 3; k++) cg.push(W(big.u0 + 6 + k * 2.6, K.hw - 3.0)); instanced(GEO.box, MAT.container, cg, (p, d) => { d.position.set(p.x, 0.55 + 1.2, p.y); d.scale.set(ex ? 2.4 : 2.45, 2.4, ex ? 2.45 : 2.4); return new T.Color(0x9a5444); }); }
-    // warehouse details: dark roller doors facing the quay
-    if (K.wh) { const o = K.wh, c = W(-5, K.hw + 11.9); instanced(GEO.box, std({ color: 0x2c3a46, roughness: 0.7 }), [c], (p, d) => { d.position.set(p.x, o.gy + 1.6, p.y); d.scale.set(ex ? 7 : 0.15, 3.2, ex ? 0.15 : 7); }, false); instanced(GEO.box, MAT.neonCyan, [W(-5, K.hw + 11.95)], (p, d) => { d.position.set(p.x, o.gy + 5.0, p.y); d.scale.set(ex ? 10 : 0.12, 0.1, ex ? 0.12 : 10); }, false); }
-    // cranes (a few plain meshes each)
-    const crM = std({ color: 0xe3a52b, roughness: 0.5, metalness: 0.3 });
+    const K = D.dock, al = K.al, nr = K.nr, ex = Math.abs(al.x) > 0.5, hw = K.hw;
+    const Wp = (u, v) => ({ x: K.q.x + al.x * u + nr.x * v, y: K.q.y + al.y * u + nr.y * v });
+    const rs = (o, d) => { d.position.set(o.x + o.w / 2, o.gy + (o.base + o.ht) / 2, o.y + o.h / 2); d.scale.set(o.w, o.ht - o.base, o.h); };
+    const sz = (lu, lv, hh) => (ex ? [lu, hh, lv] : [lv, hh, lu]);          // box size from along / across / height
+    const concreteM = std({ color: 0x3b4650, roughness: 0.85 }), darkM = std({ color: 0x27323c, roughness: 0.55, metalness: 0.35 });
+    const whiteM = std({ color: 0xe8eef1, roughness: 0.45, metalness: 0.25 }), glassM = std({ color: 0x14212c, roughness: 0.15, metalness: 0.7, emissive: 0x0a2a3a });
+    const neon = MAT.neonCyan;
+    const box = (g, m, sx, sy, sz2, px, py, pz, shadow) => { const k = new T.Mesh(GEO.box, m); k.scale.set(sx, sy, sz2); k.position.set(px, py, pz); k.castShadow = shadow !== false; g.add(k); return k; };
+    // quay: concrete deck with a sheer front wall, neon edge and lane lines
+    instanced(GEO.box, concreteM, K.decks, rs);
+    const addBox = (m, u, v, y, lu, lv, hh, shadow) => { const p = Wp(u, v), z = sz(lu, lv, hh); const k = box(group, m, z[0], z[1], z[2], p.x, y, p.y, shadow); return k; };
+    addBox(concreteM, 0, hw - 0.35, -0.8, 56, 0.3, 2.7, false);
+    addBox(neon, 0, hw - 0.1, 0.58, 56, 0.16, 0.06, false);
+    addBox(neon, 0, hw + 8.8, 0.58, 56, 0.1, 0.06, false);
+    for (let u = -26; u <= 26; u += 4) addBox(whiteM, u, hw + 4.2, 0.57, 1.8, 0.14, 0.04, false);
+    for (let u = -27; u <= 27; u += 9) addBox(darkM, u, hw + 0.6, 0.75, 0.5, 0.5, 0.45, false);   // bollards
+    // ships
+    const hullGeo = (L, w, h, bowF) => {
+      const sh = new T.Shape(), bw = L * bowF;
+      sh.moveTo(-L / 2, -w / 2); sh.lineTo(L / 2 - bw, -w / 2); sh.quadraticCurveTo(L / 2 - bw * 0.15, -w / 2 * 0.92, L / 2, 0);
+      sh.quadraticCurveTo(L / 2 - bw * 0.15, w / 2 * 0.92, L / 2 - bw, w / 2); sh.lineTo(-L / 2, w / 2); sh.lineTo(-L / 2, -w / 2);
+      const g = new T.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 6 }); g.rotateX(-Math.PI / 2); return g;
+    };
+    const redM = std({ color: 0x7d2321, roughness: 0.7 }), deckM = std({ color: 0x5c6267, roughness: 0.8 });
+    const contCols = [0x9a5444, 0x52708c, 0x5d7754, 0xb09a5e, 0xa8402e, 0x3f6f8a, 0xd0d0c8, 0x7a4b8c].map((c) => new T.Color(c));
+    for (const o of K.boats) {
+      const L = o.u1 - o.u0, wd = o.wd, c = Wp((o.u0 + o.u1) / 2, o.vm), g = new T.Group();
+      g.position.set(c.x, 0, c.y); g.rotation.y = Math.atan2(-al.y, al.x);
+      const top = o.big ? 2.0 : 0.9, hullM = std({ color: o.color, roughness: 0.6 });
+      const low = new T.Mesh(hullGeo(L, wd * 0.94, 1.35, o.big ? 0.22 : 0.3), redM); low.position.y = -1.6; low.castShadow = true; g.add(low);
+      const up = new T.Mesh(hullGeo(L, wd, top + 0.25, o.big ? 0.22 : 0.3), hullM); up.position.y = -0.25; up.castShadow = true; g.add(up);
+      const dk = new T.Mesh(hullGeo(L * 0.985, wd * 0.93, 0.08, o.big ? 0.22 : 0.3), deckM); dk.position.y = top; g.add(dk);
+      box(g, neon, L * 0.78, 0.07, 0.09, -L * 0.04, top + 0.06, wd / 2 - 0.12, false); box(g, neon, L * 0.78, 0.07, 0.09, -L * 0.04, top + 0.06, -wd / 2 + 0.12, false);
+      box(g, whiteM, L * 0.7, 0.18, 0.05, -L * 0.04, 0.5, wd / 2 + 0.01, false); box(g, whiteM, L * 0.7, 0.18, 0.05, -L * 0.04, 0.5, -wd / 2 - 0.01, false);   // load line
+      if (o.big) {
+        // stern superstructure: three tiers, dark bridge windows, funnel, radar mast
+        const sx = -L / 2 + 4.2;
+        box(g, whiteM, 6.4, 2.6, wd * 0.86, sx, top + 1.3, 0); box(g, whiteM, 5.0, 2.3, wd * 0.78, sx, top + 3.75, 0);
+        box(g, whiteM, 3.4, 1.9, wd * 0.96, sx + 0.2, top + 5.85, 0);
+        box(g, glassM, 3.5, 0.8, wd * 0.97, sx + 0.25, top + 5.95, 0, false);
+        for (const zz of [-1, 1]) for (let k = 0; k < 4; k++) box(g, glassM, 0.9, 0.5, 0.05, sx - 2.1 + k * 1.45, top + 1.5, zz * wd * 0.43, false);
+        box(g, neon, 3.6, 0.07, wd * 0.98, sx + 0.2, top + 6.85, 0, false);
+        const fn = new T.Mesh(GEO.cyl, std({ color: 0xcf3b2f, roughness: 0.6 })); fn.scale.set(1.5, 3.0, 1.5); fn.position.set(sx - 2.2, top + 6.0, 0); fn.castShadow = true; g.add(fn);
+        const fb = new T.Mesh(GEO.cyl, neon); fb.scale.set(1.56, 0.22, 1.56); fb.position.set(sx - 2.2, top + 6.5, 0); g.add(fb);
+        const mast = new T.Mesh(GEO.cyl, MAT.metal); mast.scale.set(0.12, 3.2, 0.12); mast.position.set(sx + 0.3, top + 8.4, 0); g.add(mast);
+        box(g, darkM, 0.2, 0.15, 2.4, sx + 0.3, top + 9.7, 0, false);
+        // bow: anchor winch, mooring posts
+        box(g, darkM, 1.6, 0.8, 1.6, L / 2 - 5.5, top + 0.4, 0); box(g, whiteM, 0.5, 1.4, 0.5, L / 2 - 8.5, top + 0.7, 0);
+        // container bays: 2 across, 2 to 3 high
+        const spots = [], nb = Math.floor((L - 16) / 6.4), x0 = -L / 2 + 9.5;
+        for (let i = 0; i < nb; i++) for (const zz of [-1, 1]) { const th = 2 + ((i * 7 + (zz > 0 ? 3 : 0)) % 3 === 0 ? 1 : 0) + (i % 2); for (let t = 0; t < Math.min(3, th); t++) spots.push({ x: x0 + i * 6.4 + 3.05, y: top + 1.3 + t * 2.6, z: zz * 1.3, c: contCols[(i * 3 + t * 5 + (zz > 0 ? 2 : 0)) % contCols.length] }); }
+        const im = new T.InstancedMesh(GEO.box, MAT.container, spots.length), dm = new T.Object3D();
+        spots.forEach((p, k) => { dm.position.set(p.x, p.y, p.z); dm.rotation.set(0, 0, 0); dm.scale.set(6.1, 2.5, 2.4); dm.updateMatrix(); im.setMatrixAt(k, dm.matrix); im.setColorAt(k, p.c); });
+        im.castShadow = true; g.add(im);
+      } else {
+        // tug: wheelhouse, funnel, fender
+        box(g, whiteM, 3.0, 1.7, wd * 0.8, -L * 0.1, top + 0.85, 0); box(g, glassM, 3.1, 0.5, wd * 0.82, -L * 0.1, top + 1.2, 0, false);
+        const fn = new T.Mesh(GEO.cyl, std({ color: 0x1f2a33, roughness: 0.6 })); fn.scale.set(0.8, 1.6, 0.8); fn.position.set(-L * 0.16, top + 2.4, 0); g.add(fn);
+        box(g, darkM, 0.4, 0.5, wd * 0.9, L / 2 - 0.6, top - 0.1, 0, false);
+      }
+      group.add(g);
+    }
+    // warehouse: dark metal hall with a solar roof, neon bands, a lit sign facing the river
+    if (K.wh) {
+      const w = K.wh, cu = (w.u0 + w.u1) / 2, cv = (w.v0 + w.v1) / 2, lu = w.u1 - w.u0, lv = w.v1 - w.v0, p = Wp(cu, cv), z = sz(lu, lv, 7);
+      box(group, darkM, z[0], z[1], z[2], p.x, w.gy + 3.5, p.y);
+      const rf = sz(lu + 0.5, lv + 0.5, 0.3); box(group, std({ color: 0x1a2d4a, roughness: 0.3, metalness: 0.6 }), rf[0], rf[1], rf[2], p.x, w.gy + 7.15, p.y, false);
+      for (const yy of [1.2, 6.6]) { const f = Wp(cu, w.v0 - 0.04), fz = sz(lu + 0.1, 0.1, 0.12); box(group, neon, fz[0], fz[1], fz[2], f.x, w.gy + yy, f.y, false); }
+      const dr = Wp(cu + 4, w.v0 - 0.05), dz = sz(8, 0.1, 4.6); box(group, glassM, dz[0], dz[1], dz[2], dr.x, w.gy + 2.3, dr.y, false);
+      const cv2 = document.createElement('canvas'); cv2.width = 512; cv2.height = 96; const g2 = cv2.getContext('2d');
+      g2.fillStyle = '#06141d'; g2.fillRect(0, 0, 512, 96); g2.strokeStyle = '#74d6f5'; g2.lineWidth = 5; g2.strokeRect(5, 5, 502, 86);
+      g2.fillStyle = '#74d6f5'; g2.font = 'bold 46px sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('PELABUHAN SUNGAI', 256, 50);
+      const sg = new T.Mesh(new T.PlaneGeometry(10, 1.9), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv2) }));
+      const sp = Wp(cu - 4, w.v0 - 0.1); sg.position.set(sp.x, w.gy + 5.0, sp.y); sg.rotation.y = Math.atan2(-nr.x, -nr.y); group.add(sg);
+    }
+    // control tower: slim shaft, glass cab with neon ring, antenna
+    if (K.tower) {
+      const t = K.tower, p = { x: t.x + t.w / 2, y: t.y + t.h / 2 };
+      box(group, whiteM, 1.5, 12, 1.5, p.x, t.gy + 6, p.y); box(group, glassM, 4.4, 2.2, 4.4, p.x, t.gy + 13, p.y); box(group, whiteM, 4.8, 0.3, 4.8, p.x, t.gy + 14.2, p.y);
+      box(group, neon, 4.5, 0.1, 4.5, p.x, t.gy + 11.8, p.y, false);
+      const an = new T.Mesh(GEO.cyl, MAT.metal); an.scale.set(0.1, 3.5, 0.1); an.position.set(p.x, t.gy + 16, p.y); group.add(an);
+      const rl = new T.Mesh(GEO.sphere, MAT.redLight); rl.scale.setScalar(0.3); rl.position.set(p.x, t.gy + 17.8, p.y); group.add(rl);
+    }
+    // light masts along the quay
+    for (const m of K.masts) {
+      box(group, MAT.metal, 0.18, 10.5, 0.18, m.x, 5.3, m.y, false);
+      const hd = box(group, neon, ex ? 0.5 : 1.8, 0.2, ex ? 1.8 : 0.5, m.x, 10.6, m.y, false); void hd;
+    }
+    // futuristic gantry cranes: white frame, neon strips, hanging container
+    const frameM = std({ color: 0xe8eef2, roughness: 0.4, metalness: 0.4 });
     for (const c of K.cranes) {
       const g = new T.Group(); g.position.set(c.x, 0.55, c.y); g.rotation.y = Math.atan2(-nr.y, nr.x);
-      const add = (sx, sy, sz, px, py, pz) => { const m = new T.Mesh(GEO.box, crM); m.scale.set(sx, sy, sz); m.position.set(px, py, pz); m.castShadow = true; g.add(m); };
-      add(0.5, 13.4, 0.5, -2.4, 6.7, 0); add(0.5, 13.4, 0.5, 2.4, 6.7, 0);
-      add(13.5, 0.7, 0.9, -1.3, 13.6, 0);       // girder out over the water
-      add(2.6, 1.3, 1.6, -3.4, 14.5, 0);        // trolley cab
-      add(5.6, 0.25, 0.25, 0, 4.0, 0);          // cross brace
-      const cab = new T.Mesh(GEO.box, MAT.neonCyan); cab.scale.set(13.5, 0.08, 0.12); cab.position.set(-1.3, 14.0, 0.5); g.add(cab);
+      const bx = (m, sx, sy, sz2, px, py, pz, sh) => box(g, m, sx, sy, sz2, px, py, pz, sh);
+      bx(frameM, 0.6, 15.4, 0.6, -2.8, 7.7, 0); bx(frameM, 0.6, 15.4, 0.6, 2.8, 7.7, 0);
+      bx(frameM, 0.2, 14, 0.2, -2.8, 7.7, 0.38, false).material = neon;
+      bx(frameM, 20.5, 1.1, 1.0, -3.8, 15.6, 0);             // girder out over the ship
+      bx(neon, 20.5, 0.07, 0.12, -3.8, 16.2, 0.52, false);
+      bx(frameM, 5.6, 0.3, 0.3, 0, 5.5, 0); bx(frameM, 5.6, 0.3, 0.3, 0, 11.0, 0);
+      bx(darkM, 2.4, 1.2, 1.5, -9, 16.9, 0);
+      if (c.hang) { bx(MAT.metal, 0.06, 2.4, 0.06, -9.8, 14.4, 0.5, false); bx(MAT.metal, 0.06, 2.4, 0.06, -9.8, 14.4, -0.5, false); bx(darkM, 6.2, 0.35, 2.5, -9.8, 13.1, 0); bx(std({ color: 0xb09a5e, roughness: 0.6 }), 6.1, 2.4, 2.4, -9.8, 11.7, 0); }
       group.add(g);
     }
   }
@@ -306,6 +394,7 @@ function buildDetailMeshes(group) {
   instanced(WG.blades, std({ vertexColors: true, side: T.DoubleSide, roughness: 1 }), D.reeds, (t, d) => { d.position.set(t.x, hAt(t.x, t.y) - 0.05, t.y); d.rotation.y = t.r; d.scale.set(t.s, t.s * 1.5, t.s); return new T.Color(0x8c9a52); }, false);
 }
 function updateDetails(dt) {
+  if (riverTex) { riverTex.a.offset.y -= dt * 0.05; riverTex.a.offset.x = Math.sin(performance.now() / 3500) * 0.03; riverTex.b.offset.y += dt * 0.032; riverTex.b.offset.x += dt * 0.012; }
   for (const r of turbines) r.rotation.x += dt * 0.9;
   areaT -= dt;
   if (areaT > 0 || !player || !player.alive || typeof announce !== 'function') return;

@@ -68,7 +68,7 @@ function keepOnIsland(e, m) {
 }
 // ---------- river: meanders across the island from coast to coast; roads cross it on bridges ----------
 let river = null, bridges = [];
-const RIVER_BED = -1.35, WATER_Y = -0.25;
+const RIVER_BED = -1.9, WATER_Y = -0.25;
 function genRiver() {
   const C = WORLD / 2, a0 = rand(0, Math.PI * 2), a1 = a0 + Math.PI + rand(-0.5, 0.5);
   const A = { x: C + Math.cos(a0) * (coastR(a0) + 8), y: C + Math.sin(a0) * (coastR(a0) + 8) };
@@ -108,20 +108,41 @@ function genBridges() {
     if (run) { run.s1 = off + end; bridges.push(run); }
   }
   for (const b of bridges) {
-    b.pts = [];
-    for (let s = b.s0; s <= b.s1 + 0.01; s += 1.5) { const p = pathAt(b.r, s); b.pts.push({ x: p.x, y: p.y, dx: p.dx, dy: p.dy }); }
-    b.len = b.s1 - b.s0; b.w = b.r.w;
-    // the visible bridge structure covers only the stretch over the water itself
-    let i0 = b.pts.findIndex((p) => riverD(p.x, p.y) < 5), i1 = -1;
-    b.pts.forEach((p, i) => { if (riverD(p.x, p.y) < 5) i1 = i; });
-    if (i0 < 0) { i0 = 0; i1 = b.pts.length - 1; }
+    bridgePts(b);
+    b.w = b.r.w;
     b.v0 = 0; b.v1 = b.pts.length - 1;   // the structure covers the whole flat deck, so what you drive on is always visible
   }
+}
+function bridgePts(b) {
+  b.pts = [];
+  for (let s = b.s0; s <= b.s1 + 0.01; s += 1.5) { const p = pathAt(b.r, s); b.pts.push({ x: p.x, y: p.y, dx: p.dx, dy: p.dy }); }
+  b.len = b.s1 - b.s0;
+  b.v0 = 0; b.v1 = b.pts.length - 1;
+}
+// stretches of river that are straight (axis-aligned), off-centre and well inside the island: room for the river harbour
+function riverSpots() {
+  const P = river.pts, C = WORLD / 2, out = [];
+  for (let i = 10; i < P.length - 10; i++) {
+    const q = P[i];
+    if (Math.hypot(q.x - C, q.y - C) < 115 * MAPK || islandD(q.x, q.y) < 55) continue;
+    const fl = (k) => { const x = P[i + k].x - P[i - k].x, y = P[i + k].y - P[i - k].y; return Math.min(Math.abs(x), Math.abs(y)) / Math.max(Math.abs(x), Math.abs(y)) < 0.13; };
+    if (fl(6) && fl(10)) out.push(i);
+  }
+  return out;
+}
+// turn a bridge into a flyover: the deck rises on long ramps so ships can pass under the river span
+let flyBridge = null;
+function makeFlyover(b) {
+  const RAMP = 55, PEAK = 4.3, r = b.r, c0 = b.s0, c1 = b.s1;
+  const a0 = r.closed ? RAMP : Math.min(RAMP, Math.max(1, c0 - 2)), a1 = r.closed ? RAMP : Math.min(RAMP, Math.max(1, r.len - 2 - c1));
+  b.s0 = c0 - a0; b.s1 = c1 + a1; bridgePts(b);
+  b.hy = b.pts.map((p, i) => { const s = b.s0 + i * 1.5, d = s < c0 ? (c0 - s) / a0 : s > c1 ? (s - c1) / a1 : 0; return ROAD_H + PEAK * (1 - smooth01(0, 1, clamp(d, 0, 1))); });
+  b.fly = true;
 }
 function genRoads() {
   genCoast();
   let best = null;
-  for (let attempt = 0; attempt < 40; attempt++) {
+  for (let attempt = 0; attempt < 70; attempt++) {
     genRiver(); buildRoadSet(); genBridges();
     // penalty: another road meeting or crossing a bridge, bridges too long, too few / many
     let bad = 0;
@@ -130,18 +151,30 @@ function genRoads() {
       for (const q of roads) if (q !== b.r && b.pts.some((p) => q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (b.w / 2 + q.w / 2 + 5) ** 2))) bad += 3;
     }
     if (bridges.length < 2) bad += 4; if (bridges.length > 6) bad += 2;
-    // a straight, off-centre stretch of river with room around it, for the river harbour
-    if (!river.pts.some((q, i) => {
-      if (i < 10 || i > river.pts.length - 11) return false;
-      const P = river.pts, C = WORLD / 2;
-      if (Math.hypot(q.x - C, q.y - C) < 115 * MAPK || islandD(q.x, q.y) < 55) return false;
-      const fl = (k) => { const x = P[i + k].x - P[i - k].x, y = P[i + k].y - P[i - k].y; return Math.min(Math.abs(x), Math.abs(y)) / Math.max(Math.abs(x), Math.abs(y)) < 0.13; };
-      return fl(6) && fl(10) && !bridges.some((br) => br.pts.some((p) => d2(p.x, p.y, q.x, q.y) < 40 * 40));
-    })) bad += 3;
-    if (!best || bad < best.bad) best = { bad, river, roads, bridges, grid: null };
+    // one bridge near a straight river stretch becomes the flyover in front of the harbour
+    let fly = null;
+    const roadClear = (q) => roads.every((r) => { for (let k = 0; k < r.pts.length; k += 2) { const p = r.pts[k]; if ((p.x - q.x) ** 2 + (p.y - q.y) ** 2 < 38 * 38 && !(r === bridgeRoad)) return false; } return true; });
+    let bridgeRoad = null;
+    {
+      const P = river.pts, spots = riverSpots();
+      let bd = 1e9;
+      for (const b of bridges) {
+        const c = b.pts[b.pts.length >> 1];
+        for (const i of spots) { const d = Math.hypot(c.x - P[i].x, c.y - P[i].y); if (d >= 50 && d <= 105 && d < bd && roadClear(P[i]) && !bridges.some((o) => o.pts.some((p) => d2(p.x, p.y, P[i].x, P[i].y) < 45 * 45))) { bd = d; fly = b; } }
+      }
+      if (!fly) bad += 8;
+      else {
+        const fc = fly.pts[fly.pts.length >> 1];
+        fly.sites = spots.map((i) => P[i]).filter((q) => { const d = Math.hypot(q.x - fc.x, q.y - fc.y); return d >= 50 && d <= 105 && roadClear(q); });
+        makeFlyover(fly);
+        for (const q of roads) if (q !== fly.r && fly.pts.some((p) => q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (fly.w / 2 + q.w / 2 + 6) ** 2))) bad += 3;
+        for (const o of bridges) if (o !== fly && o.r === fly.r && o.pts.some((p) => fly.pts.some((u) => d2(p.x, p.y, u.x, u.y) < 6 * 6))) bad += 3;
+      }
+    }
+    if (!best || bad < best.bad) best = { bad, river, roads, bridges, fly, grid: null };
     if (bad === 0) break;
   }
-  river = best.river; roads = best.roads; bridges = best.bridges; buildRoadGrid();
+  river = best.river; roads = best.roads; bridges = best.bridges; flyBridge = best.fly; buildRoadGrid();
 }
 function buildRoadSet() {
   roads = [];
@@ -228,12 +261,23 @@ function randomRoadSpot() {
 
 // ---------- elevated rail loop ----------
 function genRail() {
-  const C = WORLD / 2, ph = rand(0, 6.3), ctrl = [];
-  for (let i = 0; i < 14; i++) {
-    const a = i / 14 * Math.PI * 2, r = (118 + Math.sin(a * 2 + ph) * 22) * MAPK;
-    ctrl.push({ x: C + Math.cos(a) * r * 1.08, y: C + Math.sin(a) * r * 0.92 });
+  const C = WORLD / 2;
+  // try several shapes and keep the one that stays furthest from the river harbour sites
+  const sites = (flyBridge && flyBridge.sites) || [];
+  let bestRail = null, bestScore = -1;
+  for (let t = 0; t < 30; t++) {
+    const ph = rand(0, 6.3), ctrl = [];
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * Math.PI * 2, r = (118 + Math.sin(a * 2 + ph) * 22) * MAPK;
+      ctrl.push({ x: C + Math.cos(a) * r * 1.08, y: C + Math.sin(a) * r * 0.92 });
+    }
+    rail = finishPath({ pts: splinePts(ctrl, true, 3), closed: true });
+    let sc = 0, bq = null;
+    for (const q of sites) { const d = railDist(q.x, q.y); if (d > sc) { sc = d; bq = q; } }
+    if (sc > bestScore) { bestScore = sc; bestRail = rail; if (flyBridge) flyBridge.reserve = bq; }
+    if (bestScore > 55) break;
   }
-  rail = finishPath({ pts: splinePts(ctrl, true, 3), closed: true });
+  rail = bestRail;
   rail.stations = [];
 }
 function railDist(x, y) {

@@ -72,15 +72,25 @@ function buildHeightmap() {
   }
   // bridge decks: the physical ground (HM) is the flat deck, the visible river bed (HM_RAW) stays below
   for (const br of bridges) {
-    const rad = br.w / 2 + 2.6;
-    for (const p of br.pts) {
+    const rad = br.w / 2 + 2.6, best = new Map();
+    br.pts.forEach((p, k) => {
       const x0 = Math.max(0, Math.floor((p.x - rad) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((p.x + rad) / HM_STEP));
       const y0 = Math.max(0, Math.floor((p.y - rad) / HM_STEP)), y1 = Math.min(HM_N - 1, Math.ceil((p.y + rad) / HM_STEP));
       for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
-        if (d2(ix * HM_STEP, iy * HM_STEP, p.x, p.y) < rad * rad) { HM[iy * HM_N + ix] = ROAD_H; WMASK[iy * HM_N + ix] = 0; }
+        const dd = d2(ix * HM_STEP, iy * HM_STEP, p.x, p.y), i = iy * HM_N + ix;
+        if (dd < rad * rad && dd < (best.get(i) ?? 1e9)) { best.set(i, dd); HM[i] = br.hy ? br.hy[k] : ROAD_H; WMASK[i] = 0; }
       }
-    }
+    });
   }
+}
+// deck height of a bridge at road distance s (null when s is not on a bridge)
+function bridgeDeckAt(r, s) {
+  for (const b of bridges) {
+    if (b.r !== r) continue;
+    const ss = r.closed ? (((s - b.s0) % r.len) + r.len) % r.len : s - b.s0;
+    if (ss >= 0 && ss <= b.len) return b.hy ? b.hy[Math.min(b.hy.length - 1, Math.round(ss / 1.5))] : ROAD_H;
+  }
+  return null;
 }
 // is road distance s on a bridge deck?
 function onBridgeSpan(r, s) {
@@ -158,46 +168,57 @@ function buildRiverMeshes(group) {
   river.pts.forEach((p, i) => { if (keep[i]) { sub.pts.push(p); hws.push(river.hw[i]); } });
   for (let i = 1; i < sub.pts.length; i++) sub.cum.push(sub.cum[i - 1] + Math.hypot(sub.pts[i].x - sub.pts[i - 1].x, sub.pts[i].y - sub.pts[i - 1].y));
   if (sub.pts.length > 3) {
-    const water = new T.MeshStandardMaterial({ color: 0x2a86a3, map: TEX.waves, transparent: true, opacity: 0.84, roughness: 0.08, metalness: 0.25, envMap: ENV, envMapIntensity: 1.0, depthWrite: false });
+    // two crossing wave layers drift along the river (offsets are animated in updateDetails)
+    const wa = TEX.waves.clone(), wb = TEX.waves.clone();
+    wa.needsUpdate = true; wb.needsUpdate = true; wa.repeat.set(2.5, 4); wb.repeat.set(4, 6);
+    riverTex = { a: wa, b: wb };
+    const water = new T.MeshStandardMaterial({ color: 0x1f7c9c, map: wa, transparent: true, opacity: 0.86, roughness: 0.06, metalness: 0.3, envMap: ENV, envMapIntensity: 1.0, depthWrite: false });
+    const glint = new T.MeshBasicMaterial({ color: 0xbfe8f5, map: wb, transparent: true, opacity: 0.16, depthWrite: false, blending: T.AdditiveBlending });
     // widen the ribbon to the widest part; the banks hide the excess
-    const m = ribbon(sub, -9.5, 9.5, 0, water, { across: 1, height: () => WATER_Y, vLen: 14, uScale: 1 });
+    const m = ribbon(sub, -17, 17, 0, water, { across: 1, height: () => WATER_Y, vLen: 14, uScale: 1 });
     m.receiveShadow = false; m.renderOrder = 1;
     group.add(m);
+    const m2 = ribbon(sub, -17, 17, 0, glint, { across: 1, height: () => WATER_Y + 0.02, vLen: 9, uScale: 1 });
+    m2.renderOrder = 2; group.add(m2);
   }
   const deckM = std({ color: 0xd4d8db, roughness: 0.6, metalness: 0.15, side: T.DoubleSide });
   const neonD = new T.MeshBasicMaterial({ color: 0x74d6f5, side: T.DoubleSide });
-  const piers = [];
+  const piers = [], cols = [];
   for (const b of bridges) {
     const pts = b.pts.slice(b.v0, b.v1 + 1), path = { pts, closed: false, cum: [0] };
     for (let i = 1; i < pts.length; i++) path.cum.push(path.cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-    const D = ROAD_H, hw = b.w / 2 + 2.0;
-    group.add(ribbon(path, -hw, hw, 0, deckM, { across: 1, height: () => D - 0.04, cast: true }));          // slab top
-    group.add(ribbon(path, -hw, hw, 0, deckM, { across: 1, height: () => D - 0.85, cast: true }));          // slab underside
+    const hw = b.w / 2 + 2.0, Dh = (i) => (b.hy ? b.hy[Math.min(b.hy.length - 1, i + b.v0)] : ROAD_H);
+    group.add(ribbon(path, -hw, hw, 0, deckM, { across: 1, height: (i) => Dh(i) - 0.04, cast: true }));          // slab top
+    group.add(ribbon(path, -hw, hw, 0, deckM, { across: 1, height: (i) => Dh(i) - 0.85, cast: true }));          // slab underside
     for (const sg of [-1, 1]) {
-      group.add(ribbon(path, sg * hw, sg * hw, 0, deckM, { across: 1, height: (i, x, y, j) => D - (j ? 0.04 : 0.85), cast: true }));   // slab edge
+      group.add(ribbon(path, sg * hw, sg * hw, 0, deckM, { across: 1, height: (i, x, y, j) => Dh(i) - (j ? 0.04 : 0.85), cast: true }));   // slab edge
       const po = sg * (b.w / 2 + 1.8);
-      group.add(ribbon(path, po, po, 0, deckM, { across: 1, height: (i, x, y, j) => D + (j ? 0.95 : 0), cast: true }));                  // parapet
-      group.add(ribbon(path, po, po, 0, neonD, { across: 1, height: (i, x, y, j) => D + (j ? 1.04 : 0.93) }));                              // neon cap
-      group.add(ribbon(path, sg * (hw - 0.05), sg * (hw - 0.05), 0, neonD, { across: 1, height: (i, x, y, j) => D - (j ? 0.62 : 0.7) }));  // neon under the edge
+      group.add(ribbon(path, po, po, 0, deckM, { across: 1, height: (i, x, y, j) => Dh(i) + (j ? 0.95 : 0), cast: true }));                  // parapet
+      group.add(ribbon(path, po, po, 0, neonD, { across: 1, height: (i, x, y, j) => Dh(i) + (j ? 1.04 : 0.93) }));                              // neon cap
+      group.add(ribbon(path, sg * (hw - 0.05), sg * (hw - 0.05), 0, neonD, { across: 1, height: (i, x, y, j) => Dh(i) - (j ? 0.62 : 0.7) }));  // neon under the edge
     }
-    // piers in the water, every ~14 m
+    // piers in the water, every ~14 m (a flyover also gets column pairs on land)
     for (let i = 4; i < pts.length - 3; i += 9) {
-      const p = pts[i];
-      if (riverD(p.x, p.y) > -0.5) continue;
-      piers.push({ x: p.x, y: p.y, yaw: -Math.atan2(p.dy, p.dx), w: b.w + 2.4, bed: Math.min(HM_RAW[Math.round(p.y / HM_STEP) * HM_N + Math.round(p.x / HM_STEP)], WATER_Y) });
+      const p = pts[i], top = Dh(i) - 0.85, ground = Math.min(HM_RAW[Math.round(p.y / HM_STEP) * HM_N + Math.round(p.x / HM_STEP)], WATER_Y);
+      if (riverD(p.x, p.y) <= -0.5) { piers.push({ x: p.x, y: p.y, yaw: -Math.atan2(p.dy, p.dx), w: b.w + 2.4, bed: ground, top }); continue; }
+      const gl = HM_RAW[Math.round(p.y / HM_STEP) * HM_N + Math.round(p.x / HM_STEP)];
+      if (b.hy && top - gl > 0.8) for (const sg of [-1, 1]) cols.push({ x: p.x - p.dy * sg * (b.w / 2 - 0.4), y: p.y + p.dx * sg * (b.w / 2 - 0.4), bed: gl - 0.3, top });
     }
   }
-  instanced(GEO.box, MAT.concrete, piers, (p, d) => { const top = ROAD_H - 0.85; d.position.set(p.x, (p.bed + top) / 2, p.y); d.rotation.y = p.yaw; d.scale.set(1.1, top - p.bed, p.w); }, false);
+  instanced(GEO.box, MAT.concrete, piers, (p, d) => { d.position.set(p.x, (p.bed + p.top) / 2, p.y); d.rotation.y = p.yaw; d.scale.set(1.1, p.top - p.bed, p.w); }, false);
+  instanced(GEO.box, MAT.concrete, cols, (p, d) => { d.position.set(p.x, (p.bed + p.top) / 2, p.y); d.scale.set(1.3, p.top - p.bed, 1.3); }, false);
   // bridge posts the player collides with (invisible, the parapet is the visual)
   bridgeLamps(group);
 }
 function bridgeLamps(group) {
   const list = [];
-  for (const b of bridges) for (const sg of [-1, 1]) for (const i of [b.v0 + 1, b.v1 - 1]) {
-    const p = b.pts[i]; list.push({ x: p.x - p.dy * sg * (b.w / 2 + 1.8), y: p.y + p.dx * sg * (b.w / 2 + 1.8) });
+  for (const b of bridges) for (const sg of [-1, 1]) {
+    const idx = [b.v0 + 1, b.v1 - 1];
+    if (b.hy) { const m = b.pts.length >> 1; idx.push(m - 10, m + 10); }
+    for (const i of idx) { const p = b.pts[i], y = b.hy ? b.hy[i] : ROAD_H; list.push({ x: p.x - p.dy * sg * (b.w / 2 + 1.8), y: p.y + p.dx * sg * (b.w / 2 + 1.8), h: y }); }
   }
-  instanced(GEO.cyl, MAT.metal, list, (p, d) => { d.position.set(p.x, ROAD_H + 1.6, p.y); d.scale.set(0.09, 3.2, 0.09); }, false);
-  instanced(GEO.sphere, MAT.lampHead, list, (p, d) => { d.position.set(p.x, ROAD_H + 3.3, p.y); d.scale.set(0.28, 0.28, 0.28); }, false);
+  instanced(GEO.cyl, MAT.metal, list, (p, d) => { d.position.set(p.x, p.h + 1.6, p.y); d.scale.set(0.09, 3.2, 0.09); }, false);
+  instanced(GEO.sphere, MAT.lampHead, list, (p, d) => { d.position.set(p.x, p.h + 3.3, p.y); d.scale.set(0.28, 0.28, 0.28); }, false);
 }
 // minimap background: hillshade + contour lines, drawn once per round
 let contourCanvas = null;
@@ -393,6 +414,7 @@ function generateMap() {
     if (Math.min(islandD(x, y), islandD(x + w, y), islandD(x, y + h), islandD(x + w, y + h)) < 12) continue;
     if (rectHitsRoad(x, y, w, h, 3) || rectNearRiver(x, y, w, h, 10)) continue;
     if (overlaps(x, y, w, h, 7) || nearRail(x, y, w, h, 7)) continue;
+    if (flyBridge && flyBridge.reserve && Math.hypot(x + w / 2 - flyBridge.reserve.x, y + h / 2 - flyBridge.reserve.y) < 55) continue;   // keep the harbour site free
     addBuilding(x, y, w, h);
   }
   // terrain: hills between the roads, flat pads under the roads and houses
@@ -622,7 +644,7 @@ function buildWorldMeshes() {
   roads.forEach((r, k) => {
     const e = k ? 0.006 : 0;
     // on a bridge the road is flat at deck height, elsewhere it follows the ground
-    const H = (lift) => (i, x, y) => (onBridgeSpan(r, r.cum[Math.min(i, r.cum.length - 1)]) ? ROAD_H : hAt(x, y)) + lift;
+    const H = (lift) => (i, x, y) => { const dk = bridgeDeckAt(r, r.cum[Math.min(i, r.cum.length - 1)]); return (dk === null ? hAt(x, y) : dk) + lift; };
     worldGroup.add(ribbon(r, -r.w / 2 - 1.3, r.w / 2 + 1.3, 0, shoulderMat, { across: 6, vLen: 6, uScale: 2, height: H(0.02 + e) }));
     worldGroup.add(ribbon(r, -r.w / 2, r.w / 2, 0, MAT.road, { across: 6, vLen: 6, uScale: 2, height: H(0.04 + e) }));
     for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 - 0.55), sgn * (r.w / 2 - 0.4), 0, MAT.line, { across: 1, height: H(0.05 + e) }));
