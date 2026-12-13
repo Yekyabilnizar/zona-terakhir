@@ -51,10 +51,9 @@ function stationSupport(x, y, maxH) {
     if (lx > -20 && lx < 20 && lz > 2.2 && lz < 6.25 && f.h <= maxH) best = Math.max(best, f.h);
     // canopy roof over the platform and the track
     if (lx > -22 && lx < 22 && lz > -1.2 && lz < 6.4 && f.h + 4.93 <= maxH) best = Math.max(best, f.h + 4.93);
-    // escalator: from the ground at lx = -36 up to the platform at lx = -20
-    if (lx > -36.5 && lx <= -20 && lz > 3.1 && lz < 5.5) {
-      const g0 = hAt(f.x - f.dx * 36 + (-f.dy * st.side) * 4.3, f.y - f.dy * 36 + (f.dx * st.side) * 4.3);
-      const top = lerp(g0, f.h, clamp((lx + 36) / 16, 0, 1)) + 0.18;
+    // staircase: a smooth ramp from the ground (lx = -20 - run) up to the platform at lx = -20
+    if (st.run && lx > -20 - st.run - 0.6 && lx <= -20 && lz > 2.7 && lz < 5.9) {
+      const top = lerp(st.g0, f.h, clamp((lx + 20 + st.run) / st.run, 0, 1)) + 0.12;
       if (top <= maxH) best = Math.max(best, top);
     }
   }

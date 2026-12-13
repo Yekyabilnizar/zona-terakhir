@@ -375,7 +375,15 @@ function addBuilding(x, y, w, h, style) {
   addRect(x - 0.3, y - 0.3, w + 0.6, h + 0.6, ht, ht + 0.3, 'roof', 'roof');
   buildings.push({ x, y, w, h, mat, station: style === 'station', neon: randi(0, 2), obs: obstacles.slice(s0), wins: buildings.windows.slice(w0) });
 }
+// the island is the same every round: all map generation runs on a fixed-seed random stream
+const MAP_SEED = 8;
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function generateMap() {
+  const real = Math.random;
+  Math.random = mulberry32(typeof window !== 'undefined' && window.MAP_SEED !== undefined ? window.MAP_SEED : MAP_SEED);
+  try { generateMapRaw(); } finally { Math.random = real; }
+}
+function generateMapRaw() {
   obstacles = []; buildings = []; buildings.windows = []; bushes = []; loot = []; roads = []; cars = []; HM = null;
   grid = Array.from({ length: GN * GN }, () => []);
   genRoads();
@@ -428,6 +436,10 @@ function generateMap() {
   buildRailGrid();
   // station canopy columns are solid
   for (const st of rail.stations) {
+    // staircase: a gentle slope (about 20 degrees) from the ground up to the platform
+    { const f = railAt(st.s), sx = -f.dy * st.side, sy = f.dx * st.side, gAt = (lx) => hAt(f.x + f.dx * lx + sx * 4.3, f.y + f.dy * lx + sy * 4.3);
+      let run = 16; for (let k = 0; k < 4; k++) run = clamp((f.h - gAt(-20 - run)) / 0.36, 12, 36);
+      st.run = run; st.g0 = gAt(-20 - run); }
     const p = railAt(st.s), nx = -p.dy * st.side, ny = p.dx * st.side;
     for (const lx of [-18, -6, 6, 18]) {
       const x = p.x + p.dx * lx + nx * 6, y = p.y + p.dy * lx + ny * 6, g = hAt(x, y);
@@ -744,11 +756,21 @@ function buildWorldMeshes() {
       box(MAT.canopy, 0, p.h + 4.8, lz * 2.6, 44, 0.25, 7.6);
       box(MAT.neonCyan, 0, p.h + 4.62, lz * 6.4, 44, 0.08, 0.1);
       for (const x of [-18, -6, 6, 18]) box(MAT.metal, x, p.h + 2.4, lz * 6.0, 0.25, 4.8, 0.25);
-      // escalator down to the ground beside the hall
-      const run = 16, ex = p.x - p.dx * 28 + nx * 4.3, ey = p.y - p.dy * 28 + ny * 4.3, rise = p.h - hAt(ex, ey);
-      const esc = box(MAT.metal, -20 - run / 2, hAt(ex, ey) + rise / 2, lz * 4.3, Math.hypot(run, rise), 0.35, 2.2);
-      esc.rotation.z = Math.atan2(rise, run);
-      box(MAT.neonCyan, -20 - run / 2, hAt(ex, ey) + rise / 2 + 0.95, lz * (4.3 + 1.1), Math.hypot(run, rise), 0.06, 0.06).rotation.z = Math.atan2(rise, run);
+      // staircase down to the ground: real steps, side walls, neon handrails
+      {
+        const run = st.run, g0 = st.g0, n = Math.max(10, Math.round(run / 0.5)), sw = 3.0, zc = lz * 4.3, ang = Math.atan2(p.h - g0, run), len = Math.hypot(run, p.h - g0);
+        for (let k = 0; k < n; k++) {
+          const t = (k + 0.5) / n, top = lerp(g0, p.h, t) + 0.1, x = -20 - run + t * run;
+          box(MAT.concrete, x, (top + g0 - 0.4) / 2, zc, run / n + 0.02, top - g0 + 0.4, sw);
+        }
+        for (const sg of [-1, 1]) {
+          const zz = zc + sg * (sw / 2 + 0.08);
+          const wl = box(MAT.metal, -20 - run / 2, (g0 + p.h) / 2 + 0.55, zz, len, 0.14, 0.14); wl.rotation.z = ang;
+          const nl = box(MAT.neonCyan, -20 - run / 2, (g0 + p.h) / 2 + 0.62, zz, len, 0.05, 0.05); nl.rotation.z = ang;
+          for (let k = 0; k <= 6; k++) { const t = k / 6; box(MAT.metal, -20 - run + t * run, lerp(g0, p.h, t) + 0.5, zz, 0.08, 1.0, 0.08); }
+        }
+        box(MAT.neonCyan, -20.2, p.h + 0.04, zc, 0.12, 0.05, sw);
+      }
       const sign = new T.Mesh(new T.PlaneGeometry(9, 1.3), new T.MeshBasicMaterial({ map: stationSign(st.name), transparent: true }));
       sign.position.set(0, p.h + 5.5, lz * 6.42); if (lz < 0) sign.rotation.y = Math.PI; g.add(sign);
       const sign2 = sign.clone(); sign2.position.z = lz * -1.2; sign2.rotation.y = lz < 0 ? 0 : Math.PI; g.add(sign2);

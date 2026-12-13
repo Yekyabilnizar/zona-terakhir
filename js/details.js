@@ -32,6 +32,11 @@ function genDetails() {
     const ends = river.pts.filter((p) => islandD(p.x, p.y) > 6);
     if (ends.length) { areas.push({ name: 'MUARA SUNGAI', x: ends[0].x, y: ends[0].y, r: 30 }); const e2 = ends[ends.length - 1]; areas.push({ name: 'HULU SUNGAI', x: e2.x, y: e2.y, r: 30 }); }
   }
+  // keep the station stairs and platforms free of trees, rocks and crates
+  for (const st of rail.stations) {
+    const f = railAt(st.s), sx = -f.dy * st.side, sy = f.dx * st.side;
+    for (let lx = -20 - (st.run || 16); lx <= 20; lx += 6) clearArea(f.x + f.dx * lx + sx * 5, f.y + f.dy * lx + sy * 5, 7);
+  }
   // ---- harbour: two rows of stacked containers near the coast ----
   let port = null;
   for (let k = 0; k < 400 && !port; k++) {
@@ -125,6 +130,32 @@ function genDetails() {
         const a = W(u0, v0), b = W(u1, v1);
         return addRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y), base, ht, type, mat);
       };
+      let accessMade = false;
+      // access road: from the back of the quay out to the nearest road on the same bank
+      {
+        const start = W(0, hw + 9.2), out0 = W(0, hw + 24), cands = [];
+        for (const r of roads) for (let k = 0; k < r.pts.length; k += 3) {
+          const p = r.pts[k], v = (p.x - q.x) * nr.x + (p.y - q.y) * nr.y, u = (p.x - q.x) * al.x + (p.y - q.y) * al.y;
+          if (v < hw + 34 || Math.abs(u) > 150) continue;
+          const dd = Math.hypot(p.x - start.x, p.y - start.y); if (dd < 150) cands.push({ p, dd, r });
+        }
+        cands.sort((a, b) => a.dd - b.dd);
+        let made = false; const why = { n: cands.length, river: 0, bld: 0, rail: 0, isl: 0, br: 0 };
+        for (const c of cands.slice(0, 40)) {
+          const tgt = { x: c.p.x, y: c.p.y }, mid = { x: (out0.x + tgt.x) / 2, y: (out0.y + tgt.y) / 2 };
+          const pts = splinePts([start, out0, mid, tgt], false, 4);
+          let ok = true;
+          for (let k = 0; k < pts.length && ok; k += 2) { const p = pts[k]; if (riverD(p.x, p.y) < (k < 12 ? 5 : 10)) { ok = false; why.river++; } else if (insideB(p.x, p.y, 4)) { ok = false; why.bld++; } else if (railDist(p.x, p.y) < 8) { ok = false; why.rail++; } else if (islandD(p.x, p.y) < 8) { ok = false; why.isl++; } else if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 14 * 14))) { ok = false; why.br++; } }
+          if (!ok) continue;
+          const rd = finishPath({ pts, w: 8, closed: false, access: true });
+          roads.push(rd); buildRoadGrid();
+          for (let k = 0; k < pts.length; k += 3) clearArea(pts[k].x, pts[k].y, 9);
+          for (let k = 0; k < pts.length; k += 2) { const p = pts[k], x0 = Math.floor((p.x - 14) / HM_STEP), x1 = Math.ceil((p.x + 14) / HM_STEP), y0 = Math.floor((p.y - 14) / HM_STEP), y1 = Math.ceil((p.y + 14) / HM_STEP);
+            for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) { if (ix < 0 || iy < 0 || ix >= HM_N || iy >= HM_N) continue; const x = ix * HM_STEP, y = iy * HM_STEP; if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, x, y) < 144))) continue; hmNode(ix, iy); } }
+          made = true; break;
+        }
+        accessMade = made; window.__accWhy = why;
+      }
       // level the land behind the quay (a flat pad at road height, feathered into the terrain)
       {
         const rr = hw + 50, x0 = Math.max(0, Math.floor((q.x - rr) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((q.x + rr) / HM_STEP));
@@ -153,7 +184,7 @@ function genDetails() {
       clearArea(mid.x, mid.y, 42);
       for (const uu of [-36, -18, 0, 18, 36]) { const c = W(uu, 0); clearArea(c.x, c.y, 22); }
       const D = { q, hw, al, nr, decks: [], boats: [], cranes: [], masts: [], full, wh: null, tower: null };
-      areaDeco.dock = D;
+      areaDeco.dock = D; D.access = accessMade;
       // concrete quay (top at 0.55 above sea level)
       const deck = rectUV(-28, 28, hw - 0.2, hw + 9, 0, 0.55, 'dock', 'dock'); deck.gy = 0; D.decks.push(deck);
       // cargo ship (44 m) and a tug moored along the quay; the hull top is the collision block

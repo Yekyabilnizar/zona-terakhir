@@ -6,18 +6,17 @@ const CAR_R = 0.98;
 function spawnCars() {
   if (cars) for (const c of cars) scene.remove(c.mesh);
   cars = [];
+  // fewer cars, but every one is parked on a road, facing along it, with clear space ahead and behind
+  const want = Math.round(8 * Math.pow(MAPK, 1.1)), minGap = 70 * Math.sqrt(MAPK / 2);
   let tries = 0;
-  while (cars.length < Math.round(20 * CNTK * 0.8) && tries++ < 1500) {
-    let x, y, angle;
-    if (cars.length < Math.round(15 * CNTK * 0.8)) {
-      const q = randomRoadSpot(), lane = Math.random() < 0.5 ? -1 : 1;
-      x = q.x - q.dy * 2.2 * lane; y = q.y + q.dx * 2.2 * lane;
-      angle = Math.atan2(q.dy, q.dx) + (lane > 0 ? 0 : Math.PI);
-    } else { x = rand(20, WORLD - 20); y = rand(20, WORLD - 20); angle = rand(-Math.PI, Math.PI); }
+  while (cars.length < want && tries++ < 4000) {
+    const q = randomRoadSpot(), lane = Math.random() < 0.5 ? -1 : 1;
+    const x = q.x - q.dy * 2.4 * lane, y = q.y + q.dx * 2.4 * lane, angle = Math.atan2(q.dy, q.dx) + (lane > 0 ? 0 : Math.PI);
     const fx0 = Math.cos(angle), fy0 = Math.sin(angle);
-    if (!CAR_CIRCLES.every((o) => circleFree(x + fx0 * o, y + fy0 * o, CAR_R + 0.6))) continue;
-    if (Math.abs(hAt(x + fx0 * 2, y + fy0 * 2) - hAt(x - fx0 * 2, y - fy0 * 2)) > 1.2 || Math.abs(hAt(x - fy0, y + fx0) - hAt(x + fy0, y - fx0)) > 0.6) continue;
-    if (cars.some((c) => d2(c.x, c.y, x, y) < 15 * 15)) continue;
+    if (x < 30 || y < 30 || x > WORLD - 30 || y > WORLD - 30 || inWater(x, y)) continue;
+    if (![-6, -3, 0, 3, 6, 10, 15].every((o) => circleFree(x + fx0 * o, y + fy0 * o, CAR_R + 0.5))) continue;
+    if (Math.abs(hAt(x + fx0 * 2, y + fy0 * 2) - hAt(x - fx0 * 2, y - fy0 * 2)) > 0.9 || Math.abs(hAt(x - fy0, y + fx0) - hAt(x + fy0, y - fx0)) > 0.4) continue;
+    if (cars.some((c) => d2(c.x, c.y, x, y) < minGap * minGap)) continue;
     const kind = weighted({ sedan: 70, pickup: 15, jeep: 15 });
     const c = { x, y, angle, tp: 0, tr: 0, slip: 0, speed: 0, vx: 0, vy: 0, roll: 0, pitchA: 0, steer: 0, hp: 500, maxHp: 500, driver: null, kind, wreck: false, burnT: 0, lastHit: null, wheelRot: 0 };
     c.mesh = buildCar(kind, pick(CAR_COLORS));

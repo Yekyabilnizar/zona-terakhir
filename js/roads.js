@@ -132,8 +132,8 @@ function riverSpots() {
 }
 // turn a bridge into a flyover: the deck rises on long ramps so ships can pass under the river span
 let flyBridge = null;
-function makeFlyover(b, harbour) {
-  const RAMP = harbour ? 55 : 46, PEAK = harbour ? 4.3 : 3.6, r = b.r, c0 = b.s0, c1 = b.s1;
+function makeFlyover(b, harbour, rampLen, peakH) {
+  const RAMP = harbour ? 55 : rampLen, PEAK = harbour ? 4.3 : peakH, r = b.r, c0 = b.s0, c1 = b.s1;
   b.c0 = c0; b.c1 = c1;
   const a0 = r.closed ? RAMP : Math.min(RAMP, Math.max(1, c0 - 2)), a1 = r.closed ? RAMP : Math.min(RAMP, Math.max(1, r.len - 2 - c1));
   b.s0 = c0 - a0; b.s1 = c1 + a1; bridgePts(b);
@@ -172,14 +172,19 @@ function genRoads() {
         for (const o of bridges) if (o !== fly && o.r === fly.r && o.pts.some((p) => fly.pts.some((u) => d2(p.x, p.y, u.x, u.y) < 6 * 6))) bad += 3;
       }
     }
-    // every other bridge becomes a flyover too, unless its ramps would run into another road
+    // every other bridge becomes a flyover too: try long gentle ramps first, then shorter ones until nothing collides
     for (const b of bridges) {
       if (b === fly) continue;
       const s0 = b.s0, s1 = b.s1;
-      makeFlyover(b, false);
-      const clash = roads.some((q) => q !== b.r && b.pts.some((p) => q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (b.w / 2 + q.w / 2 + 6) ** 2)))
-        || bridges.some((o) => o !== b && o.r === b.r && o.pts.some((p) => b.pts.some((u) => d2(p.x, p.y, u.x, u.y) < 8 * 8)));
-      if (clash) { b.s0 = s0; b.s1 = s1; bridgePts(b); b.hy = null; b.fly = false; }
+      let ok = false;
+      for (const [ramp, peak] of [[46, 3.6], [34, 3.1], [24, 2.6], [16, 2.0]]) {
+        b.s0 = s0; b.s1 = s1;
+        makeFlyover(b, false, ramp, peak);
+        const clash = roads.some((q) => q !== b.r && b.pts.some((p) => q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (b.w / 2 + q.w / 2 + 3.5) ** 2)))
+          || bridges.some((o) => o !== b && o.r === b.r && o.pts.some((p) => b.pts.some((u) => d2(p.x, p.y, u.x, u.y) < 8 * 8)));
+        if (!clash) { ok = true; break; }
+      }
+      if (!ok) { b.s0 = s0; b.s1 = s1; bridgePts(b); b.hy = null; b.fly = false; }
     }
     for (const b of bridges) if (!b.fly) bad += 2;
     if (!best || bad < best.bad) best = { bad, river, roads, bridges, fly, grid: null };
