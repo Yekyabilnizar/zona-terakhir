@@ -32,6 +32,7 @@ function aimPoint() {
 function updatePlayer(dt) {
   const p = player;
   p.pitch = pitch;
+  if (p.seat) { p.ads = false; p.moving = false; p.spd = 0; if (keys.Space) standFromSeat(p); return; }   // sitting on a train seat: just look around
   if (p.vehicle) {
     p.ads = false;
     // camera slowly swings back behind the car while driving
@@ -151,7 +152,7 @@ function syncScene(dt) {
     e.mesh.position.set(e.x, gH(e), e.y);
     // bots turn their body smoothly; the player follows the camera directly
     if (e.visYaw === undefined) e.visYaw = e.angle;
-    e.visYaw += angDiff(e.visYaw, e.vehicle ? e.vehicle.angle : e.angle) * (e === player ? 1 : Math.min(1, dt * 12));
+    e.visYaw += angDiff(e.visYaw, e.vehicle ? e.vehicle.angle : e.seat && e.seatYaw !== undefined ? e.seatYaw : e.angle) * (e === player ? 1 : Math.min(1, dt * 12));
     e.mesh.rotation.y = Math.PI / 2 - e.visYaw;
     if (!e.alive) e.spd = 0;
     syncGunModel(u, e);
@@ -344,7 +345,9 @@ document.addEventListener('pointerlockerror', () => { lockFailed = true; });
 function interact() {
   if (!player.alive) return;
   if (player.vehicle) { exitVehicle(player); return; }
+  if (player.seat) { standFromSeat(player); return; }
   if (player.zip) { stopZip(player); return; }
+  { const ts = trainSeatNear(player); if (ts) { sitOnSeat(player, ts); return; } }
   const zn = zipNear(player);
   if (zn) { startZip(player, zn); return; }
   const c = nearestCar(player, 5);
@@ -530,6 +533,8 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
   }
 }
 function interactCar() {
+  if (player.seat) { standFromSeat(player); return; }
+  { const ts = !player.vehicle && trainSeatNear(player); if (ts) { sitOnSeat(player, ts); return; } }
   if (player.zip) { stopZip(player); return; }
   if (!player.vehicle) { const zn = zipNear(player); if (zn) { startZip(player, zn); return; } }
   if (player.vehicle) exitVehicle(player);

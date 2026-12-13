@@ -112,12 +112,12 @@ function muzzle(e) {
 }
 function canShoot(e) {
   const w = curWeapon(e);
-  return w && e.reloadT <= 0 && e.healT <= 0 && e.cool <= 0 && !e.vehicle;
+  return w && e.reloadT <= 0 && e.healT <= 0 && e.cool <= 0 && !e.vehicle && !e.seat;
 }
 // shoot toward a 3D point (tx, ty, th)
 function tryShoot(e, tx, ty, th) {
   const w = curWeapon(e);
-  if (!w || e.reloadT > 0 || e.healT > 0 || e.cool > 0 || e.vehicle) return false;
+  if (!w || e.reloadT > 0 || e.healT > 0 || e.cool > 0 || e.vehicle || e.seat) return false;
   if (w.mag <= 0) { startReload(e); return false; }
   const D = WEAPONS[w.id];
   e.cool = D.rate;

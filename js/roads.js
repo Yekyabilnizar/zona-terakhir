@@ -462,18 +462,46 @@ function genRail() {
   const C = WORLD / 2;
   // try several shapes and keep the one that stays furthest from the river harbour sites
   const sites = (flyBridge && flyBridge.sites) || [];
-  let bestRail = null, bestScore = -1;
-  for (let t = 0; t < 30; t++) {
-    const ph = rand(0, 6.3), ctrl = [];
-    for (let i = 0; i < 14; i++) {
-      const a = i / 14 * Math.PI * 2, r = (118 + Math.sin(a * 2 + ph) * 22) * MAPK;
-      ctrl.push({ x: C + Math.cos(a) * r * 1.08, y: C + Math.sin(a) * r * 0.92 });
+  let bestRail = null, bestScore = -1e9;
+  // spots where the housing estate could go (everything but the rail checked once); a rail shape must leave at least one free
+  const C2 = WORLD / 2, estSpots = [];
+  for (let cx = 120; cx <= WORLD - 120; cx += 20) for (let cy = 120; cy <= WORLD - 120; cy += 20) {
+    const dc = Math.hypot(cx - C2, cy - C2);
+    if (dc < 140 * SQK * 0.8 || dc > 330 * MAPK || islandD(cx, cy) < 80 || riverD(cx, cy) < 41) continue;
+    const pts = []; let ok = true;
+    for (let x = cx - 76; x <= cx + 76 && ok; x += 22) for (let y = cy - 66; y <= cy + 66 && ok; y += 22) { if (islandD(x, y) < 20 || riverD(x, y) < 16 || roadDist(x, y, 2) < 7) ok = false; pts.push([x, y]); }
+    if (ok) estSpots.push({ cx, cy, pts });
+  }
+  const estKeep = estSpots.slice().sort((p, q) => Math.abs(Math.hypot(p.cx - C2, p.cy - C2) - 230 * MAPK * 0.7) - Math.abs(Math.hypot(q.cx - C2, q.cy - C2) - 230 * MAPK * 0.7))[0] || null;
+  for (let t = 0; t < 60; t++) {
+    // a winding loop: a slow two-lobe swing plus a faster meander, so the line snakes and runs longer
+    const ph = rand(0, 6.3), ph2 = rand(0, 6.3), NC = 42, ang = [], rr = [];
+    for (let i = 0; i < NC; i++) {
+      const a = i / NC * Math.PI * 2;
+      ang.push(a + Math.sin(a * 4 + ph2 * 1.7) * 0.03); rr.push((122 + Math.sin(a * 2 + ph) * 20 + Math.sin(a * 6 + ph2) * 13) * MAPK);
     }
+    const rr0 = rr.slice();
+    const at = (i, q) => ({ x: C + Math.cos(ang[i]) * q * 1.08, y: C + Math.sin(ang[i]) * q * 0.92 });
+    // bend the line around the spot kept for the housing estate, then smooth the bend so it stays a gentle curve
+    // one direction for the whole bend (inside the estate if the line runs inside it), so neighbours never zigzag
+    const pushDir = estKeep && rr.reduce((m, v) => m + v, 0) / NC * 1.0 < Math.hypot(estKeep.cx - C, estKeep.cy - C) ? -1 : 1;
+    if (estKeep) for (let pass = 0; pass < 12; pass++) {
+      for (let i = 0; i < NC; i++) for (let it = 0; it < 40; it++) { const q = at(i, rr[i]), dx = Math.max(0, Math.abs(q.x - estKeep.cx) - 76), dy = Math.max(0, Math.abs(q.y - estKeep.cy) - 66); if (Math.hypot(dx, dy) >= 34) break; rr[i] += pushDir * 4; }
+      if (pass < 11) { const o = rr.map((v, i) => v - rr0[i]); for (let i = 0; i < NC; i++) rr[i] = rr0[i] + 0.25 * o[(i - 1 + NC) % NC] + 0.5 * o[i] + 0.25 * o[(i + 1) % NC]; }   // smooth only the bend, keep the meander
+    }
+    const ctrl = rr.map((q, i) => at(i, q));
     rail = finishPath({ pts: splinePts(ctrl, true, 3), closed: true });
+    // no curve tighter than ~55 m radius (a 14 m car must look right on it)
+    const P = rail.pts, n = P.length; let tight = false;
+    for (let i = 0; i < n && !tight; i += 2) { const a = P[(i - 4 + n) % n], c = P[i], d = P[(i + 4) % n]; let da = Math.abs(Math.atan2(d.y - c.y, d.x - c.x) - Math.atan2(c.y - a.y, c.x - a.x)); if (da > Math.PI) da = 2 * Math.PI - da; if (da / (Math.hypot(d.x - a.x, d.y - a.y) / 2) > 1 / 40) tight = true; }
     let sc = 0, bq = null;
     for (const q of sites) { const d = railDist(q.x, q.y); if (d > sc) { sc = d; bq = q; } }
-    if (sc > bestScore) { bestScore = sc; bestRail = rail; if (flyBridge) flyBridge.reserve = bq; }
-    if (bestScore > 55) break;
+    // keep the station stretches on low ground so the platform stairs stay a sensible climb
+    let hi = 0;
+    for (const f0 of [0.12, 0.62]) for (let f = f0 - 0.04; f <= f0 + 0.2; f += 0.01) { const q = pathAt(rail, rail.len * f); hi = Math.max(hi, rawHeight(q.x, q.y)); }
+    const estOk = !estSpots.length || estSpots.some((e) => railDist(e.cx, e.cy) >= 44 && e.pts.every(([x, y]) => railDist(x, y) >= 14));
+    const score = Math.min(sc, 55) - Math.max(0, hi - 4) * 3 + Math.min(rail.len - 1500, 300) / 4 + (estOk ? 0 : -200) + (tight ? -1000 : 0);
+    if (score > bestScore) { bestScore = score; bestRail = rail; if (flyBridge) flyBridge.reserve = bq; }
   }
   rail = bestRail;
   rail.stations = [];
@@ -497,7 +525,12 @@ function railHeights() {
   }
   // a second blur pass so the deck rises and falls gently
   const out = new Float32Array(n);
-  for (let i = 0; i < n; i++) { let s = 0; for (let k = -10; k <= 10; k++) s += rail.h[(i + k + n) % n]; out[i] = s / 21 + RAIL_LIFT; }
+  // the lift itself rises and falls along the loop (about 7.5 to 13.5 m) so the ride climbs and dips
+  // near a station the line settles low and level so the platform stairs stay a short climb
+  const cum = rail.cum, L = rail.len, stS = (rail.stations || []).map((st) => st.s);
+  const nearSt = (i) => { let d = 1e9; for (const s0 of stS) { const dd = Math.abs(((cum[i] - s0) % L + L * 1.5) % L - L / 2); d = Math.min(d, dd); } return smooth01(40, 110, d); };
+  const lift = (i) => { const w = nearSt(i); return lerp(RAIL_LIFT - 1.5, RAIL_LIFT + 0.5 + 2.2 * Math.sin(cum[i] / L * Math.PI * 2 * 5 + 1.3) + 0.8 * Math.sin(cum[i] / L * Math.PI * 2 * 11), w); };
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = -10; k <= 10; k++) s += rail.h[(i + k + n) % n]; out[i] = s / 21 + lift(i); }
   rail.h = out;
   // never closer than 6.5 m above a flyover deck, even where the blur would dip
   const req = rail.pts.map((p) => { const d = typeof overDeck === 'function' ? overDeck(p.x, p.y, 8) : null; return d === null ? -1e9 : d + 7.0; });

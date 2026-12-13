@@ -16,9 +16,9 @@ function genEstate() {
   let best = null, bs = 1e9;
   const nearBridge = (x, y) => bridges.some((b) => b.pts.some((p, i) => i % 3 === 0 && d2(p.x, p.y, x, y) < 75 * 75));
   const rv = typeof flyBridge !== 'undefined' && flyBridge && flyBridge.reserve;
-  for (const lvl of [0, 1]) {
-    // lvl 0: generous margins; lvl 1: tighter margins when the first pass finds nothing
-    const mI = lvl ? 20 : 30, mR = lvl ? 16 : 24, mRoad = lvl ? 7 : 12, mRail = lvl ? 14 : 22, pad = lvl ? 8 : 14;
+  for (const lvl of [0, 1, 2]) {
+    // lvl 0: generous margins; lvl 1: tighter margins when the first pass finds nothing; lvl 2: the elevated line may pass close by
+    const mI = lvl ? 20 : 30, mR = lvl ? 16 : 24, mRoad = lvl ? 7 : 12, mRail = lvl === 2 ? 7 : lvl ? 14 : 22, pad = lvl ? 8 : 14;
     for (let k = 0; k < 1200; k++) {
       const cx = rand(120, WORLD - 120), cy = rand(120, WORLD - 120), dc = Math.hypot(cx - C, cy - C);
       if (dc < 140 * SQK * 0.8 || dc > 330 * MAPK) continue;
@@ -422,10 +422,14 @@ function genDetails() {
       }
       // glass side walls: solid posts every 0.35 m along both edges, left open where another part of the walk joins and onto the platform
       const segs = st.sky.segs, dSeg = (x, y, sg) => { const vx = sg.b.x - sg.a.x, vy = sg.b.y - sg.a.y, l2 = vx * vx + vy * vy || 1, t = clamp(((x - sg.a.x) * vx + (y - sg.a.y) * vy) / l2, 0, 1); return Math.hypot(x - sg.a.x - vx * t, y - sg.a.y - vy * t); };
-      for (const sg of segs) {
-        const L = Math.hypot(sg.b.x - sg.a.x, sg.b.y - sg.a.y), ux = (sg.b.x - sg.a.x) / L, uy = (sg.b.y - sg.a.y) / L, n = Math.ceil(L / 0.35);
-        for (let k = 0; k <= n; k++) for (const sd of [-1, 1]) {
-          const t = k / n, x = lerp(sg.a.x, sg.b.x, t) - uy * sd * 1.38, y = lerp(sg.a.y, sg.b.y, t) + ux * sd * 1.38, top = lerp(sg.h0, sg.h1, t);
+      for (const [si, sg] of segs.entries()) {
+        const L = Math.max(0.01, Math.hypot(sg.b.x - sg.a.x, sg.b.y - sg.a.y)), ux = (sg.b.x - sg.a.x) / L, uy = (sg.b.y - sg.a.y) / L;
+        // walls run 1.4 m past a joint (and close it with an end cap) so the outer corner of every bend is sealed
+        const e0 = si > 0 ? 1.4 : 0, e1 = si < segs.length - 1 ? 1.4 : 0, n = Math.ceil((L + e0 + e1) / 0.35), spots = [];
+        for (let k = 0; k <= n; k++) { const d = -e0 + (L + e0 + e1) * k / n; for (const sd of [-1, 1]) spots.push([d, sd * 1.38]); }
+        for (const [d, has] of [[-e0, e0], [L + e1, e1]]) if (has) for (let q = -1.38; q <= 1.381; q += 0.35) spots.push([d, q]);
+        for (const [d, off] of spots) {
+          const t = clamp(d / L, 0, 1), x = sg.a.x + ux * d - uy * off, y = sg.a.y + uy * d + ux * off, top = lerp(sg.h0, sg.h1, t);
           if (segs.some((o) => o !== sg && dSeg(x, y, o) < 1.3)) continue;
           if (Math.hypot(x - sd.x, y - sd.y) < 1.0) continue;   // keep the door itself open
           if (stationLocal(st, x, y).lz < 6.5 && Math.abs(stationLocal(st, x, y).lx) < 20.5) continue;   // the platform end stays open

@@ -515,10 +515,14 @@ function generateMapRaw() {
       const cx = pb.x - pb.dy * (big ? 20 : 13) * side, cy = pb.y + pb.dx * (big ? 20 : 13) * side;
       const x = cx - w / 2, y = cy - h / 2;
       if (rectHitsRoad(x, y, w, h, big ? 2 : 3) || overlaps(x, y, w, h, 8) || rectNearRiver(x, y, w, h, big ? 8 : 12) || islandD(cx, cy) < 25) continue;
-      let clash = false;   // keep the hall off the stairs and the platform
-      for (let lx = big ? -62 : -22; lx <= 22 && !clash; lx += 4) {
-        const p = pathAt(rail, s + lx), lat = lx < -20 ? 4.3 : 6.6, px = p.x - p.dy * lat * side, py = p.y + p.dx * lat * side;
-        if (px > x - 1.5 && px < x + w + 1.5 && py > y - 1.5 && py < y + h + 1.5 && px > x - 1.5 && px < x + w + 1.5) clash = true;
+      let clash = false;   // keep the hall off the stairs and the platform (both are straight in the station frame) and off the curving line itself
+      const f0 = pathAt(rail, s), inR = (px, py, m) => px > x - m && px < x + w + m && py > y - m && py < y + h + m;
+      for (let lx = big ? -62 : -22; lx <= 22 && !clash; lx += 2) for (const lat of [0, 2.5, 4.3, 6.2]) {
+        const px = f0.x + f0.dx * lx - f0.dy * lat * side, py = f0.y + f0.dy * lx + f0.dx * lat * side, q = pathAt(rail, s + lx);
+        if (inR(px, py, 1.5) || inR(q.x, q.y, 3)) clash = true;
+      }
+      if (big) {   // the front must leave room for the sky walk beside the stairs (frame lz >= 8.6 everywhere)
+        for (const [qx, qy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) if ((-(qx - f0.x) * f0.dy + (qy - f0.y) * f0.dx) * side < 8.6) clash = true;
       }
       if (clash) continue;
       const vx = pb.x - cx, vy = pb.y - cy, front = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'w' : 'e') : (vy < 0 ? 'n' : 's');

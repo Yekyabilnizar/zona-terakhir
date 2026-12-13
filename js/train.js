@@ -5,6 +5,39 @@ let train = null;
 // car layout (local frame: x along the track, z = across, y up; origin on the deck centreline)
 const TR = { FLOOR: 0.28, ROOF: 3.2, CEIL: 3.0, IN_W: 1.36, OUT_W: 1.5, BENCH_W: 0.92, DOORS: [-3.5, 3.5], DOOR_HW: 0.78, GANG_HW: 0.6, WIN0: 1.25, WIN1: 2.45, DOOR_H: 2.35 };
 const TRAIN_STOP_OFF = 1.5 * (CAR_LEN + CAR_GAP);   // stop with the middle of the train at the platform
+// panorama seats right behind the glass nose of the first car (facing forward) and the last car (facing back)
+function trainSeats() {
+  const out = [], hs = carSpan(0), ts = carSpan(TRAIN_CARS - 1);
+  for (const ly of [-0.55, 0.55]) { out.push({ car: 0, lx: hs.x1 - 0.75, ly, yaw: 0 }); out.push({ car: TRAIN_CARS - 1, lx: ts.x0 + 0.75, ly, yaw: Math.PI }); }
+  return out;
+}
+function seatWorld(st) {
+  const car = train.cars[st.car], a = -car.rotation.y;
+  return { x: car.position.x + st.lx * Math.cos(a) - st.ly * Math.sin(a), y: car.position.z + st.lx * Math.sin(a) + st.ly * Math.cos(a), h: carBase(car, st.lx) + TR.FLOOR, yaw: a + st.yaw };
+}
+function trainSeatNear(e) {
+  if (!train || !train.seats || e.vehicle || e.seat) return null;
+  let best = null, bd = 1.5;
+  for (const st of train.seats) {
+    if (st.by && st.by.alive && st.by.seat === st) continue;
+    const w = seatWorld(st), d = Math.hypot(w.x - e.x, w.y - e.y);
+    if (d < bd && Math.abs(gH(e) - w.h) < 0.9) { bd = d; best = st; }
+  }
+  return best;
+}
+function sitOnSeat(e, st) {
+  e.seatYaw = undefined; e.seat = st; st.by = e; e.posture = 'sit'; e.ads = false; e.sprinting = false; e.jv = 0;
+  const w = seatWorld(st); e.angle = w.yaw;
+  if (e.isPlayer) { pitch = -0.05; announce(isTouch ? 'Duduk. Tekan tombol aksi untuk berdiri' : 'Duduk menikmati pemandangan · F / Spasi berdiri'); }
+}
+function standFromSeat(e) {
+  const st = e.seat; if (!st) return;
+  e.seat = null; st.by = null; e.posture = 'stand';
+  // step back into the aisle behind the seat
+  const car = train.cars[st.car], a = -car.rotation.y, lx = st.lx + (st.yaw ? 0.9 : -0.9), ly = 0;
+  e.x = car.position.x + lx * Math.cos(a) - ly * Math.sin(a); e.y = car.position.z + lx * Math.sin(a) + ly * Math.cos(a);
+  e.jy = carBase(car, lx) + TR.FLOOR - hAt(e.x, e.y); e.jv = 0; e.zAbs = undefined;
+}
 function carSpan(i) {
   const hl = CAR_LEN / 2, head = i === 0, tail = i === TRAIN_CARS - 1;
   return { hl, head, tail, x0: tail ? -(hl - 1.5) : -hl, x1: head ? hl - 1.5 : hl };
@@ -58,8 +91,18 @@ function buildTrainCar(i) {
   for (const [x, end] of [[x1, 1], [x0, -1]]) {
     const nose = end > 0 ? head : tail;
     if (nose) {
-      m(inner, x - end * 0.05, (TR.FLOOR + TR.CEIL) / 2, 0, 0.1, TR.CEIL - TR.FLOOR, 2.9);
-      m(glassDark, x - end * 0.11, 1.75, 0, 0.02, 0.6, 1.2);
+      // the cab wall is a glass screen with a slim frame, so the panorama seats look straight out of the nose
+      m(glass, x - end * 0.05, (TR.FLOOR + TR.CEIL) / 2, 0, 0.04, TR.CEIL - TR.FLOOR, 2.9);
+      m(inner, x - end * 0.05, TR.FLOOR + 0.35, 0, 0.1, 0.7, 2.9);
+      for (const z of [-1.4, 1.4]) m(inner, x - end * 0.05, (TR.FLOOR + TR.CEIL) / 2, z, 0.1, TR.CEIL - TR.FLOOR, 0.12);
+      // two panorama seats facing out of the nose, with a neon strip on the floor in front
+      for (const z of [-0.55, 0.55]) {
+        const sx = x - end * 0.75;
+        m(seatM, sx, TR.FLOOR + 0.45, z, 0.55, 0.1, 0.55);
+        m(inner, sx, TR.FLOOR + 0.22, z, 0.45, 0.4, 0.45);
+        m(seatM, sx - end * 0.3, TR.FLOOR + 0.85, z, 0.08, 0.75, 0.55);
+      }
+      m(MAT.neonCyan, x - end * 0.22, TR.FLOOR + 0.01, 0, 0.06, 0.02, 2.0);
     } else {
       for (const s of [-1, 1]) m(inner, x - end * 0.06, (TR.FLOOR + TR.CEIL) / 2, s * (TR.GANG_HW + TR.OUT_W) / 2, 0.12, TR.CEIL - TR.FLOOR, TR.OUT_W - TR.GANG_HW);
       m(inner, x - end * 0.06, (2.3 + TR.CEIL) / 2, 0, 0.12, TR.CEIL - 2.3, TR.GANG_HW * 2);
@@ -97,10 +140,10 @@ function buildTrainCar(i) {
   for (const end of [head ? 1 : 0, tail ? -1 : 0]) {
     if (!end) continue;
     const ny = (TR.FLOOR + TR.ROOF) / 2 + 0.02;
-    const sq = new T.Mesh(new T.SphereGeometry(1.5, 20, 12, 0, Math.PI), body);
+    const sq = new T.Mesh(new T.SphereGeometry(1.5, 20, 12, 0, Math.PI, Math.PI * 0.45, Math.PI * 0.55), body);   // lower nose; the top is the clear windscreen
     sq.scale.set(1, (TR.ROOF - TR.FLOOR + 0.3) / 3, 1.6); sq.rotation.y = end > 0 ? Math.PI / 2 : -Math.PI / 2; sq.position.set(end * (hl - 1.5), ny, 0);
     sq.castShadow = true; g.add(sq);
-    const ws = new T.Mesh(new T.SphereGeometry(1.52, 20, 12, 0, Math.PI, 0, Math.PI * 0.45), glassDark);
+    const ws = new T.Mesh(new T.SphereGeometry(1.52, 20, 12, 0, Math.PI, 0, Math.PI * 0.45), glass);   // clear windscreen: the view from the panorama seats
     ws.scale.set(1.01, (TR.ROOF - TR.FLOOR + 0.3) / 3, 1.61); ws.rotation.y = end > 0 ? Math.PI / 2 : -Math.PI / 2; ws.position.set(end * (hl - 1.5), ny + 0.03, 0);
     g.add(ws);
     m(MAT.lampHead, end * (CAR_LEN / 2 + 0.4), 1.0, 0, 0.1, 0.12, 1.4);
@@ -116,8 +159,10 @@ function initTrain() {
   if (!train) {
     train = { cars: [], s: 0, v: 0, stopT: 0, next: 0, snd: null };
     for (let i = 0; i < TRAIN_CARS; i++) { const c = buildTrainCar(i); scene.add(c); train.cars.push(c); }
+    train.seats = trainSeats();
   }
   const st = rail.stations[0];
+  for (const q of train.seats) q.by = null;
   train.s = st ? (st.s + TRAIN_STOP_OFF) % rail.len : 0; train.v = 0; train.stopT = 4; train.door = 0; train.doorSide = st ? st.side : 1; train.next = st ? 1 % rail.stations.length : 0;
   syncTrain();
 }
@@ -145,7 +190,7 @@ function syncTrain() {
   // people standing on a floor or roof keep their place in the car while it moves
   const riders = [];
   if (entities && train.cars[0].userData.placed) for (const e of entities) {
-    if (e.vehicle || e.drop || e.zip) continue;
+    if (e.vehicle || e.drop || e.zip || e.seat) continue;
     const feet = gH(e);
     for (let i = 0; i < train.cars.length; i++) {
       const car = train.cars[i], l = trainCarLocal(car, e.x, e.y);
@@ -176,6 +221,14 @@ function syncTrain() {
     r.e.y = car.position.z + r.lx * Math.sin(a) + r.ly * Math.cos(a);
     r.e.angle -= car.rotation.y - r.yaw;
     r.e.jy = carBase(car, r.lx) + r.dh - hAt(r.e.x, r.e.y);
+  }
+  // seated passengers ride in their seat; the view turns with the train
+  if (entities) for (const e of entities) {
+    if (!e.seat) continue;
+    if (!e.alive) { e.seat.by = null; e.seat = null; continue; }
+    const w = seatWorld(e.seat), yaw0 = e.seatYaw === undefined ? w.yaw : e.seatYaw;
+    e.x = w.x; e.y = w.y; e.jy = w.h - 0.05 - hAt(e.x, e.y); e.jv = 0; e.posture = 'sit';
+    e.angle += w.yaw - yaw0; e.seatYaw = w.yaw; e.vx = e.vy = 0; e.moving = false;
   }
 }
 // bullets: the car shell is solid, windows and open doors let shots through
