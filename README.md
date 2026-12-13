@@ -79,6 +79,9 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Peta tetap (seed tetap, sama setiap main). Semua jembatan layang. Mobil hanya 17, semuanya di jalan dengan ruang kosong dan sudah dites bisa dikendarai. Jalan akses ke Pelabuhan Sungai. Tangga stasiun baru: anak tangga nyata, pagar neon, landai dan mulus
 - Feel menembak baru: suara tembakan berlapis per senjata (retak, badan, dentum rendah, gema), suara isi ulang dan tanda kena (kepala beda), pantulan senjata dan recoil lebih terasa, scope memudar halus dengan sedikit goyangan napas
 - Komplek Perumahan "Permata": rumah modern rapi menghadap jalan, jalan dalam, trotoar, taman, air mancur, pagar, gerbang, bangku, dan jalan akses ke jalan utama
+- Kota lebih padat: 18 menara kaca dan blok bangunan rapat di pusat kota
+- Stasiun layang baru berupa gedung besar (lobi bisa dimasuki, atrium kaca, kanopi, plaza, papan nama) dengan jalan akses langsung ke kaki tangga stasiun
+- Pelabuhan: gedung terminal bisa dimasuki, kapal kargo 56 m dengan dek utama yang bisa dijalani lewat tangga/dermaga, rumah dek (anjungan) bisa dimasuki, tumpukan kontainer solid. Seed peta tetap sekarang 9
 - Rel kereta layang terlihat solid dari bawah (rusuk penyangga dan lampu neon)
 - Bot berbaju merah supaya mudah dibedakan, dan tidak terlalu jago (bidikan meleset lebih sering, reaksi lebih lambat, damage ke pemain lebih kecil)
 - Kereta bisa dimasuki: pintu geser terbuka di sisi peron saat berhenti, kursi panjang, tiang pegangan, lampu kabin, lorong antar gerbong; penumpang ikut terbawa

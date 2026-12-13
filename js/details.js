@@ -293,10 +293,45 @@ function genDetails() {
       const deck = rectUV(-28, 28, hw - 0.2, hw + 9, 0, 0.55, 'dock', 'dock'); deck.gy = 0; D.decks.push(deck);
       // cargo ship (44 m) and a tug moored along the quay; the hull top is the collision block
       const mk = (u0, u1, v0, v1, ht, big, col) => { const o = rectUV(u0, u1, v0, v1, 0, ht, 'boat', 'boat'); o.gy = -1.95; o.ht = ht + 1.95; o.big = big; o.u0 = u0; o.u1 = u1; o.vm = (v0 + v1) / 2; o.wd = Math.abs(v1 - v0); o.color = col; D.boats.push(o); };
-      mk(-27, 17, hw - 7.2, hw - 1.8, 3.2, true, 0x1f3a5a);   // top at 3.2 m: too high to climb, so nobody walks through the cargo
-      mk(19.5, 27, hw - 5.0, hw - 1.8, 3.2, false, 0xb5392b);
+      mk(-30, 26, hw - 8.4, hw - 1.8, 2.0, true, 0x1f3a5a);   // 56 m cargo ship: the hull top is the walkable main deck (2.0 m)
+      mk(27.5, 34.5, hw - 5.0, hw - 1.8, 3.2, false, 0xb5392b);
+      const zq = (nr.x * -al.y + nr.y * al.x) > 0 ? 1 : -1;   // sign of the ship's local z that points at the quay
+      const ship = D.boats[0], uc = (ship.u0 + ship.u1) / 2, L = ship.u1 - ship.u0, DK = 2.0;
+      D.zq = zq; ship.zq = zq;
+      const aabb = (u0, u1, v0, v1) => { const a = W(u0, v0), b = W(u1, v1); return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }; };
+      const faceOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'w' : 'e') : (dy < 0 ? 'n' : 's');
+      const inBuilding = (bb, gz) => { bb.gz = gz; for (const o of bb.obs) o.gy = gz; for (const wn of bb.wins) wn.gy = gz; return bb; };
+      // gangway: concrete steps on the quay up to a landing that bridges the gap to the main deck
+      D.steps = [];
+      {
+        const mkStep = (u0, u1, v0, v1, top) => { const o = rectUV(u0, u1, v0, v1, 0, top, 'step', 'concrete'); o.gy = 0; D.steps.push(o); return o; };
+        for (let j = 1; j <= 3; j++) mkStep(-26 + j, -25 + j, hw + 0.2, hw + 2.6, 0.55 + 0.36 * j);
+        const lp = mkStep(-22, -19.6, hw - 1.9, hw + 2.6, DK); D.landing = lp;
+      }
+      // deckhouse (enterable): door on the quay-side wall, a room with loot inside
+      {
+        const cu0 = -29.4, cu1 = -23.0, cv0 = hw - 7.9, cv1 = hw - 3.7, bb = aabb(cu0, cu1, cv0, cv1);
+        addBuilding(bb.x, bb.y, bb.w, bb.h, 'ship', { front: faceOf(nr.x, nr.y), mat: 'wall', neon: 0 });
+        ship.cabin = inBuilding(buildings[buildings.length - 1], DK); ship.cabin.keep = true;
+        ship.cabinUV = { u0: cu0, u1: cu1, v0: cv0, v1: cv1 };
+      }
+      // container stacks along the river side of the deck (solid, climbable only as a joke)
+      ship.bays = [];
+      {
+        const x0 = uc - L / 2 + 9.5, nb = Math.floor((L - 16) / 6.4);
+        for (let i = 0; i < nb; i++) {
+          const th = Math.min(3, 2 + ((i * 7 + 3) % 3 === 0 ? 1 : 0) + (i % 2)), u = x0 + i * 6.4 + 0.15;
+          for (let t = 0; t < th; t++) { const o = rectUV(u, u + 6.1, hw - 8.1, hw - 5.7, 0, 2.5 + 0.1 * 0, 'shipcont', 'container'); o.gy = DK + t * 2.6; o.color = pick([0x9a5444, 0x52708c, 0x5d7754, 0xb09a5e, 0xa8402e, 0x3f6f8a, 0xd0d0c8, 0x7a4b8c]); }
+          ship.bays.push(th);
+        }
+        const wc = W(uc + L / 2 - 5.5, hw - 5.1); const wo = addRect(wc.x - 0.8, wc.y - 0.8, 1.6, 1.6, 0, 0.8, 'winch', 'concrete'); wo.gy = DK;
+      }
       if (full) {
-        D.wh = rectUV(-25, -5, hw + 13, hw + 25, 0, 7, 'wall', 'dockw'); D.wh.u0 = -25; D.wh.u1 = -5; D.wh.v0 = hw + 13; D.wh.v1 = hw + 25;
+        // port terminal: an enterable hall with a wide door facing the quay
+        const bb = aabb(-28, -4, hw + 12, hw + 26);
+        addBuilding(bb.x, bb.y, bb.w, bb.h, 'dockhall', { front: faceOf(-nr.x, -nr.y), mat: 'wall', neon: 0 });
+        D.hall = inBuilding(buildings[buildings.length - 1], 0.5); D.hall.keep = true;
+        D.wh = { u0: -28, u1: -4, v0: hw + 12, v1: hw + 26, gy: 0.5 };
         D.tower = rectUV(9, 11.4, hw + 14, hw + 16.4, 0, 14, 'wall', 'dockw');
         for (let k = 0; k < 4; k++) {
           const u = 15 + (k % 2) * 6.6, v = hw + 11 + Math.floor(k / 2) * 2.7;
@@ -324,6 +359,42 @@ function genDetails() {
       const o = addObs({ kind: 'circle', x, y, r: 1.7, base: 0, ht: 19, type: 'lighthouse' });
       areaDeco.light = o; areas.push({ name: 'MERCU SUAR', x, y, r: 26 });
     }
+  }
+  // ---- station access roads: a street that runs straight to the foot of each station's stairs ----
+  for (const st of rail.stations) {
+    const f = railAt(st.s), sx = -f.dy * st.side, sy = f.dx * st.side, run = st.run || 24;
+    const P0 = { x: f.x - f.dx * (20 + run + 2) + sx * 4.3, y: f.y - f.dy * (20 + run + 2) + sy * 4.3 };
+    const P1 = { x: P0.x - f.dx * 16 + sx * 4, y: P0.y - f.dy * 16 + sy * 4 };
+    const cands = [];
+    for (const r of roads) { if (r.estate || r.access) continue; for (let k = 0; k < r.pts.length; k += 3) { const p = r.pts[k], dd = Math.hypot(p.x - P1.x, p.y - P1.y); if (dd > 18 && dd < 200) cands.push({ p, dd }); } }
+    cands.sort((a, b) => a.dd - b.dd);
+    st.access = false; st.why = { n: cands.length, river: 0, isl: 0, est: 0, bld: 0, rail: 0, br: 0 };
+    for (const c of cands.slice(0, 120)) {
+      const mid = { x: (P1.x + c.p.x) / 2, y: (P1.y + c.p.y) / 2 }, pts = splinePts([P0, P1, mid, { x: c.p.x, y: c.p.y }], false, 4);
+      let ok = true; const hit = new Set();
+      for (let k = 0; k < pts.length && ok; k += 2) {
+        const p = pts[k];
+        const W_ = st.why;
+        if (riverD(p.x, p.y) < 9) { ok = false; W_.river++; } else if (islandD(p.x, p.y) < 8) { ok = false; W_.isl++; } else if (inEstate(p.x, p.y, 8)) { ok = false; W_.est++; } else { for (const b of buildings) { const m = (b.station || b.estate || b.keep) ? 2.5 : 5; if (p.x > b.x - m && p.x < b.x + b.w + m && p.y > b.y - m && p.y < b.y + b.h + m) { if (b.estate || b.keep || (b.station && k >= 8)) { ok = false; W_.bld++; } else if (!b.station) hit.add(b); } } if (hit.size > 14) { ok = false; W_.bld++; } }
+        if (!ok) { }
+        else if (false) { }
+        else if (k >= 14 && railDist(p.x, p.y) < 8) { ok = false; W_.rail++; }
+        else if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 15 * 15))) { ok = false; W_.br++; }
+      }
+      if (!ok) continue;
+      for (const b of hit) {   // knock down the few houses that stand in the way of the new street
+        const dead = new Set(b.obs); obstacles = obstacles.filter((o) => !dead.has(o));
+        for (const wn of b.wins) { const i = buildings.windows.indexOf(wn); if (i >= 0) buildings.windows.splice(i, 1); }
+        buildings.splice(buildings.indexOf(b), 1);
+      }
+      roads.push(finishPath({ pts, w: 8, closed: false, access: true })); buildRoadGrid();
+      for (let k = 0; k < pts.length; k += 3) clearArea(pts[k].x, pts[k].y, 9);
+      for (let k = 0; k < pts.length; k += 2) { const p = pts[k], x0 = Math.floor((p.x - 14) / HM_STEP), x1 = Math.ceil((p.x + 14) / HM_STEP), y0 = Math.floor((p.y - 14) / HM_STEP), y1 = Math.ceil((p.y + 14) / HM_STEP);
+        for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) { if (ix < 0 || iy < 0 || ix >= HM_N || iy >= HM_N) continue; const x = ix * HM_STEP, y = iy * HM_STEP; if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, x, y) < 144))) continue; hmNode(ix, iy); } }
+      st.access = true; stationStairs(st); break;
+    }
+    // plaza in front of the hall
+    st.plaza = { x: st.bld.x + st.bld.w / 2, y: st.bld.y + st.bld.h / 2, w: st.bld.w + 8, h: st.bld.h + 8 };
   }
   // ---- road signs ----
   for (const r of roads) {
@@ -482,25 +553,20 @@ function buildDetailMeshes(group) {
       box(g, neon, L * 0.78, 0.07, 0.09, -L * 0.04, top + 0.06, wd / 2 - 0.12, false); box(g, neon, L * 0.78, 0.07, 0.09, -L * 0.04, top + 0.06, -wd / 2 + 0.12, false);
       box(g, whiteM, L * 0.7, 0.18, 0.05, -L * 0.04, 0.5, wd / 2 + 0.01, false); box(g, whiteM, L * 0.7, 0.18, 0.05, -L * 0.04, 0.5, -wd / 2 - 0.01, false);   // load line
       if (o.big) {
-        // stern superstructure: three tiers, dark bridge windows, funnel, radar mast
-        const sx = -L / 2 + 4.2;
-        box(g, whiteM, 6.4, 2.6, wd * 0.86, sx, top + 1.3, 0); box(g, whiteM, 5.0, 2.3, wd * 0.78, sx, top + 3.75, 0);
-        box(g, whiteM, 3.4, 1.9, wd * 0.96, sx + 0.2, top + 5.85, 0);
-        box(g, glassM, 3.5, 0.8, wd * 0.97, sx + 0.25, top + 5.95, 0, false);
-        for (const zz of [-1, 1]) for (let k = 0; k < 4; k++) box(g, glassM, 0.9, 0.5, 0.05, sx - 2.1 + k * 1.45, top + 1.5, zz * wd * 0.43, false);
-        box(g, neon, 3.6, 0.07, wd * 0.98, sx + 0.2, top + 6.85, 0, false);
-        const fn = new T.Mesh(GEO.cyl, std({ color: 0xcf3b2f, roughness: 0.6 })); fn.scale.set(1.5, 3.0, 1.5); fn.position.set(sx - 2.2, top + 6.0, 0); fn.castShadow = true; g.add(fn);
-        const fb = new T.Mesh(GEO.cyl, neon); fb.scale.set(1.56, 0.22, 1.56); fb.position.set(sx - 2.2, top + 6.5, 0); g.add(fb);
-        const mast = new T.Mesh(GEO.cyl, MAT.metal); mast.scale.set(0.12, 3.2, 0.12); mast.position.set(sx + 0.3, top + 8.4, 0); g.add(mast);
-        box(g, darkM, 0.2, 0.15, 2.4, sx + 0.3, top + 9.7, 0, false);
-        // bow: anchor winch, mooring posts
-        box(g, darkM, 1.6, 0.8, 1.6, L / 2 - 5.5, top + 0.4, 0); box(g, whiteM, 0.5, 1.4, 0.5, L / 2 - 8.5, top + 0.7, 0);
-        // container bays: 2 across, 2 to 3 high
-        const spots = [], nb = Math.floor((L - 16) / 6.4), x0 = -L / 2 + 9.5;
-        for (let i = 0; i < nb; i++) for (const zz of [-1, 1]) { const th = 2 + ((i * 7 + (zz > 0 ? 3 : 0)) % 3 === 0 ? 1 : 0) + (i % 2); for (let t = 0; t < Math.min(3, th); t++) spots.push({ x: x0 + i * 6.4 + 3.05, y: top + 1.3 + t * 2.6, z: zz * 1.3, c: contCols[(i * 3 + t * 5 + (zz > 0 ? 2 : 0)) % contCols.length] }); }
-        const im = new T.InstancedMesh(GEO.box, MAT.container, spots.length), dm = new T.Object3D();
-        spots.forEach((p, k) => { dm.position.set(p.x, p.y, p.z); dm.rotation.set(0, 0, 0); dm.scale.set(6.1, 2.5, 2.4); dm.updateMatrix(); im.setMatrixAt(k, dm.matrix); im.setColorAt(k, p.c); });
-        im.castShadow = true; g.add(im);
+        // stern superstructure: the enterable deckhouse (real walls) with two bridge tiers above it, funnel and radar mast
+        const sx = -L / 2 + 4.2, zq = o.zq || 1, zc = -zq * 0.7, UP = 0.95;
+        box(g, whiteM, 5.0, 2.0, 4.4, sx, top + 3.2 + 0.55 + UP, zc); box(g, whiteM, 3.4, 1.9, 4.0, sx + 0.2, top + 5.2 + UP, zc);
+        box(g, glassM, 3.5, 0.8, 4.05, sx + 0.25, top + 5.4 + UP, zc, false);
+        box(g, neon, 3.6, 0.07, 4.05, sx + 0.2, top + 6.2 + UP, zc, false);
+        const fn = new T.Mesh(GEO.cyl, std({ color: 0xcf3b2f, roughness: 0.6 })); fn.scale.set(1.5, 3.0, 1.5); fn.position.set(sx - 2.2, top + 5.4 + UP, zc); fn.castShadow = true; g.add(fn);
+        const fb = new T.Mesh(GEO.cyl, neon); fb.scale.set(1.56, 0.22, 1.56); fb.position.set(sx - 2.2, top + 5.9 + UP, zc); g.add(fb);
+        const mast = new T.Mesh(GEO.cyl, MAT.metal); mast.scale.set(0.12, 3.2, 0.12); mast.position.set(sx + 0.3, top + 7.8 + UP, zc); g.add(mast);
+        box(g, darkM, 0.2, 0.15, 2.4, sx + 0.3, top + 9.1 + UP, zc, false);
+        // bow: anchor winch, mooring post, deck lamps
+        box(g, darkM, 1.6, 0.8, 1.6, L / 2 - 5.5, top + 0.4, 0); box(g, whiteM, 0.5, 1.4, 0.5, L / 2 - 8.5, top + 0.7, zq * 2.4);
+        for (let k = 0; k < 4; k++) { const lx = -L / 2 + 12 + k * 12; box(g, MAT.metal, 0.12, 3.0, 0.12, lx, top + 1.5, zq * 2.9); box(g, neon, 0.5, 0.12, 0.3, lx, top + 3.05, zq * 2.9, false); }
+        // deck railing on the quay side
+        box(g, neon, L * 0.9, 0.05, 0.05, -L * 0.04, top + 1.0, zq * (wd / 2 - 0.2), false);
       } else {
         // tug: wheelhouse, funnel, fender
         box(g, whiteM, 3.0, 1.7, wd * 0.8, -L * 0.1, top + 0.85, 0); box(g, glassM, 3.1, 0.5, wd * 0.82, -L * 0.1, top + 1.2, 0, false);
@@ -512,15 +578,15 @@ function buildDetailMeshes(group) {
     // warehouse: dark metal hall with a solar roof, neon bands, a lit sign facing the river
     if (K.wh) {
       const w = K.wh, cu = (w.u0 + w.u1) / 2, cv = (w.v0 + w.v1) / 2, lu = w.u1 - w.u0, lv = w.v1 - w.v0, p = Wp(cu, cv), z = sz(lu, lv, 7);
-      box(group, darkM, z[0], z[1], z[2], p.x, w.gy + 3.5, p.y);
-      const rf = sz(lu + 0.5, lv + 0.5, 0.3); box(group, std({ color: 0x1a2d4a, roughness: 0.3, metalness: 0.6 }), rf[0], rf[1], rf[2], p.x, w.gy + 7.15, p.y, false);
-      for (const yy of [1.2, 6.6]) { const f = Wp(cu, w.v0 - 0.04), fz = sz(lu + 0.1, 0.1, 0.12); box(group, neon, fz[0], fz[1], fz[2], f.x, w.gy + yy, f.y, false); }
-      const dr = Wp(cu + 4, w.v0 - 0.05), dz = sz(8, 0.1, 4.6); box(group, glassM, dz[0], dz[1], dz[2], dr.x, w.gy + 2.3, dr.y, false);
+      // (the hall itself is a real building with walls, a door and an interior)
+      const bp = Wp(cu - 4, w.v0 - 0.2), bz = sz(12, 0.3, 2.6); box(group, darkM, bz[0], bz[1], bz[2], bp.x, w.gy + 4.7, bp.y);
+      const nf = Wp(cu - 4, w.v0 - 0.4), nz = sz(12.2, 0.1, 0.12); box(group, neon, nz[0], nz[1], nz[2], nf.x, w.gy + 3.45, nf.y, false);
+      const pr = Wp(cu, w.v0 - 1.6), pz = sz(5.6, 3.4, 0.2); box(group, std({ color: 0xe8eef2, roughness: 0.4 }), pz[0], pz[1], pz[2], pr.x, w.gy + 3.45, pr.y);   // entrance canopy
       const cv2 = document.createElement('canvas'); cv2.width = 512; cv2.height = 96; const g2 = cv2.getContext('2d');
       g2.fillStyle = '#06141d'; g2.fillRect(0, 0, 512, 96); g2.strokeStyle = '#74d6f5'; g2.lineWidth = 5; g2.strokeRect(5, 5, 502, 86);
       g2.fillStyle = '#74d6f5'; g2.font = 'bold 46px sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('PELABUHAN SUNGAI', 256, 50);
       const sg = new T.Mesh(new T.PlaneGeometry(10, 1.9), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv2) }));
-      const sp = Wp(cu - 4, w.v0 - 0.1); sg.position.set(sp.x, w.gy + 5.0, sp.y); sg.rotation.y = Math.atan2(-nr.x, -nr.y); group.add(sg);
+      const sp = Wp(cu - 4, w.v0 - 0.5); sg.position.set(sp.x, w.gy + 4.7, sp.y); sg.rotation.y = Math.atan2(-nr.x, -nr.y); group.add(sg);
     }
     // control tower: slim shaft, glass cab with neon ring, antenna
     if (K.tower) {
@@ -548,6 +614,31 @@ function buildDetailMeshes(group) {
       bx(darkM, 2.4, 1.2, 1.5, -9, 16.9, 0);
       if (c.hang) { bx(MAT.metal, 0.06, 2.4, 0.06, -9.8, 14.4, 0.5, false); bx(MAT.metal, 0.06, 2.4, 0.06, -9.8, 14.4, -0.5, false); bx(darkM, 6.2, 0.35, 2.5, -9.8, 13.1, 0); bx(std({ color: 0xb09a5e, roughness: 0.6 }), 6.1, 2.4, 2.4, -9.8, 11.7, 0); }
       group.add(g);
+    }
+  }
+  // station halls: glass atrium on the roof, entrance canopy with columns, plaza and a big lit name sign
+  if (typeof rail !== 'undefined' && rail && rail.stations) {
+    const plazaM = std({ color: 0xb9bfc3, roughness: 0.85 }), glassS = std({ color: 0x16303f, roughness: 0.12, metalness: 0.7, emissive: 0x0c3a4d }), whiteS = std({ color: 0xeef2f4, roughness: 0.45, metalness: 0.2 });
+    const bx = (m, sx, sy, sz, px, py, pz, sh) => { const k = new T.Mesh(GEO.box, m); k.scale.set(sx, sy, sz); k.position.set(px, py, pz); k.castShadow = sh !== false; group.add(k); return k; };
+    for (const st of rail.stations) {
+      const b = st.bld; if (!b || !st.big) continue;
+      const cx = b.x + b.w / 2, cz = b.y + b.h / 2, g = b.gz, F = st.front;
+      bx(plazaM, b.w + 9, 0.1, b.h + 9, cx, g - 0.05, cz, false);
+      bx(glassS, b.w * 0.62, 3.2, b.h * 0.5, cx, g + 3.5 + 1.6, cz);
+      bx(MAT.neonCyan, b.w * 0.64, 0.08, b.h * 0.52, cx, g + 6.75, cz, false);
+      bx(whiteS, b.w * 0.66, 0.3, b.h * 0.56, cx, g + 6.95, cz);
+      // entrance canopy on the rail side, held by two columns
+      const horiz = F === 'n' || F === 's', sg = F === 'n' || F === 'w' ? -1 : 1;
+      const fx = horiz ? cx : (sg < 0 ? b.x : b.x + b.w), fz = horiz ? (sg < 0 ? b.y : b.y + b.h) : cz;
+      const ox = horiz ? 0 : sg * 2.4, oz = horiz ? sg * 2.4 : 0;
+      bx(whiteS, horiz ? 9 : 4.8, 0.3, horiz ? 4.8 : 9, fx + ox, g + 3.9, fz + oz);
+      bx(MAT.neonCyan, horiz ? 9 : 0.1, 0.08, horiz ? 0.1 : 9, fx + ox * 1.95, g + 3.72, fz + oz * 1.95, false);
+      for (const q of [-3.8, 3.8]) bx(MAT.metal, 0.3, 3.9, 0.3, fx + (horiz ? q : sg * 4.5), g + 1.95, fz + (horiz ? sg * 4.5 : q));
+      // name sign on top, readable from both sides
+      const sgn = new T.Mesh(new T.PlaneGeometry(14, 2.0), new T.MeshBasicMaterial({ map: stationSign(st.name), transparent: true }));
+      sgn.position.set(horiz ? cx : fx + sg * 0.4, g + 8.2, horiz ? fz + sg * 0.4 : cz); if (horiz) sgn.rotation.y = sg < 0 ? Math.PI : 0; else sgn.rotation.y = sg < 0 ? -Math.PI / 2 : Math.PI / 2;
+      group.add(sgn);
+      const pst = bx(MAT.metal, 0.2, 2.4, 0.2, horiz ? cx - 5 : fx, g + 7.8, horiz ? fz : cz - 5, false); void pst;
     }
   }
   // housing estate: sidewalks, plazas, fountain, gate

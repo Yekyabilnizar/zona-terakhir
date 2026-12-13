@@ -386,12 +386,17 @@ function addBuilding(x, y, w, h, style, opt) {
   buildings.push({ x, y, w, h, mat, station: style === 'station', estate: style === 'estate', neon: opt && opt.neon !== undefined ? opt.neon : randi(0, 2), obs: obstacles.slice(s0), wins: buildings.windows.slice(w0) });
 }
 // the island is the same every round: all map generation runs on a fixed-seed random stream
-const MAP_SEED = 8;
+const MAP_SEED = 9;
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function generateMap() {
   const real = Math.random;
   Math.random = mulberry32(typeof window !== 'undefined' && window.MAP_SEED !== undefined ? window.MAP_SEED : MAP_SEED);
   try { generateMapRaw(); } finally { Math.random = real; }
+}
+function stationStairs(st) {
+  const f = railAt(st.s), sx = -f.dy * st.side, sy = f.dx * st.side, gAt = (lx) => hAt(f.x + f.dx * lx + sx * 4.3, f.y + f.dy * lx + sy * 4.3);
+  let run = 16; for (let k = 0; k < 4; k++) run = clamp((f.h - gAt(-20 - run)) / 0.36, 12, 36);
+  st.run = run; st.g0 = gAt(-20 - run);
 }
 function generateMapRaw() {
   obstacles = []; buildings = []; buildings.windows = []; bushes = []; loot = []; roads = []; cars = []; HM = null;
@@ -400,15 +405,23 @@ function generateMapRaw() {
   genRail();
   const overlaps = (x, y, w, h, m) => buildings.some((b) => x < b.x + b.w + m && x + w + m > b.x && y < b.y + b.h + m && y + h + m > b.y);
   const nearRail = (x, y, w, h, m) => railDist(x + w / 2, y + h / 2) < Math.hypot(w, h) / 2 + m;
-  // two train stations beside the elevated line
+  // two train stations beside the elevated line: a big hall next to the stairs, with a lobby
   for (const frac of [0.12, 0.62]) {
-    for (let k = 0; k < 30; k++) {
-      const s = rail.len * (frac + k * 0.006), p = pathAt(rail, s), side = k % 2 ? -1 : 1;
-      const cx = p.x - p.dy * 13 * side, cy = p.y + p.dx * 13 * side, w = 22, h = 12;
+    for (let k = 0; k < 260; k++) {
+      const big = k < 160, kk = big ? k : k - 160, s = rail.len * (frac + Math.floor(kk / 2) * 0.004), side = kk % 2 ? -1 : 1;
+      const w = big ? 38 : 22, h = big ? 18 : 12, pb = pathAt(rail, big ? s - 36 : s);
+      const cx = pb.x - pb.dy * (big ? 20 : 13) * side, cy = pb.y + pb.dx * (big ? 20 : 13) * side;
       const x = cx - w / 2, y = cy - h / 2;
-      if (rectHitsRoad(x, y, w, h, 3) || overlaps(x, y, w, h, 8) || rectNearRiver(x, y, w, h, 12)) continue;
-      addBuilding(x, y, w, h, 'station');
-      rail.stations.push({ s, x: cx, y: cy, side, name: frac < 0.5 ? 'STASIUN UTARA' : 'STASIUN SELATAN' });
+      if (rectHitsRoad(x, y, w, h, big ? 2 : 3) || overlaps(x, y, w, h, 8) || rectNearRiver(x, y, w, h, big ? 8 : 12) || islandD(cx, cy) < 25) continue;
+      let clash = false;   // keep the hall off the stairs and the platform
+      for (let lx = big ? -62 : -22; lx <= 22 && !clash; lx += 4) {
+        const p = pathAt(rail, s + lx), lat = lx < -20 ? 4.3 : 6.6, px = p.x - p.dy * lat * side, py = p.y + p.dx * lat * side;
+        if (px > x - 1.5 && px < x + w + 1.5 && py > y - 1.5 && py < y + h + 1.5 && px > x - 1.5 && px < x + w + 1.5) clash = true;
+      }
+      if (clash) continue;
+      const vx = pb.x - cx, vy = pb.y - cy, front = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'w' : 'e') : (vy < 0 ? 'n' : 's');
+      addBuilding(x, y, w, h, 'station', { front, neon: 0 });
+      rail.stations.push({ s, x: cx, y: cy, side, big, front, name: frac < 0.5 ? 'STASIUN UTARA' : 'STASIUN SELATAN', bld: buildings[buildings.length - 1] });
       break;
     }
   }
@@ -416,17 +429,31 @@ function generateMapRaw() {
   genEstate();
   // futuristic towers in the middle of the island (solid, not enterable)
   let tries = 0;
-  while (buildings.filter((b) => b.tower).length < Math.round(5 * SQK) && tries++ < 600) {
-    const w = rand(10, 15), h = rand(10, 15), a = rand(0, Math.PI * 2), r = rand(20, 95) * SQK;
+  let nTow = 0;
+  while (nTow < Math.round(13 * SQK) && tries++ < 1500) {
+    const w = rand(10, 15), h = rand(10, 15), a = rand(0, Math.PI * 2), r = rand(18, 120) * SQK;
     const x = WORLD / 2 + Math.cos(a) * r - w / 2, y = WORLD / 2 + Math.sin(a) * r - h / 2;
-    if (rectHitsRoad(x, y, w, h, 5) || overlaps(x, y, w, h, 14) || nearRail(x, y, w, h, 8) || rectNearRiver(x, y, w, h, 12)) continue;
+    if (rectHitsRoad(x, y, w, h, 5) || overlaps(x, y, w, h, 9) || nearRail(x, y, w, h, 8) || rectNearRiver(x, y, w, h, 12) || inEstate(x + w / 2, y + h / 2, 20)) continue;
+    nTow++;
     const o = addRect(x, y, w, h, 0, rand(26, 48), 'tower', 'tower');
     const ant = addObs({ kind: 'circle', x: x + w / 2, y: y + h / 2, r: 0.25, base: o.ht, ht: o.ht + 6.3, type: 'antenna' });
     buildings.push({ x, y, w, h, tower: true, mat: 'tower', obs: [o, ant], wins: [] });
   }
+  // downtown: tightly packed blocks of enterable buildings along the central streets
+  tries = 0; let nDown = 0;
+  while (nDown < Math.round(70 * Math.sqrt(CNTK)) && tries++ < 5000) {
+    const w = rand(9, 15), h = rand(8, 12), q = randomRoadSpot();
+    if (Math.hypot(q.x - WORLD / 2, q.y - WORLD / 2) > 135 * SQK) continue;
+    const side = Math.random() < 0.5 ? -1 : 1, gap = q.r.w / 2 + rand(3.5, 6) + Math.max(w, h) / 2;
+    const x = q.x - q.dy * gap * side - w / 2, y = q.y + q.dx * gap * side - h / 2;
+    if (islandD(x, y) < 14 || rectHitsRoad(x, y, w, h, 2.5) || rectNearRiver(x, y, w, h, 10)) continue;
+    if (overlaps(x, y, w, h, 3.5) || nearRail(x, y, w, h, 8) || inEstate(x + w / 2, y + h / 2, Math.hypot(w, h) / 2 + 8)) continue;
+    if (flyBridge && flyBridge.reserve && Math.hypot(x + w / 2 - flyBridge.reserve.x, y + h / 2 - flyBridge.reserve.y) < 55) continue;
+    addBuilding(x, y, w, h); nDown++;
+  }
   // houses: most of them line the roads (towns), some scattered
   tries = 0;
-  while (buildings.length < Math.round(50 * CNTK) && tries++ < Math.round(4000 * CNTK)) {
+  while (buildings.length < Math.round(50 * CNTK) + nDown && tries++ < Math.round(4000 * CNTK)) {
     const w = rand(8, 16), h = rand(7, 12);
     let x, y;
     if (Math.random() < 0.75) {
@@ -450,9 +477,7 @@ function generateMapRaw() {
   // station canopy columns are solid
   for (const st of rail.stations) {
     // staircase: a gentle slope (about 20 degrees) from the ground up to the platform
-    { const f = railAt(st.s), sx = -f.dy * st.side, sy = f.dx * st.side, gAt = (lx) => hAt(f.x + f.dx * lx + sx * 4.3, f.y + f.dy * lx + sy * 4.3);
-      let run = 16; for (let k = 0; k < 4; k++) run = clamp((f.h - gAt(-20 - run)) / 0.36, 12, 36);
-      st.run = run; st.g0 = gAt(-20 - run); }
+    stationStairs(st);
     const p = railAt(st.s), nx = -p.dy * st.side, ny = p.dx * st.side;
     for (const lx of [-18, -6, 6, 18]) {
       const x = p.x + p.dx * lx + nx * 6, y = p.y + p.dy * lx + ny * 6, g = hAt(x, y);
