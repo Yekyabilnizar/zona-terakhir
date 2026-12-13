@@ -109,7 +109,7 @@ function updateCamera(dt) {
     let headX = f.x, headY = f.y, headH = gH(f) + eyeH(f) + 0.1;
     let dist = ads ? 1.6 : 3.2, sideOff = ads ? 0.55 : 0.7, up = ads ? 0.2 : 0.35;
     if (f.posture === 'prone') { dist = 2.6; up = 0.5; }
-    if (f.vehicle) { const c = f.vehicle; headX = c.x; headY = c.y; headH = hAt(c.x, c.y) + 1.8; dist = 7.5; sideOff = 0; up = 1.4; }
+    if (f.vehicle) { const c = f.vehicle; headX = c.x; headY = c.y; headH = hC(c, c.x, c.y) + 1.8; dist = 7.5; sideOff = 0; up = 1.4; }
     if (f.drop === 'plane' && drop) { const p = planePos(); headX = p.x; headY = p.y; headH = PLANE_ALT + 2; dist = 34; sideOff = 0; up = 7; }
     else if (f.drop) { dist = 6.5; sideOff = 0; up = 1.6; }
     let t = 1;

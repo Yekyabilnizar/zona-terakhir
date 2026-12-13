@@ -341,7 +341,7 @@ function collide(e) {
       if (dd < m * m) { if (dd > 1e-6) { const d = Math.sqrt(dd); e.x = o.x + (dx / d) * m; e.y = o.y + (dy / d) * m; } else e.x = o.x + m; }
     } else collideRect(e, o);
   }
-  for (const c of cars) if (gH(e) - hAt(c.x, c.y) < 1.4) collideWithCar(e, c);
+  for (const c of cars) { const ch = hC(c, c.x, c.y), f = gH(e); if (f - ch < 1.4 && ch - f < 1.6) collideWithCar(e, c); }
   collideElevated(e);
 }
 function move(e, mx, my, dt) {

@@ -130,7 +130,7 @@ function syncFx() {
     for (let i = 0; i < 25 && s < 200; i++) {
       const ph = (t * 0.4 + i / 25) % 1;
       smokePos[s * 3] = c.x + Math.sin(i * 7.1 + t) * (0.4 + ph * 1.5);
-      smokePos[s * 3 + 1] = hAt(c.x, c.y) + 1.2 + ph * 7;
+      smokePos[s * 3 + 1] = hC(c, c.x, c.y) + 1.2 + ph * 7;
       smokePos[s * 3 + 2] = c.y + Math.cos(i * 3.3 + t) * (0.4 + ph * 1.5);
       s++;
     }

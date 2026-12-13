@@ -47,6 +47,7 @@ function nearestCar(e, r) {
   for (const c of cars) {
     if (c.wreck || c.driver) continue;
     if (d2(e.x, e.y, c.x, c.y) > 100) continue;
+    if (Math.abs(gH(e) - hC(c, c.x, c.y)) > 2) continue;   // not a car on the deck above you (or the road below)
     const d = carDist(e, c);
     if (d < bd) { bd = d; best = c; }
   }
@@ -54,7 +55,9 @@ function nearestCar(e, r) {
 }
 function enterVehicle(e, c) {
   if (!c || c.wreck || c.driver || e.vehicle) return;
-  c.driver = e; e.vehicle = c; e.posture = 'sit'; e.ads = false; e.reloadT = 0; e.healT = 0; e.sprinting = false;
+  // the car keeps the level it stands on (deck or the road below); the driver sits in it with no extra lift
+  if (c.zr === undefined) c.zr = hLay(c.x, c.y, gH(e));
+  c.driver = e; e.vehicle = c; e.posture = 'sit'; e.ads = false; e.reloadT = 0; e.healT = 0; e.sprinting = false; e.jy = 0; e.jv = 0;
   c.speed = 0; c.vx = 0; c.vy = 0;
   sfx('door', c.x, c.y);
   if (e.isPlayer) { e.angle = c.angle; pitch = -0.12; lastLookT = 0; startEngine(); announce(isTouch ? 'Tahan GAS untuk jalan, ◀ ▶ untuk belok' : 'W gas · S rem/mundur · A/D belok · F turun'); }
@@ -66,10 +69,13 @@ function exitVehicle(e, force) {
   c.driver = null; e.vehicle = null; e.posture = 'stand';
   const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
   const sides = [[-fy, fx], [fy, -fx], [-fx, -fy], [fx, fy]];
+  // step out on the car's own level (a flyover deck stays a deck, the road underneath stays the road)
+  let lv = hC(c, c.x, c.y);
   for (const [sx, sy] of sides) {
-    const x = c.x + sx * 2.1, y = c.y + sy * 2.1;
-    if (!blocked3(x, y, hAt(x, y) + 0.5) && x > 1 && y > 1 && x < WORLD - 1 && y < WORLD - 1) { e.x = x; e.y = y; break; }
+    const x = c.x + sx * 2.1, y = c.y + sy * 2.1, h = hC(c, x, y);
+    if (Math.abs(h - lv) < 1.2 && !blocked3(x, y, h + 0.5) && x > 1 && y > 1 && x < WORLD - 1 && y < WORLD - 1) { e.x = x; e.y = y; lv = h; break; }
   }
+  e.jy = Math.max(0, lv - hAt(e.x, e.y)); e.jv = 0; e.zAbs = hAt(e.x, e.y) + e.jy; e.zx = e.x; e.zy = e.y;
   if (Math.abs(c.speed) > 3) damage(e, Math.abs(c.speed) * 2, null);
   sfx('door', c.x, c.y);
   if (e.isPlayer) {
@@ -218,7 +224,7 @@ function updateCars(dt) {
         }
       }
     }
-    if (d) { d.x = c.x - nfx * 0.2 + nfy * 0.42; d.y = c.y - nfy * 0.2 - nfx * 0.42; d.jy = 0.25 + hC(c, c.x, c.y) - hAt(d.x, d.y); d.zAbs = undefined; d.moving = false; d.spd = 0; d.vx = c.vx; d.vy = c.vy; }
+    if (d) { d.x = c.x - nfx * 0.2 + nfy * 0.42; d.y = c.y - nfy * 0.2 - nfx * 0.42; d.jy = 0.25 + hC(c, c.x, c.y) - hLay(d.x, d.y, c.zr); /* gH() already puts a driver on the car's level */ d.zAbs = undefined; d.moving = false; d.spd = 0; d.vx = c.vx; d.vy = c.vy; }
     c.wheelRot += c.speed * dt / 0.38;
   }
 }

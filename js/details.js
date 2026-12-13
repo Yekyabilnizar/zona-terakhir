@@ -410,13 +410,26 @@ function genDetails() {
       const W = (lx, lz) => ({ x: f2.x + f2.dx * lx - f2.dy * st.side * lz, y: f2.y + f2.dy * lx + f2.dx * st.side * lz });
       const A = { x: sd.x + sd.dx * 0.2, y: sd.y + sd.dy * 0.2 }, aL = stationLocal(st, A.x, A.y);
       const lxB = [-12, 0, 12].reduce((m, v) => (Math.abs(v - aL.lx) < Math.abs(m - aL.lx) ? v : m), -12);
-      const C = W(aL.lx, 8.6), B = W(lxB, 8.6), E = W(lxB, 5.4);   // straight out of the door, along the track, then onto the platform
+      const lzW = clamp(aL.lz - 1.2, 7.3, 8.6), C = W(aL.lx, lzW), B = W(lxB, lzW), E = W(lxB, 5.4);   // the walk runs just clear of the hall's front wall and the stair rail   // straight out of the door, along the track, then onto the platform
       st.sky = { ax: A.x, ay: A.y, Jx: E.x, Jy: E.y, lvl, ph, segs: [{ a: A, b: C, h0: lvl, h1: lvl }, { a: C, b: B, h0: lvl, h1: ph }, { a: B, b: E, h0: ph, h1: ph }], pts: [] };
       for (const sg of st.sky.segs) {
         const L = Math.hypot(sg.b.x - sg.a.x, sg.b.y - sg.a.y), n = Math.max(2, Math.ceil(L / 0.8));
         for (let k = 0; k <= n; k++) {
           const t = k / n, x = lerp(sg.a.x, sg.b.x, t), y = lerp(sg.a.y, sg.b.y, t), top = lerp(sg.h0, sg.h1, t);
-          const o = addRect(x - 1.2, y - 1.2, 2.4, 2.4, top - b.gz - 0.55, top - b.gz, 'skywalk', 'skyw'); o.gy = b.gz; st.sky.pts.push({ x, y, h: top });
+          const o = addRect(x - 1.0, y - 1.0, 2.0, 2.0, top - b.gz - 0.55, top - b.gz, 'skywalk', 'skyw'); o.gy = b.gz; st.sky.pts.push({ x, y, h: top });
+          const rf = addRect(x - 1.0, y - 1.0, 2.0, 2.0, top - b.gz + 2.32, top - b.gz + 2.52, 'skywalk', 'skyw'); rf.gy = b.gz;   // glass roof
+        }
+      }
+      // glass side walls: solid posts every 0.35 m along both edges, left open where another part of the walk joins and onto the platform
+      const segs = st.sky.segs, dSeg = (x, y, sg) => { const vx = sg.b.x - sg.a.x, vy = sg.b.y - sg.a.y, l2 = vx * vx + vy * vy || 1, t = clamp(((x - sg.a.x) * vx + (y - sg.a.y) * vy) / l2, 0, 1); return Math.hypot(x - sg.a.x - vx * t, y - sg.a.y - vy * t); };
+      for (const sg of segs) {
+        const L = Math.hypot(sg.b.x - sg.a.x, sg.b.y - sg.a.y), ux = (sg.b.x - sg.a.x) / L, uy = (sg.b.y - sg.a.y) / L, n = Math.ceil(L / 0.35);
+        for (let k = 0; k <= n; k++) for (const sd of [-1, 1]) {
+          const t = k / n, x = lerp(sg.a.x, sg.b.x, t) - uy * sd * 1.38, y = lerp(sg.a.y, sg.b.y, t) + ux * sd * 1.38, top = lerp(sg.h0, sg.h1, t);
+          if (segs.some((o) => o !== sg && dSeg(x, y, o) < 1.3)) continue;
+          if (Math.hypot(x - sd.x, y - sd.y) < 1.0) continue;   // keep the door itself open
+          if (stationLocal(st, x, y).lz < 6.5 && Math.abs(stationLocal(st, x, y).lx) < 20.5) continue;   // the platform end stays open
+          const w = addRect(x - 0.15, y - 0.15, 0.3, 0.3, top - b.gz - 0.1, top - b.gz + 2.4, 'skywall', 'skyw'); w.gy = b.gz;
         }
       }
     }
@@ -646,7 +659,7 @@ function buildDetailMeshes(group) {
   }
   // station halls: glass atrium on the roof, entrance canopy with columns, plaza and a big lit name sign
   if (typeof rail !== 'undefined' && rail && rail.stations) {
-    const plazaM = std({ color: 0xb9bfc3, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), glassS = std({ color: 0x16303f, roughness: 0.12, metalness: 0.7, emissive: 0x0c3a4d }), whiteS = std({ color: 0xeef2f4, roughness: 0.45, metalness: 0.2 });
+    const clearG = new T.MeshStandardMaterial({ color: 0xbfe9f5, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.18, depthWrite: false, side: T.DoubleSide }), plazaM = std({ color: 0xb9bfc3, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), glassS = std({ color: 0x16303f, roughness: 0.12, metalness: 0.7, emissive: 0x0c3a4d }), whiteS = std({ color: 0xeef2f4, roughness: 0.45, metalness: 0.2 });
     const bx = (m, sx, sy, sz, px, py, pz, sh) => { const k = new T.Mesh(GEO.box, m); k.scale.set(sx, sy, sz); k.position.set(px, py, pz); k.castShadow = sh !== false; group.add(k); return k; };
     for (const st of rail.stations) {
       const b = st.bld; if (!b || !st.big) continue;
@@ -670,9 +683,13 @@ function buildDetailMeshes(group) {
           const sw = new T.Group(); sw.position.set(mx, my, mz); sw.rotation.set(0, yaw, pitch); group.add(sw);
           const sb = (m, sx, sy, sz, px, py, pz, sh) => { const q = new T.Mesh(GEO.box, m); q.scale.set(sx, sy, sz); q.position.set(px, py, pz); q.castShadow = sh !== false; sw.add(q); return q; };
           sb(whiteS, L, 0.5, 2.8, 0, -0.27, 0);                        // deck
-          for (const z of [-1.35, 1.35]) { sb(glassS, L, 2.3, 0.08, 0, 1.15, z, false); sb(MAT.neonCyan, L, 0.06, 0.1, 0, 0.05, z, false); }
-          sb(whiteS, L + 0.3, 0.2, 3.2, 0, 2.42, 0);                   // roof
-          sb(MAT.neonCyan, L, 0.06, 0.12, 0, 2.29, 0, false);
+          for (const z of [-1.35, 1.35]) {
+            sb(clearG, L, 2.3, 0.06, 0, 1.15, z, false);               // clear glass side
+            sb(whiteS, L, 0.12, 0.14, 0, 2.36, z); sb(whiteS, L, 0.1, 0.12, 0, 1.05, z, false);   // top rail and handrail
+            sb(MAT.neonCyan, L, 0.06, 0.1, 0, 0.05, z, false);
+          }
+          sb(clearG, L, 0.06, 2.8, 0, 2.42, 0, false);                 // clear glass roof
+          for (let f = -L / 2; f <= L / 2 + 0.01; f += Math.max(1.5, L / Math.max(1, Math.round(L / 3)))) { sb(whiteS, 0.12, 0.12, 2.84, f, 2.42, 0, false); for (const z of [-1.35, 1.35]) sb(whiteS, 0.1, 2.3, 0.1, f, 1.15, z, false); }   // frame ribs
           if (i === 1) {   // pillars down to the ground (vertical in world space)
             const nP = Math.max(1, Math.floor(L0 / 7));
             for (let k = 1; k < nP; k++) { const t = k / nP, px = lerp(ax, sgm.b.x, t), pz = lerp(ay, sgm.b.y, t), top = lerp(sgm.h0, sgm.h1, t) - 0.55, gy = hAt(px, pz);
