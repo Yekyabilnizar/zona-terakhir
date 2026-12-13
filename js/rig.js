@@ -235,7 +235,7 @@ function poseRig(u, e, dt) {
   // distance LOD: far characters animate at a lower rate
   const dCam = Math.hypot(e.x - camera.position.x, e.y - camera.position.z);
   // the gear is small detail: drawn only for characters near the camera (saves draw calls on phones)
-  const gearOn = dCam < 50;
+  const gearOn = dCam < 50 || state === 'lobby';
   if (u.gear && u.gearOn !== gearOn) { u.gearOn = gearOn; for (const g of u.gear) g.visible = gearOn; }
   u.frameSkip = (u.frameSkip + 1) % (dCam > 90 ? 4 : dCam > 45 ? 2 : 1);
   if (u.frameSkip !== 0 && u.lastPosed) return;

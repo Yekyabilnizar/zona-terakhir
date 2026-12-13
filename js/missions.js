@@ -54,11 +54,11 @@ function renderMissions() {
     const def = MISSION_POOL.find((d) => d.id === q.id);
     const pct = Math.min(100, q.prog / q.goal * 100);
     const shown = def.key === 'time' ? `${Math.floor(q.prog / 60)}/${q.goal / 60} mnt` : `${q.prog}/${q.goal}`;
-    return `<div class="ms${q.done ? ' done' : ''}"><div class="msT"><span>${q.done ? '✔ ' : ''}${def.txt(q.goal)}</span><em>+${q.xp} XP</em></div><div class="msBar"><i style="width:${pct}%"></i></div><small>${shown}</small></div>`;
+    return `<div class="ms${q.done ? ' done' : ''}"><div class="msT"><span>${def.txt(q.goal)}</span><em>${q.done ? 'Selesai' : '+' + q.xp + ' XP'}</em></div><div class="msBar"><i style="width:${pct}%"></i></div><small>${shown}</small></div>`;
   }).join('');
   const b = $('#lbBonus');
   b.disabled = missions.bonus;
-  b.textContent = missions.bonus ? '✔ Hadiah harian sudah diambil' : '🎁 Ambil hadiah harian (+50 XP)';
+  b.querySelector('span').textContent = missions.bonus ? 'Hadiah harian sudah diambil' : 'Ambil hadiah harian (+50 XP)';
 }
 function claimDailyBonus() {
   missions = loadMissions();

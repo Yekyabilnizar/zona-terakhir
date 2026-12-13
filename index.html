@@ -68,17 +68,17 @@
     <div class="lbName"><span class="lvl" id="lbLvl">1</span><div><b id="lbPlayer">Pemain</b><small id="lbXp">0 / 100 XP</small><div class="xpbar"><i id="lbXpBar"></i></div></div></div>
     <div class="lbLogo"><div class="logoT">ZONA TERAKHIR</div><div class="logoS">Bertahan sampai yang terakhir</div></div>
     <div class="lbBtns">
-      <button id="lbMusic" title="Musik">🎵</button>
-      <button id="lbHelp" title="Cara bermain">❔</button>
-      <button id="lbOpt">⚙ Opsi</button>
-      <button id="lbLogout">Keluar</button>
+      <button id="lbMusic" class="icoBtn" title="Musik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
+      <button id="lbHelp" class="icoBtn" title="Cara bermain"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4.1"/><circle cx="12" cy="17.6" r=".6" fill="currentColor"/></svg></button>
+      <button id="lbOpt" class="icoBtn wide" title="Pengaturan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Opsi</span></button>
+      <button id="lbLogout" class="icoBtn wide" title="Keluar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5"/><path d="M5 12h11"/></svg><span>Keluar</span></button>
     </div>
   </div>
   <div class="lbLeft">
     <div class="card">
       <div class="cardT">Misi harian</div>
       <div id="lbMissions"></div>
-      <button id="lbBonus" class="wideBtn bonus">🎁 Ambil hadiah harian (+50 XP)</button>
+      <button id="lbBonus" class="wideBtn bonus"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg><span>Ambil hadiah harian (+50 XP)</span></button>
     </div>
     <div class="card">
       <div class="cardT">Statistik</div>
@@ -92,10 +92,10 @@
   </div>
   <div class="lbTip"><span>TIPS</span><b id="lbTip"></b></div>
   <div class="lbRight">
-    <button id="lbLook" class="lookBtn">🎲 Ganti seragam</button>
+    <button id="lbLook" class="lookBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg><span>Ganti seragam</span></button>
     <div class="card">
       <div class="cardT">Mode</div>
-      <div class="mode">Solo · Pulau Berbukit · Terjun dari pesawat</div>
+      <div class="mode">Solo <i>·</i> Pulau Berbukit <i>·</i> Terjun dari pesawat</div>
       <div class="diff">
         <button data-diff="easy">Mudah</button>
         <button data-diff="normal" class="active">Normal</button>
