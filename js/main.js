@@ -316,7 +316,7 @@ function loop(now) {
     drawHUD();
     $('#tOpt').classList.toggle('hidden', state !== 'play');
     updateHtmlHud(dt);
-    $('#lockHint').classList.toggle('hidden', !(state === 'play' && !isTouch && !pointerLocked && !lockFailed && player && player.alive && !bagOpen));
+    $('#lockHint').classList.toggle('hidden', !(state === 'play' && !isTouch && !pointerLocked && player && player.alive && !bagOpen && !mapOpen));
     $('#rotate').classList.toggle('hidden', !(isTouch && innerHeight > innerWidth));
   } catch (err) {
     console.error(err);
@@ -325,15 +325,21 @@ function loop(now) {
 }
 
 // ---------- desktop input ----------
+// mouse lock: hides the cursor so the view can turn without limit. A failed or released lock is never permanent:
+// the next click (or closing the bag) asks again. Browsers refuse a new lock for about a second after Esc.
+let lastLockTry = -1e9;
 function requestLock() {
-  if (isTouch || lockFailed) return;
+  if (isTouch || pointerLocked || state !== 'play') return;
+  const now = performance.now();
+  if (now - lastLockTry < 1200) return;
+  lastLockTry = now;
   try {
     const r = glCanvas.requestPointerLock && glCanvas.requestPointerLock();
     if (r && r.catch) r.catch(() => { lockFailed = true; });
   } catch (e) { lockFailed = true; }
   setTimeout(() => { if (!pointerLocked && state === 'play') lockFailed = true; }, 900);
 }
-document.addEventListener('pointerlockchange', () => { pointerLocked = document.pointerLockElement === glCanvas; if (!pointerLocked) { mouse.down = false; adsHold = false; } });
+document.addEventListener('pointerlockchange', () => { pointerLocked = document.pointerLockElement === glCanvas; if (pointerLocked) lockFailed = false; else { mouse.down = false; adsHold = false; } });
 document.addEventListener('pointerlockerror', () => { lockFailed = true; });
 function interact() {
   if (!player.alive) return;
@@ -404,7 +410,7 @@ glCanvas.addEventListener('mousemove', (e) => {
 glCanvas.addEventListener('mousedown', (e) => {
   if (isTouch || state !== 'play') return;
   if (mapOpen) { mapOpen = false; return; }
-  if (!pointerLocked && !lockFailed) { requestLock(); return; }
+  if (!pointerLocked) { const first = !lockFailed; requestLock(); if (first) return; }   // fallback while the browser refuses: aim with the visible cursor, keep asking
   if (e.button === 0) { mouse.down = true; mouse.firedThisPress = false; }
   if (e.button === 2) { adsHold = true; mouse.rightDownT = performance.now(); }
 });

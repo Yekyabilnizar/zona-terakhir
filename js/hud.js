@@ -422,7 +422,9 @@ function renderBag() {
   }
 }
 function toggleBag(v) {
+  const was = bagOpen;
   bagOpen = v === undefined ? !bagOpen : v;
   $('#bag').classList.toggle('hidden', !bagOpen);
   if (bagOpen) { renderBag(); if (pointerLocked) document.exitPointerLock(); }
+  else if (was && typeof requestLock === 'function') requestLock();   // back to the game: hide the cursor again
 }
