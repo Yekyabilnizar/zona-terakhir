@@ -705,7 +705,9 @@ function buildPlane() {
   for (const sd of [-1, 1]) add(new T.CapsuleGeometry(0.42, 3.2, 4, 12), body, -1.5, -1.55, sd * 1.75, 0, 0, Math.PI / 2);
   const beacon = add(new T.SphereGeometry(0.16, 10, 8), new T.MeshBasicMaterial({ color: 0xff2a2a }), -3, 2.45, 0);
   g.userData.beacon = beacon;
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  // close the open ends (tail cone, nacelles) and draw every skin from both sides so nothing looks hollow from any angle
+  add(new T.SphereGeometry(0.9, 16, 10), body, -17.1, 1.25, 0, 0, 0, 0, 1, 1, 0.92);
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; if (o.material && !o.material.isMeshBasicMaterial) o.material.side = T.DoubleSide; } });
   return g;
 }
 function buildCar(kind, color) {

@@ -67,6 +67,14 @@ function trainCarLocal(car, x, y) {
 function carBase(car, lx) { return car.position.y + lx * Math.sin(car.rotation.z); }
 function trainDoorOpen(side) { return train && train.stopT > 0 && train.door > 0.6 && side === train.doorSide; }
 function nearDoor(lx, m) { return Math.abs(lx - TR.DOORS[0]) < TR.DOOR_HW - m || Math.abs(lx - TR.DOORS[1]) < TR.DOOR_HW - m; }
+function trainOver(x, y) {
+  if (!train) return false;
+  for (let i = 0; i < train.cars.length; i++) {
+    const car = train.cars[i], l = trainCarLocal(car, x, y);
+    if (Math.abs(l.lx) < CAR_LEN / 2 + CAR_GAP / 2 + 0.1 && Math.abs(l.ly) < TR.OUT_W) return true;
+  }
+  return false;
+}
 function trainSupport(x, y, maxH) {
   let best = -1e9;
   if (!train) return best;
@@ -123,7 +131,8 @@ function supportTop(x, y, maxH) {
   if (od !== null && od <= maxH && od > best) best = od;
   if (rail && railGrid) {
     const r = railNear(x, y);
-    if (r && r.d < 2.4 && r.h <= maxH) best = Math.max(best, r.h);
+    // inside a car the floor is the car's own floor: the deck under it can poke above it in a dip of the line
+    if (r && r.d < 2.4 && r.h <= maxH && !trainOver(x, y)) best = Math.max(best, r.h);
     best = Math.max(best, stationSupport(x, y, maxH), trainSupport(x, y, maxH));
   }
   return best;
@@ -136,6 +145,8 @@ function verticalMove(e, dt) {
   const nearO = overDeck(e.x, e.y, 7) !== null;
   if ((nearO || e.wasOver) && e.zAbs !== undefined && Math.abs(e.x - e.zx) + Math.abs(e.y - e.zy) < 3 && Math.abs(g0 + e.jy - e.zAbs) > 0.9) e.jy = Math.max(0, e.zAbs - g0);
   e.wasOver = nearO;
+  // inside a train car the ground far below changes under you as you walk: keep the absolute height instead
+  if (e.onCar && e.zAbs !== undefined && Math.abs(e.x - e.zx) + Math.abs(e.y - e.zy) < 3 && trainOver(e.x, e.y)) e.jy = Math.max(0, e.zAbs - g0);
   const feet = g0 + e.jy;
   const floor = supportTop(e.x, e.y, feet + STEP_UP) - g0;
   if (e.jv > 0 || e.jy > floor + 0.002) {
@@ -151,6 +162,7 @@ function verticalMove(e, dt) {
   } else { e.jy = floor; e.jv = 0; }
   e.air = e.jy - floor;
   e.zAbs = g0 + e.jy; e.zx = e.x; e.zy = e.y;
+  e.onCar = floor > 0.5 && trainOver(e.x, e.y);
 }
 // does this obstacle overlap the entity's body vertically?
 function overlapsBody(e, o) {

@@ -221,6 +221,7 @@ function syncTrain() {
     r.e.y = car.position.z + r.lx * Math.sin(a) + r.ly * Math.cos(a);
     r.e.angle -= car.rotation.y - r.yaw;
     r.e.jy = carBase(car, r.lx) + r.dh - hAt(r.e.x, r.e.y);
+    r.e.zAbs = carBase(car, r.lx) + r.dh; r.e.zx = r.e.x; r.e.zy = r.e.y;
   }
   // seated passengers ride in their seat; the view turns with the train
   if (entities) for (const e of entities) {

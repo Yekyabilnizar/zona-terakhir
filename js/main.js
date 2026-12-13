@@ -317,7 +317,10 @@ function loop(now) {
     drawHUD();
     $('#tOpt').classList.toggle('hidden', state !== 'play');
     updateHtmlHud(dt);
-    $('#lockHint').classList.toggle('hidden', !(state === 'play' && !isTouch && !pointerLocked && player && player.alive && !bagOpen && !mapOpen));
+    // the hint shows for a few seconds each time the mouse comes unlocked, then gets out of the way
+    const wantHint = state === 'play' && !isTouch && !pointerLocked && player && player.alive && !bagOpen && !mapOpen;
+    if (!wantHint) lockHintT = -1; else if (lockHintT < 0) lockHintT = performance.now();
+    $('#lockHint').classList.toggle('hidden', !wantHint || performance.now() - lockHintT > 4000);
     $('#rotate').classList.toggle('hidden', !(isTouch && innerHeight > innerWidth));
   } catch (err) {
     console.error(err);
@@ -329,6 +332,7 @@ function loop(now) {
 // mouse lock: hides the cursor so the view can turn without limit. A failed or released lock is never permanent:
 // the next click (or closing the bag) asks again. Browsers refuse a new lock for about a second after Esc.
 let lastLockTry = -1e9;
+let lockHintT = -1;
 function requestLock() {
   if (isTouch || pointerLocked || state !== 'play') return;
   const now = performance.now();

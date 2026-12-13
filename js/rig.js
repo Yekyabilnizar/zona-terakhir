@@ -182,7 +182,10 @@ function ik2(upper, mid, end, target, pole) {
 // freefall arch and canopy flight, in the body's own frame (the whole mesh is tilted face-down in freefall)
 function poseSkydive(u, e, root) {
   const B = u.bones, q = root.getWorldQuaternion(new T.Quaternion());
-  const bUp = new T.Vector3(0, 1, 0).applyQuaternion(q), bFwd = new T.Vector3(0, 0, 1).applyQuaternion(q), bRight = new T.Vector3().crossVectors(bFwd, bUp).normalize();
+  const bUp = new T.Vector3(0, 1, 0).applyQuaternion(q), bFwd = new T.Vector3(0, 0, 1).applyQuaternion(q);
+  // "right" from the skeleton itself (left hip -> right hip), so each limb is pushed out on its own side and the legs never cross
+  const bRight = B.rUp.getWorldPosition(new T.Vector3()).sub(B.lUp.getWorldPosition(new T.Vector3()));
+  bRight.addScaledVector(bUp, -bRight.dot(bUp)).normalize();
   const t = gameTime + (e.x % 7), fall = e.drop === 'fall';
   const flut = fall ? Math.sin(t * 9) * 0.025 : 0;
   // body: arch the back in freefall, a slight forward slump in the harness
@@ -214,9 +217,9 @@ function poseSkydive(u, e, root) {
       pole = hip.clone().addScaledVector(bRight, sd * 0.25).addScaledVector(bUp, -0.6).addScaledVector(bFwd, 0.5);
     } else {
       // legs hang loose, swinging a little, ready to flare
-      const sw = Math.sin(t * 1.6 + sd) * 0.06;
-      tgt = hip.clone().addScaledVector(bRight, sd * 0.11).addScaledVector(bUp, -0.84).addScaledVector(bFwd, 0.14 + sw);
-      pole = hip.clone().addScaledVector(bUp, -0.4).addScaledVector(bFwd, 1);
+      const sw = Math.sin(t * 1.6 + sd) * 0.04;
+      tgt = hip.clone().addScaledVector(bRight, sd * 0.14).addScaledVector(bUp, -0.83).addScaledVector(bFwd, 0.08 + sw);
+      pole = hip.clone().addScaledVector(bRight, sd * 0.1).addScaledVector(bUp, -0.45).addScaledVector(bFwd, 1);
     }
     ik2(up, lg, ft, tgt, pole);
   }

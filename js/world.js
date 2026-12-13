@@ -532,10 +532,12 @@ function generateMapRaw() {
   const nearRail = (x, y, w, h, m) => railDist(x + w / 2, y + h / 2) < Math.hypot(w, h) / 2 + m;
   // two train stations beside the elevated line: a big hall next to the stairs, with a lobby
   for (const frac of [0.12, 0.62]) {
-    for (let k = 0; k < 260; k++) {
-      const big = k < 160, kk = big ? k : k - 160, s = rail.len * (frac + Math.floor(kk / 2) * 0.004), side = kk % 2 ? -1 : 1;
-      const w = big ? 38 : 22, h = big ? 18 : 12, pb = pathAt(rail, big ? s - 36 : s);
-      const cx = pb.x - pb.dy * (big ? 20 : 13) * side, cy = pb.y + pb.dx * (big ? 20 : 13) * side;
+    // the big hall tries a few spots beside the line (along / out) so the winding track still leaves room
+    const HV = [[36, 20], [36, 25], [30, 22], [44, 23]];
+    for (let k = 0; k < 740; k++) {
+      const big = k < 640, kk = big ? k >> 2 : k - 640, hv = HV[k & 3], s = rail.len * (frac + Math.floor(kk / 2) * 0.004), side = kk % 2 ? -1 : 1;
+      const w = big ? 38 : 22, h = big ? 18 : 12, pb = pathAt(rail, big ? s - hv[0] : s);
+      const cx = pb.x - pb.dy * (big ? hv[1] : 13) * side, cy = pb.y + pb.dx * (big ? hv[1] : 13) * side;
       const x = cx - w / 2, y = cy - h / 2;
       if (rectHitsRoad(x, y, w, h, big ? 2 : 3) || overlaps(x, y, w, h, 8) || rectNearRiver(x, y, w, h, big ? 8 : 12) || islandD(cx, cy) < 25) continue;
       let clash = false;   // keep the hall off the stairs and the platform (both are straight in the station frame) and off the curving line itself
@@ -543,6 +545,14 @@ function generateMapRaw() {
       for (let lx = big ? -62 : -22; lx <= 22 && !clash; lx += 2) for (const lat of [0, 2.5, 4.3, 6.2]) {
         const px = f0.x + f0.dx * lx - f0.dy * lat * side, py = f0.y + f0.dy * lx + f0.dx * lat * side, q = pathAt(rail, s + lx);
         if (inR(px, py, 1.5) || inR(q.x, q.y, 3)) clash = true;
+      }
+      // the line must not curve back over the stairs (they run straight on in the station frame)
+      if (!clash) {
+        const cur = []; for (let d = -84; d <= 34; d += 1) cur.push(pathAt(rail, s + d));
+        const clear = (lx, lat, m) => { const px = f0.x + f0.dx * lx - f0.dy * lat * side, py = f0.y + f0.dy * lx + f0.dx * lat * side; for (const q of cur) if (d2(px, py, q.x, q.y) < m * m) return false; return true; };
+        for (let lx = -58; lx <= -20 && !clash; lx += 1.5) for (const lat of [2.7, 4.3, 5.9]) if (!clear(lx, lat, 2.65)) { clash = true; break; }
+        // the foot of the stairs needs a street: keep it away from flyover ramps
+        for (const lx of [-42, -50, -58]) { const px = f0.x + f0.dx * lx - f0.dy * 4.3 * side, py = f0.y + f0.dy * lx + f0.dx * 4.3 * side; if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, px, py) < 24 * 24))) clash = true; }
       }
       if (big) {   // the front must leave room for the sky walk beside the stairs (frame lz >= 8.6 everywhere)
         for (const [qx, qy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) if ((-(qx - f0.x) * f0.dy + (qy - f0.y) * f0.dx) * side < 8.6) clash = true;
@@ -975,6 +985,10 @@ function buildWorldMeshes() {
       box(MAT.deck, 0, p.h - 0.25, lz * 4.3, 40, 0.5, 3.8);
       box(MAT.neon, 0, p.h + 0.02, lz * 2.45, 40, 0.06, 0.12).material = MAT.neonCyan;
       box(MAT.canopy, 0, p.h + 4.8, lz * 2.6, 44, 0.25, 7.6);
+      // lit ceiling under the canopy (the underside only gets bounce light, which read as a dark olive slab)
+      if (!MAT.ceilLit) { MAT.ceilLit = new T.MeshStandardMaterial({ color: 0xe9edf0, emissive: 0xc9d2d8, emissiveIntensity: 0.6, roughness: 0.6 }); MAT.ledStrip = new T.MeshBasicMaterial({ color: 0xe6fbff }); }
+      { const c = box(MAT.ceilLit, 0, p.h + 4.66, lz * 2.6, 43.6, 0.04, 7.3); c.castShadow = false; }
+      for (const zz of [0.4, 2.6, 4.8]) { const l = box(MAT.ledStrip, 0, p.h + 4.63, lz * zz, 42, 0.02, 0.12); l.castShadow = false; }
       box(MAT.neonCyan, 0, p.h + 4.62, lz * 6.4, 44, 0.08, 0.1);
       for (const x of [-18, -6, 6, 18]) box(MAT.metal, x, p.h + 2.4, lz * 6.0, 0.25, 4.8, 0.25);
       // staircase down to the ground: real steps, side walls, neon handrails

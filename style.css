@@ -60,7 +60,7 @@ body.touch .slot .n { font-size: 11px; }
 body.touch .slot .a b { font-size: 13px; }
 body.touch #pick { left: auto; right: 270px; top: 22%; }
 
-#lockHint { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 8px 14px; border-radius: 8px; font-size: 14px; pointer-events: none; z-index: 4; }
+#lockHint { position: fixed; left: 50%; top: 66%; transform: translateX(-50%); background: rgba(0,0,0,.6); padding: 8px 14px; border-radius: 8px; font-size: 14px; pointer-events: none; z-index: 4; }
 #touchUI .drive { display: none; }
 body.driving #touchUI .drive { display: block; }
 body.driving #touchUI .combat { display: none; }

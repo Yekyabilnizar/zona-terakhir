@@ -393,7 +393,7 @@ function genDetails() {
         if (!ok) { }
         else if (false) { }
         else if (k >= 14 && railDist(p.x, p.y) < 8) { ok = false; W_.rail++; }
-        else if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 15 * 15))) { ok = false; W_.br++; }
+        else if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < (b.over && k < pts.length - 10 ? 10 : 15) ** 2))) { ok = false; W_.br++; }
       }
       // no hairpins: the street must not double back past its own start
       if (ok) for (let k = 10; k < pts.length && ok; k++) for (let j = 0; j < Math.min(6, k - 8); j++) if (d2(pts[k].x, pts[k].y, pts[j].x, pts[j].y) < 16 * 16) { ok = false; break; }
