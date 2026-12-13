@@ -48,7 +48,7 @@ function genCoast() {
   coastTab = new Float32Array(COAST_N + 1);
   for (let i = 0; i < COAST_N; i++) {
     const a = i / COAST_N * Math.PI * 2;
-    coastTab[i] = Math.min(243, 226 + 10 * Math.sin(2 * a + p[0]) + 7 * Math.sin(3 * a + p[1]) + 4 * Math.sin(5 * a + p[2]) + 2 * Math.sin(9 * a + p[3]));
+    coastTab[i] = Math.min(243 * MAPK, (226 + 10 * Math.sin(2 * a + p[0]) + 7 * Math.sin(3 * a + p[1]) + 4 * Math.sin(5 * a + p[2]) + 2 * Math.sin(9 * a + p[3])) * MAPK);
   }
   coastTab[COAST_N] = coastTab[0];
 }
@@ -130,6 +130,14 @@ function genRoads() {
       for (const q of roads) if (q !== b.r && b.pts.some((p) => q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (b.w / 2 + q.w / 2 + 5) ** 2))) bad += 3;
     }
     if (bridges.length < 2) bad += 4; if (bridges.length > 6) bad += 2;
+    // a straight, off-centre stretch of river with room around it, for the river harbour
+    if (!river.pts.some((q, i) => {
+      if (i < 10 || i > river.pts.length - 11) return false;
+      const P = river.pts, C = WORLD / 2;
+      if (Math.hypot(q.x - C, q.y - C) < 115 * MAPK || islandD(q.x, q.y) < 55) return false;
+      const fl = (k) => { const x = P[i + k].x - P[i - k].x, y = P[i + k].y - P[i - k].y; return Math.min(Math.abs(x), Math.abs(y)) / Math.max(Math.abs(x), Math.abs(y)) < 0.13; };
+      return fl(6) && fl(10) && !bridges.some((br) => br.pts.some((p) => d2(p.x, p.y, q.x, q.y) < 40 * 40));
+    })) bad += 3;
     if (!best || bad < best.bad) best = { bad, river, roads, bridges, grid: null };
     if (bad === 0) break;
   }
@@ -168,7 +176,7 @@ function buildRoadSet() {
     const a = a0 + Math.PI / 4 + rand(-0.15, 0.15), ex = Math.cos(a), ey = Math.sin(a), nx = -ey, ny = ex, off = (Math.random() < 0.5 ? -1 : 1) * rand(95, 125), ctrl = [];
     for (let j = 0; j <= 6; j++) {
       const t = -1 + j / 3, bow = off * (1 - t * t * 0.45) + (j === 0 || j === 6 ? 0 : rand(-12, 12));
-      ctrl.push({ x: C + ex * t * 205 + nx * bow, y: C + ey * t * 205 + ny * bow });
+      ctrl.push({ x: C + ex * t * 205 * MAPK + nx * bow, y: C + ey * t * 205 * MAPK + ny * bow });
     }
     ctrl[0] = snap(roads[0], ctrl[0]); ctrl[6] = snap(roads[0], ctrl[6]);
     roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 9, closed: false }));
@@ -222,7 +230,7 @@ function randomRoadSpot() {
 function genRail() {
   const C = WORLD / 2, ph = rand(0, 6.3), ctrl = [];
   for (let i = 0; i < 14; i++) {
-    const a = i / 14 * Math.PI * 2, r = 118 + Math.sin(a * 2 + ph) * 22;
+    const a = i / 14 * Math.PI * 2, r = (118 + Math.sin(a * 2 + ph) * 22) * MAPK;
     ctrl.push({ x: C + Math.cos(a) * r * 1.08, y: C + Math.sin(a) * r * 0.92 });
   }
   rail = finishPath({ pts: splinePts(ctrl, true, 3), closed: true });

@@ -2,7 +2,7 @@
 // Benda padat bertinggi: pemain bisa berdiri dan mendarat di atap, menara, kontainer, peti, batu,
 // rel layang, peron stasiun, eskalator dan atap kereta. Hanya tumbuhan yang bisa ditembus.
 const STEP_UP = 0.45;
-const NO_SUPPORT = { tree: 1, lamp: 1, pole: 1, pylon: 1, antenna: 1, column: 1, bridgepost: 1, sign: 1, palm: 1, turbine: 1, watertower: 1 };
+const NO_SUPPORT = { tree: 1, lamp: 1, pole: 1, pylon: 1, antenna: 1, column: 1, bridgepost: 1, sign: 1, palm: 1, turbine: 1, watertower: 1, crane: 1 };
 let railGrid = null;
 const RAIL_CELL = 20;
 function buildRailGrid() {

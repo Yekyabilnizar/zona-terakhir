@@ -7,9 +7,9 @@ function spawnCars() {
   if (cars) for (const c of cars) scene.remove(c.mesh);
   cars = [];
   let tries = 0;
-  while (cars.length < 16 && tries++ < 600) {
+  while (cars.length < 20 && tries++ < 600) {
     let x, y, angle;
-    if (cars.length < 12) {
+    if (cars.length < 15) {
       const q = randomRoadSpot(), lane = Math.random() < 0.5 ? -1 : 1;
       x = q.x - q.dy * 2.2 * lane; y = q.y + q.dx * 2.2 * lane;
       angle = Math.atan2(q.dy, q.dx) + (lane > 0 ? 0 : Math.PI);

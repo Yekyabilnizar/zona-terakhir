@@ -38,7 +38,7 @@ function makeHills() {
   terrPh = [rand(0, 6.3), rand(0, 6.3), rand(0, 6.3), rand(0, 6.3)];
   hillList = [];
   let tries = 0;
-  while (hillList.length < 13 && tries++ < 400) {
+  while (hillList.length < Math.round(13 * MAPK * MAPK) && tries++ < 400) {
     const x = rand(25, WORLD - 25), y = rand(25, WORLD - 25);
     if (islandD(x, y) < 30) continue;
     if (roadDist(x, y, 2) < 26 || railDist(x, y) < 34) continue;
@@ -382,7 +382,7 @@ function generateMap() {
   }
   // houses: most of them line the roads (towns), some scattered
   tries = 0;
-  while (buildings.length < 50 && tries++ < 4000) {
+  while (buildings.length < Math.round(50 * MAPK * MAPK) && tries++ < 4000) {
     const w = rand(8, 16), h = rand(7, 12);
     let x, y;
     if (Math.random() < 0.75) {
@@ -418,7 +418,7 @@ function generateMap() {
   const insideBuilding = (x, y, m) => buildings.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
   // shipping containers
   tries = 0; let cont = 0;
-  while (cont < 22 && tries++ < 1500) {
+  while (cont < Math.round(22 * MAPK * MAPK) && tries++ < 1500) {
     const long = 6.1, short = 2.45, rot = Math.random() < 0.5;
     const w = rot ? long : short, h = rot ? short : long;
     const x = rand(10, WORLD - 10 - w), y = rand(10, WORLD - 10 - h);
@@ -431,7 +431,7 @@ function generateMap() {
   }
   // crates & low cover walls
   tries = 0; let crates = 0;
-  while (crates < 170 && tries++ < 4000) {
+  while (crates < Math.round(170 * MAPK * MAPK) && tries++ < 4000) {
     const s = rand(1.2, 2.0);
     const low = Math.random() < 0.35;
     let w = low ? s * 2.6 : s, h = low ? 0.5 : s;
@@ -445,7 +445,7 @@ function generateMap() {
   }
   // trees & rocks
   tries = 0; let round = 0;
-  while (round < 620 && tries++ < 8000) {
+  while (round < Math.round(620 * MAPK * MAPK) && tries++ < 11000) {
     const tree = Math.random() < 0.68;
     const r = tree ? rand(0.25, 0.42) : rand(0.7, 2.3);
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
@@ -475,7 +475,7 @@ function generateMap() {
   for (const o of obstacles) gridAdd(o);
   genZiplines();
   tries = 0;
-  while (bushes.length < 320 && tries++ < 6000) {
+  while (bushes.length < Math.round(320 * MAPK * MAPK) && tries++ < 6000) {
     const r = rand(0.9, 1.7);
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
     if (onRoad(x, y, r) || insideBuilding(x, y, r)) continue;
@@ -492,7 +492,7 @@ function generateMap() {
     }
   }
   tries = 0; let open = 0;
-  while (open < 200 && tries++ < 4000) {
+  while (open < Math.round(200 * MAPK * MAPK) && tries++ < 4000) {
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
     if (!circleFree(x, y, 1)) continue;
     spawnRandomLoot(x, y, false);
@@ -743,7 +743,7 @@ function buildWorldMeshes() {
   // grass clumps and wildflowers (amount depends on the graphics option)
   {
     const q = typeof opts !== 'undefined' ? opts.gfx : 'high';
-    const n = q === 'low' ? 2500 : q === 'mid' ? (MOBILE ? 7000 : 10000) : (MOBILE ? 12000 : 24000);
+    const n = Math.round((q === 'low' ? 2500 : q === 'mid' ? (MOBILE ? 7000 : 10000) : (MOBILE ? 12000 : 24000)) * MAPK * MAPK);
     const tufts = [];
     for (let i = 0; i < n; i++) {
       const x = rand(2, WORLD - 2), y = rand(2, WORLD - 2);

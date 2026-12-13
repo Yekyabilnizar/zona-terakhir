@@ -53,7 +53,8 @@ function weighted(table) {
 }
 
 // ---------- data ----------
-const WORLD = 500;      // meter
+const WORLD = 580;      // meter
+const MAPK = WORLD / 500;   // scale of the island relative to the original layout
 const CELL = 10;
 const GN = WORLD / CELL;
 const GRAV = 9.8;
@@ -86,9 +87,9 @@ const HEALS = {
 const ARMOR_RED = { 1: 0.3, 2: 0.4, 3: 0.55 };
 const ARMOR_DUR = { 1: 80, 2: 150, 3: 230 };
 const DIFFS = {
-  easy:   { bots: 24, aimErr: 0.10,  react: 1.25, detect: 42, turn: 3.5, dmgMul: 0.55, name: 'Mudah' },
-  normal: { bots: 34, aimErr: 0.07,  react: 0.9,  detect: 58, turn: 5,   dmgMul: 0.7,  name: 'Normal' },
-  hard:   { bots: 44, aimErr: 0.045, react: 0.6,  detect: 78, turn: 7.5, dmgMul: 0.85, name: 'Sulit' },
+  easy:   { bots: 27, aimErr: 0.10,  react: 1.25, detect: 42, turn: 3.5, dmgMul: 0.55, name: 'Mudah' },
+  normal: { bots: 38, aimErr: 0.07,  react: 0.9,  detect: 58, turn: 5,   dmgMul: 0.7,  name: 'Normal' },
+  hard:   { bots: 48, aimErr: 0.045, react: 0.6,  detect: 78, turn: 7.5, dmgMul: 0.85, name: 'Sulit' },
 };
 const PHASES = [
   { wait: 70, shrink: 45, f: 0.55, dmg: 1.5 },
