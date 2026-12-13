@@ -1,6 +1,6 @@
 'use strict';
 // ---------- terrain: heightmap with hills, valleys and flat pads for roads/buildings ----------
-const HM_STEP = 2.5, HM_N = Math.round(WORLD / HM_STEP) + 1, SAND_Y = -0.3;
+const HM_STEP = WORLD > 800 ? 3.125 : 2.5, HM_N = Math.round(WORLD / HM_STEP) + 1, SAND_Y = -0.3;
 let HM_RAW = null, WMASK = null;
 const ROAD_H = 0.5;
 let HM = null, hillList = [], terrPh = [0, 0, 0, 0];
@@ -38,7 +38,7 @@ function makeHills() {
   terrPh = [rand(0, 6.3), rand(0, 6.3), rand(0, 6.3), rand(0, 6.3)];
   hillList = [];
   let tries = 0;
-  while (hillList.length < Math.round(13 * MAPK * MAPK) && tries++ < 400) {
+  while (hillList.length < Math.round(13 * CNTK) && tries++ < Math.round(400 * CNTK)) {
     const x = rand(25, WORLD - 25), y = rand(25, WORLD - 25);
     if (islandD(x, y) < 30) continue;
     if (roadDist(x, y, 2) < 26 || railDist(x, y) < 34) continue;
@@ -396,8 +396,8 @@ function generateMap() {
   }
   // futuristic towers in the middle of the island (solid, not enterable)
   let tries = 0;
-  while (buildings.filter((b) => b.tower).length < 5 && tries++ < 600) {
-    const w = rand(10, 15), h = rand(10, 15), a = rand(0, Math.PI * 2), r = rand(20, 95);
+  while (buildings.filter((b) => b.tower).length < Math.round(5 * SQK) && tries++ < 600) {
+    const w = rand(10, 15), h = rand(10, 15), a = rand(0, Math.PI * 2), r = rand(20, 95) * SQK;
     const x = WORLD / 2 + Math.cos(a) * r - w / 2, y = WORLD / 2 + Math.sin(a) * r - h / 2;
     if (rectHitsRoad(x, y, w, h, 5) || overlaps(x, y, w, h, 14) || nearRail(x, y, w, h, 8) || rectNearRiver(x, y, w, h, 12)) continue;
     const o = addRect(x, y, w, h, 0, rand(26, 48), 'tower', 'tower');
@@ -406,7 +406,7 @@ function generateMap() {
   }
   // houses: most of them line the roads (towns), some scattered
   tries = 0;
-  while (buildings.length < Math.round(50 * MAPK * MAPK) && tries++ < 4000) {
+  while (buildings.length < Math.round(50 * CNTK) && tries++ < Math.round(4000 * CNTK)) {
     const w = rand(8, 16), h = rand(7, 12);
     let x, y;
     if (Math.random() < 0.75) {
@@ -443,7 +443,7 @@ function generateMap() {
   const insideBuilding = (x, y, m) => buildings.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
   // shipping containers
   tries = 0; let cont = 0;
-  while (cont < Math.round(22 * MAPK * MAPK) && tries++ < 1500) {
+  while (cont < Math.round(22 * CNTK) && tries++ < Math.round(1500 * CNTK)) {
     const long = 6.1, short = 2.45, rot = Math.random() < 0.5;
     const w = rot ? long : short, h = rot ? short : long;
     const x = rand(10, WORLD - 10 - w), y = rand(10, WORLD - 10 - h);
@@ -456,7 +456,7 @@ function generateMap() {
   }
   // crates & low cover walls
   tries = 0; let crates = 0;
-  while (crates < Math.round(170 * MAPK * MAPK) && tries++ < 4000) {
+  while (crates < Math.round(170 * CNTK) && tries++ < Math.round(4000 * CNTK)) {
     const s = rand(1.2, 2.0);
     const low = Math.random() < 0.35;
     let w = low ? s * 2.6 : s, h = low ? 0.5 : s;
@@ -470,7 +470,7 @@ function generateMap() {
   }
   // trees & rocks
   tries = 0; let round = 0;
-  while (round < Math.round(620 * MAPK * MAPK) && tries++ < 11000) {
+  while (round < Math.round(620 * CNTK) && tries++ < Math.round(11000 * CNTK)) {
     const tree = Math.random() < 0.68;
     const r = tree ? rand(0.25, 0.42) : rand(0.7, 2.3);
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
@@ -500,7 +500,7 @@ function generateMap() {
   for (const o of obstacles) gridAdd(o);
   genZiplines();
   tries = 0;
-  while (bushes.length < Math.round(320 * MAPK * MAPK) && tries++ < 6000) {
+  while (bushes.length < Math.round(320 * CNTK) && tries++ < Math.round(6000 * CNTK)) {
     const r = rand(0.9, 1.7);
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
     if (onRoad(x, y, r) || insideBuilding(x, y, r)) continue;
@@ -517,7 +517,7 @@ function generateMap() {
     }
   }
   tries = 0; let open = 0;
-  while (open < Math.round(200 * MAPK * MAPK) && tries++ < 4000) {
+  while (open < Math.round(200 * CNTK) && tries++ < Math.round(4000 * CNTK)) {
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
     if (!circleFree(x, y, 1)) continue;
     spawnRandomLoot(x, y, false);
@@ -651,6 +651,11 @@ function buildWorldMeshes() {
     worldGroup.add(ribbon(r, -r.w / 2 - 1.3, r.w / 2 + 1.3, 0, shoulderMat, { across: 6, vLen: 6, uScale: 2, height: H(0.02 + e) }));
     worldGroup.add(ribbon(r, -r.w / 2, r.w / 2, 0, MAT.road, { across: 6, vLen: 6, uScale: 2, height: H(0.04 + e) }));
     for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 - 0.55), sgn * (r.w / 2 - 0.4), 0, MAT.line, { across: 1, height: H(0.05 + e) }));
+    // toll road: double median line and lane lines
+    if (r.tol) {
+      for (const o of [-0.22, 0.22]) worldGroup.add(ribbon(r, o - 0.06, o + 0.06, 0, MAT.line, { across: 1, height: H(0.05 + e) }));
+      for (const o of [-r.w / 4, r.w / 4]) worldGroup.add(ribbon(r, o - 0.05, o + 0.05, 0, MAT.line, { across: 1, height: H(0.05 + e), vLen: 6 }));
+    }
     // futuristic neon curb lights on both sides of every road
     for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.5), sgn * (r.w / 2 + 0.78), 0, MAT.neonCyan, { across: 1, height: H(0.075 + e) }));
   });
@@ -768,7 +773,7 @@ function buildWorldMeshes() {
   // grass clumps and wildflowers (amount depends on the graphics option)
   {
     const q = typeof opts !== 'undefined' ? opts.gfx : 'high';
-    const n = Math.round((q === 'low' ? 2500 : q === 'mid' ? (MOBILE ? 7000 : 10000) : (MOBILE ? 12000 : 24000)) * MAPK * MAPK);
+    const n = Math.round((q === 'low' ? 2500 : q === 'mid' ? (MOBILE ? 7000 : 10000) : (MOBILE ? 12000 : 24000)) * Math.min(CNTK, MOBILE ? 1.8 : 2.4));
     const tufts = [];
     for (let i = 0; i < n; i++) {
       const x = rand(2, WORLD - 2), y = rand(2, WORLD - 2);

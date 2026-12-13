@@ -132,8 +132,9 @@ function riverSpots() {
 }
 // turn a bridge into a flyover: the deck rises on long ramps so ships can pass under the river span
 let flyBridge = null;
-function makeFlyover(b) {
-  const RAMP = 55, PEAK = 4.3, r = b.r, c0 = b.s0, c1 = b.s1;
+function makeFlyover(b, harbour) {
+  const RAMP = harbour ? 55 : 46, PEAK = harbour ? 4.3 : 3.6, r = b.r, c0 = b.s0, c1 = b.s1;
+  b.c0 = c0; b.c1 = c1;
   const a0 = r.closed ? RAMP : Math.min(RAMP, Math.max(1, c0 - 2)), a1 = r.closed ? RAMP : Math.min(RAMP, Math.max(1, r.len - 2 - c1));
   b.s0 = c0 - a0; b.s1 = c1 + a1; bridgePts(b);
   b.hy = b.pts.map((p, i) => { const s = b.s0 + i * 1.5, d = s < c0 ? (c0 - s) / a0 : s > c1 ? (s - c1) / a1 : 0; return ROAD_H + PEAK * (1 - smooth01(0, 1, clamp(d, 0, 1))); });
@@ -166,11 +167,21 @@ function genRoads() {
       else {
         const fc = fly.pts[fly.pts.length >> 1];
         fly.sites = spots.map((i) => P[i]).filter((q) => { const d = Math.hypot(q.x - fc.x, q.y - fc.y); return d >= 50 && d <= 105 && roadClear(q); });
-        makeFlyover(fly);
+        makeFlyover(fly, true);
         for (const q of roads) if (q !== fly.r && fly.pts.some((p) => q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (fly.w / 2 + q.w / 2 + 6) ** 2))) bad += 3;
         for (const o of bridges) if (o !== fly && o.r === fly.r && o.pts.some((p) => fly.pts.some((u) => d2(p.x, p.y, u.x, u.y) < 6 * 6))) bad += 3;
       }
     }
+    // every other bridge becomes a flyover too, unless its ramps would run into another road
+    for (const b of bridges) {
+      if (b === fly) continue;
+      const s0 = b.s0, s1 = b.s1;
+      makeFlyover(b, false);
+      const clash = roads.some((q) => q !== b.r && b.pts.some((p) => q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (b.w / 2 + q.w / 2 + 6) ** 2)))
+        || bridges.some((o) => o !== b && o.r === b.r && o.pts.some((p) => b.pts.some((u) => d2(p.x, p.y, u.x, u.y) < 8 * 8)));
+      if (clash) { b.s0 = s0; b.s1 = s1; bridgePts(b); b.hy = null; b.fly = false; }
+    }
+    for (const b of bridges) if (!b.fly) bad += 2;
     if (!best || bad < best.bad) best = { bad, river, roads, bridges, fly, grid: null };
     if (bad === 0) break;
   }
@@ -182,13 +193,13 @@ function buildRoadSet() {
   // ring road around the island
   const ph1 = rand(0, 6.3), ph2 = rand(0, 6.3), ring = [];
   for (let i = 0; i < 24; i++) {
-    const a = i / 24 * Math.PI * 2, r = coastR(a) - 34 + Math.sin(a * 5 + ph2) * 3;
+    const a = i / 24 * Math.PI * 2, r = coastR(a) - 34 + Math.sin(a * 5 + ph2) * 5 + Math.sin(a * 3 + ph1) * 7;
     ring.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r });
   }
   roads.push(finishPath({ pts: splinePts(ring, true, 4), w: 10, closed: true, ring: true }));
   // inner ring: a smooth circular boulevard around the central district
   const inner = [], pi = rand(0, 6.3);
-  for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, r = 62 + Math.sin(a * 3 + pi) * 3; inner.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r }); }
+  for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, r = 62 * SQK + Math.sin(a * 3 + pi) * 3; inner.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r }); }
   roads.push(finishPath({ pts: splinePts(inner, true, 3), w: 8, closed: true, inner: true }));
   // four curving avenues from the inner ring out to the coast road
   const snap = (road, p) => { let best = null, bd = 1e9; for (const q of road.pts) { const d = d2(q.x, q.y, p.x, p.y); if (d < bd) { bd = d; best = q; } } return { x: best.x, y: best.y }; };
@@ -198,21 +209,39 @@ function buildRoadSet() {
     const ctrl = [];
     for (let j = 0; j <= 5; j++) {
       const t = j / 5, ang = a + sw * Math.sin(t * Math.PI) + (j === 0 || j === 5 ? 0 : rand(-0.04, 0.04));
-      const r = lerp(62, coastR(a) - 34, t);
+      const r = lerp(62 * SQK, coastR(a) - 34, t);
       ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r });
     }
     ctrl[0] = snap(roads[1], ctrl[0]); ctrl[5] = snap(roads[0], ctrl[5]);
     roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 9, closed: false }));
   }
-  // one long winding road across the island, outside the central district
+  // toll road: one long, wide, sweeping highway across the island, outside the central district
   {
-    const a = a0 + Math.PI / 4 + rand(-0.15, 0.15), ex = Math.cos(a), ey = Math.sin(a), nx = -ey, ny = ex, off = (Math.random() < 0.5 ? -1 : 1) * rand(95, 125), ctrl = [];
-    for (let j = 0; j <= 6; j++) {
-      const t = -1 + j / 3, bow = off * (1 - t * t * 0.45) + (j === 0 || j === 6 ? 0 : rand(-12, 12));
+    const a = a0 + Math.PI / 4 + rand(-0.15, 0.15), ex = Math.cos(a), ey = Math.sin(a), nx = -ey, ny = ex, off = (Math.random() < 0.5 ? -1 : 1) * rand(95, 125) * MAPK, ctrl = [];
+    for (let j = 0; j <= 8; j++) {
+      const t = -1 + j / 4, bow = off * (1 - t * t * 0.45) + (j === 0 || j === 8 ? 0 : Math.sin(j * 1.7 + ph1) * 22 * MAPK);
       ctrl.push({ x: C + ex * t * 205 * MAPK + nx * bow, y: C + ey * t * 205 * MAPK + ny * bow });
     }
-    ctrl[0] = snap(roads[0], ctrl[0]); ctrl[6] = snap(roads[0], ctrl[6]);
-    roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 9, closed: false }));
+    ctrl[0] = snap(roads[0], ctrl[0]); ctrl[8] = snap(roads[0], ctrl[8]);
+    roads.push(finishPath({ pts: splinePts(ctrl, false, 5), w: 15, closed: false, tol: true }));
+  }
+  // a second toll road: a long beltway arc between the rail loop and the coast road, with two exit ramps
+  {
+    const R = rand(0.8, 0.88), a1 = rand(0, 6.3), span = rand(3.0, 3.8), ctrl = [];
+    for (let j = 0; j <= 11; j++) {
+      const t = j / 11, ang = a1 + span * t, rr = coastR(ang) - 34, bump = Math.pow(Math.abs(2 * t - 1), 5);
+      const r = lerp(rr * R + Math.sin(t * 9 + ph2) * 9 * MAPK, rr, bump);
+      ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r });
+    }
+    ctrl[0] = snap(roads[0], ctrl[0]); ctrl[11] = snap(roads[0], ctrl[11]);
+    const belt = finishPath({ pts: splinePts(ctrl, false, 5), w: 15, closed: false, tol: true });
+    roads.push(belt);
+    for (const f of [0.28, 0.72]) {
+      const p = pathAt(belt, belt.len * f), outx = p.x - C, outy = p.y - C, ol = Math.hypot(outx, outy), ux = outx / ol, uy = outy / ol;
+      const tgt = snap(roads[0], { x: p.x + ux * 60, y: p.y + uy * 60 });
+      const mid = { x: (p.x + tgt.x) / 2 - p.dy * 14 * (f < 0.5 ? 1 : -1), y: (p.y + tgt.y) / 2 + p.dx * 14 * (f < 0.5 ? 1 : -1) };
+      roads.push(finishPath({ pts: splinePts([{ x: p.x, y: p.y }, mid, tgt], false, 4), w: 7, closed: false, ramp: true }));
+    }
   }
   buildRoadGrid();
 }

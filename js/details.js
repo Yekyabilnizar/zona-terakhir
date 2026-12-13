@@ -24,7 +24,7 @@ function genDetails() {
   };
   const flat = (x, y, r) => Math.abs(hAt(x - r, y) - hAt(x + r, y)) < 0.8 && Math.abs(hAt(x, y - r) - hAt(x, y + r)) < 0.8;
   // ---- named areas ----
-  areas.push({ name: 'PUSAT KOTA', x: C, y: C, r: 80 });
+  areas.push({ name: 'PUSAT KOTA', x: C, y: C, r: 80 * SQK });
   const names = ['BUKIT ELANG', 'BUKIT SURYA', 'BUKIT KABUT'];
   hillList.slice().sort((a, b) => b.h - a.h).slice(0, 3).forEach((h, i) => areas.push({ name: names[i], x: h.x, y: h.y, r: h.rx * 1.1 }));
   for (const st of rail.stations) areas.push({ name: st.name, x: st.x, y: st.y, r: 30 });
@@ -127,11 +127,11 @@ function genDetails() {
       };
       // level the land behind the quay (a flat pad at road height, feathered into the terrain)
       {
-        const rr = hw + 40, x0 = Math.max(0, Math.floor((q.x - rr) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((q.x + rr) / HM_STEP));
+        const rr = hw + 50, x0 = Math.max(0, Math.floor((q.x - rr) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((q.x + rr) / HM_STEP));
         const y0 = Math.max(0, Math.floor((q.y - rr) / HM_STEP)), y1 = Math.min(HM_N - 1, Math.ceil((q.y + rr) / HM_STEP));
         for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
           const dx = ix * HM_STEP - q.x, dy = iy * HM_STEP - q.y, u = dx * al.x + dy * al.y, v = dx * nr.x + dy * nr.y;
-          const w = (1 - smooth01(24, 34, Math.abs(u))) * smooth01(hw + 0.3, hw + 2.8, v) * (1 - smooth01(hw + (full ? 21 : 10), hw + (full ? 28 : 16), v));
+          const w = (1 - smooth01(30, 44, Math.abs(u))) * smooth01(hw - 2.4, hw - 0.7, v) * (1 - smooth01(hw + (full ? 19 : 9), hw + (full ? 27 : 15), v));   // quay: flat land right up to a steep concrete edge
           if (w <= 0) continue;
           const i = iy * HM_N + ix;
           HM[i] = lerp(HM[i], 0.5, w); HM_RAW[i] = lerp(HM_RAW[i], 0.5, w);
@@ -247,25 +247,25 @@ function genDetails() {
   for (let k = 0; k < 2; k++) { const s = spot(3, null); if (s) areaDeco.towers.push(addObs({ kind: 'circle', x: s.x, y: s.y, r: 1.0, base: 0, ht: 13, type: 'watertower' })); }
   // ---- palms and beach rocks along the coast ----
   let n = 0;
-  for (let k = 0; k < 400 && n < 60; k++) {
+  for (let k = 0; k < 400 && n < Math.round(60 * MAPK); k++) {
     const a = rand(0, Math.PI * 2), d = rand(8, 24), r = coastR(a) - d, x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
     if (onRoad(x, y, 2) || riverD(x, y) < 3 || insideB(x, y, 3) || hAt(x, y) > 2.2) continue;
     if (obstacles.some((o) => o.kind === 'circle' && d2(o.x, o.y, x, y) < 9)) continue;
     areaDeco.palms.push(addObs({ kind: 'circle', x, y, r: 0.22, base: 0, ht: 7, type: 'palm' })); n++;
   }
-  for (let k = 0, m = 0; k < 300 && m < 26; k++) {
+  for (let k = 0, m = 0; k < 300 && m < Math.round(26 * MAPK); k++) {
     const a = rand(0, Math.PI * 2), r = coastR(a) - rand(5, 14), x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
     if (onRoad(x, y, 3) || riverD(x, y) < 3 || obstacles.some((o) => o.kind === 'circle' && d2(o.x, o.y, x, y) < 12)) continue;
     const rr = rand(0.6, 1.6); addObs({ kind: 'circle', x, y, r: rr, ht: rr * 1.4, type: 'rock', s: 1 }); m++;
   }
   // beach umbrellas (decorative)
-  for (let k = 0; k < 120 && areaDeco.umbrellas.length < 8; k++) {
+  for (let k = 0; k < 120 && areaDeco.umbrellas.length < Math.round(8 * MAPK); k++) {
     const a = rand(0, Math.PI * 2), r = coastR(a) - rand(5, 9), x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
     if (onRoad(x, y, 3) || riverD(x, y) < 4 || obstacles.some((o) => d2(o.x, o.y, x, y) < 10)) continue;
     areaDeco.umbrellas.push({ x, y, c: pick([0xd8483a, 0xf2f2e8, 0x2d8fd0, 0xe9b72c]) });
   }
   // reeds along the river banks
-  if (river) for (let k = 0; k < 2200 && areaDeco.reeds.length < 420; k++) {
+  if (river) for (let k = 0; k < 2200 && areaDeco.reeds.length < Math.round(420 * MAPK); k++) {
     const i = randi(0, river.pts.length - 1), q = river.pts[i], a = rand(0, 6.28), d = river.hw[i] + rand(-0.3, 2.4);
     const x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d;
     if (riverD(x, y) > 2.2 || riverD(x, y) < -0.2 || islandD(x, y) < 6 || onRoad(x, y, 2)) continue;

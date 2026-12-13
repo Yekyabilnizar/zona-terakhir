@@ -53,8 +53,9 @@ function weighted(table) {
 }
 
 // ---------- data ----------
-const WORLD = 580;      // meter
+const WORLD = 1000;      // meter
 const MAPK = WORLD / 500;   // scale of the island relative to the original layout
+const CNTK = Math.pow(MAPK, 1.6), SQK = Math.sqrt(MAPK), TIMEK = Math.pow(MAPK, 0.75);   // object counts, central-district size, zone timing
 const CELL = 10;
 const GN = WORLD / CELL;
 const GRAV = 9.8;
@@ -87,17 +88,17 @@ const HEALS = {
 const ARMOR_RED = { 1: 0.3, 2: 0.4, 3: 0.55 };
 const ARMOR_DUR = { 1: 80, 2: 150, 3: 230 };
 const DIFFS = {
-  easy:   { bots: 27, aimErr: 0.10,  react: 1.25, detect: 42, turn: 3.5, dmgMul: 0.55, name: 'Mudah' },
-  normal: { bots: 38, aimErr: 0.07,  react: 0.9,  detect: 58, turn: 5,   dmgMul: 0.7,  name: 'Normal' },
-  hard:   { bots: 48, aimErr: 0.045, react: 0.6,  detect: 78, turn: 7.5, dmgMul: 0.85, name: 'Sulit' },
+  easy:   { bots: 34, aimErr: 0.10,  react: 1.25, detect: 42, turn: 3.5, dmgMul: 0.55, name: 'Mudah' },
+  normal: { bots: 48, aimErr: 0.07,  react: 0.9,  detect: 58, turn: 5,   dmgMul: 0.7,  name: 'Normal' },
+  hard:   { bots: 60, aimErr: 0.045, react: 0.6,  detect: 78, turn: 7.5, dmgMul: 0.85, name: 'Sulit' },
 };
 const PHASES = [
-  { wait: 70, shrink: 45, f: 0.55, dmg: 1.5 },
-  { wait: 50, shrink: 35, f: 0.55, dmg: 3 },
-  { wait: 40, shrink: 28, f: 0.5,  dmg: 6 },
-  { wait: 30, shrink: 24, f: 0.45, dmg: 10 },
-  { wait: 22, shrink: 20, f: 0.4,  dmg: 15 },
-  { wait: 15, shrink: 15, f: 0,    dmg: 25 },
+  { wait: Math.round(70 * TIMEK), shrink: Math.round(45 * TIMEK), f: 0.55, dmg: 1.5 },
+  { wait: Math.round(50 * TIMEK), shrink: Math.round(35 * TIMEK), f: 0.55, dmg: 3 },
+  { wait: Math.round(40 * TIMEK), shrink: Math.round(28 * TIMEK), f: 0.5,  dmg: 6 },
+  { wait: Math.round(30 * TIMEK), shrink: Math.round(24 * TIMEK), f: 0.45, dmg: 10 },
+  { wait: Math.round(22 * TIMEK), shrink: Math.round(20 * TIMEK), f: 0.4,  dmg: 15 },
+  { wait: Math.round(15 * TIMEK), shrink: Math.round(15 * TIMEK), f: 0,    dmg: 25 },
 ];
 const BOT_NAMES = ['Elang', 'Harimau', 'Kobra', 'Badak', 'Rusa', 'Komodo', 'Gagak', 'Banteng', 'Serigala', 'Macan',
   'Kancil', 'Buaya', 'Merak', 'Hiu', 'Paus', 'Beruang', 'Rajawali', 'Musang', 'Tapir', 'Kijang', 'Bekantan',
