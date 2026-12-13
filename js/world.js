@@ -128,7 +128,8 @@ function overDeck(x, y, m) {
   for (const { b, i } of overGrid[cy * OGN + cx]) {
     const p = b.pts[i], q = b.pts[i + 1], vx = q.x - p.x, vy = q.y - p.y, l2 = vx * vx + vy * vy || 1;
     const t = ((x - p.x) * vx + (y - p.y) * vy) / l2;
-    if (t < -0.05 || t > 1.05) continue;
+    const ov = 0.75 / Math.sqrt(l2);   // a little overlap between segments so the outer edge of a curve is not left between two projections
+    if (t < (i === 0 ? -0.05 : -ov) || t > (i === b.pts.length - 2 ? 1.05 : 1 + ov)) continue;
     const tc = clamp(t, 0, 1), d = Math.hypot(x - (p.x + vx * tc), y - (p.y + vy * tc));
     if (d > b.w / 2 + 2.0 + (m || 0)) continue;
     const h = lerp(b.hy[i], b.hy[i + 1], tc);
@@ -588,10 +589,13 @@ function generateMapRaw() {
     }
   }
   // bridge railings: invisible posts so cars and people can't drive or step off the sides
-  for (const br of bridges) for (const sg of [-1, 1]) for (let i = br.v0; i <= br.v1; i++) {
-    const p = br.pts[i];
-    const o = addObs({ kind: 'circle', x: p.x - p.dy * sg * (br.w / 2 + 1.6), y: p.y + p.dx * sg * (br.w / 2 + 1.6), r: 0.3, base: 0, ht: 1.1, type: 'bridgepost' });
-    if (br.over && br.sup[i]) o.gy = br.hy[i];   // the railing sits on the deck, not on the road below
+  // posts every 0.75 m (half the deck point spacing), always standing on the deck itself: on a ramp the ground at the
+  // railing line can be lower than the deck, which used to leave the posts below a car's bumper
+  for (const br of bridges) for (const sg of [-1, 1]) for (let i = br.v0; i <= br.v1; i++) for (const t of i < br.v1 ? [0, 0.5] : [0]) {
+    const p = br.pts[i], q = br.pts[Math.min(br.v1, i + 1)], px = lerp(p.x, q.x, t), py = lerp(p.y, q.y, t), off = br.w / 2 + 1.6;
+    // river bridges: the post reaches 3 m down so nobody slides down the embankment under the railing
+    const dn = br.over ? 0.1 : 3, o = addObs({ kind: 'circle', x: px - p.dy * sg * off, y: py + p.dx * sg * off, r: 0.35, base: 0, ht: 1.0 + dn, type: 'bridgepost' });
+    o.gy = (br.hy ? lerp(br.hy[i], br.hy[Math.min(br.v1, i + 1)], t) : ROAD_H) - dn;
   }
   // road flyovers: columns under the hollow deck (clear of the road below) and end walls where the solid ramp begins
   for (const br of bridges) {

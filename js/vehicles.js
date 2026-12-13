@@ -165,29 +165,34 @@ function updateCars(dt) {
     const grip = brake ? 2.2 : road ? 12 : 8;
     const k = Math.min(1, grip * dt);
     c.vx += (nfx * c.speed - c.vx) * k; c.vy += (nfy * c.speed - c.vy) * k;
-    c.x += c.vx * dt; c.y += c.vy * dt;
+    const mx = c.vx * dt, my = c.vy * dt;   // moved in small steps below so fast cars can't skip through railings
     c.slip = Math.abs(-c.vx * nfy + c.vy * nfx);
     // body roll & pitch for feel
     const accel = (c.speed - (c.prevSpeed || 0)) / dt; c.prevSpeed = c.speed;
     c.roll += (clamp(-yawRate * absS * 0.006, -0.07, 0.07) - c.roll) * Math.min(1, dt * 5);
     c.pitchA += (clamp(-accel * 0.005, -0.05, 0.05) - c.pitchA) * Math.min(1, dt * 5);
     if ((brake || c.slip > 3) && absS > 8 && Math.random() < 0.5) addSpark(c.x - nfx * 1.4, c.y - nfy * 1.4, hC(c, c.x, c.y) + 0.1, 0.5, 0.5, 0.5, 1, 0.6, 0.5);
-    // collisions with the world
+    // collisions with the world, in sub-steps of at most 0.35 m
     let hit = 0;
-    for (const p of carCircles(c)) {
-      const e = { x: p.x, y: p.y, r: CAR_R };
-      const ox = e.x, oy = e.y;
-      for (const o of cellAt(p.x, p.y)) {
-        if (!o.solid || o.ht < 0.4) continue;
-        if (o.gy + o.base > c.zr + 2.2 || o.gy + o.ht < c.zr + 0.3) continue;   // above or below the car (flyover decks, the road underneath)
-        if (o.kind === 'circle') {
-          const dx = e.x - o.x, dy = e.y - o.y, m = e.r + o.r, dd = dx * dx + dy * dy;
-          if (dd < m * m && dd > 1e-6) { const dd2 = Math.sqrt(dd); e.x = o.x + (dx / dd2) * m; e.y = o.y + (dy / dd2) * m; }
-        } else collideRect(e, o);
+    const nSub = Math.max(1, Math.ceil(Math.hypot(mx, my) / 0.35));
+    for (let si = 0; si < nSub; si++) {
+      c.x += mx / nSub; c.y += my / nSub;
+      for (const p of carCircles(c)) {
+        const e = { x: p.x, y: p.y, r: CAR_R };
+        const ox = e.x, oy = e.y;
+        for (const o of cellAt(p.x, p.y)) {
+          if (!o.solid || o.ht < 0.4) continue;
+          if (o.gy + o.base > c.zr + 2.2 || o.gy + o.ht < c.zr + 0.3) continue;   // above or below the car (flyover decks, the road underneath)
+          if (o.kind === 'circle') {
+            const dx = e.x - o.x, dy = e.y - o.y, m = e.r + o.r, dd = dx * dx + dy * dy;
+            if (dd < m * m && dd > 1e-6) { const dd2 = Math.sqrt(dd); e.x = o.x + (dx / dd2) * m; e.y = o.y + (dy / dd2) * m; }
+          } else collideRect(e, o);
+        }
+        e.x = clamp(e.x, 2, WORLD - 2); e.y = clamp(e.y, 2, WORLD - 2);
+        keepOnIsland(e, -2);
+        if (e.x !== ox || e.y !== oy) { c.x += e.x - ox; c.y += e.y - oy; hit = Math.max(hit, 1); }
       }
-      e.x = clamp(e.x, 2, WORLD - 2); e.y = clamp(e.y, 2, WORLD - 2);
-      keepOnIsland(e, -2);
-      if (e.x !== ox || e.y !== oy) { c.x += e.x - ox; c.y += e.y - oy; hit = Math.max(hit, 1); }
+      c.zr = hLay(c.x, c.y, c.zr);
     }
     c.zr = hLay(c.x, c.y, c.zr);
     // other cars
