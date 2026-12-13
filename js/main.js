@@ -283,9 +283,12 @@ function adaptPerf(raw) {
   perfAcc += raw; perfN++;
   if (perfN < 90) return;
   const avg = perfAcc / perfN; perfAcc = 0; perfN = 0;
+  // never drop far (it turns the picture soft), and climb back as soon as the frame rate is fine again
+  // (a 60 Hz phone never gets under 16.7 ms, so the old 16 ms test meant it never recovered)
+  const floor = opts.gfx === 'low' ? 0.75 : 0.85;
   let ns = autoScale;
-  if (avg > 0.027 && autoScale > 0.6) ns = Math.max(0.6, autoScale - 0.1);
-  else if (avg < 0.016 && autoScale < 1) ns = Math.min(1, autoScale + 0.05);
+  if (avg > 0.030 && autoScale > floor) ns = Math.max(floor, autoScale - 0.05);
+  else if (avg < 0.022 && autoScale < 1) ns = Math.min(1, autoScale + 0.05);
   if (ns !== autoScale) { autoScale = ns; resize(); }
 }
 function loop(now) {

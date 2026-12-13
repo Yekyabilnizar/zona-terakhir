@@ -6,12 +6,16 @@ const store = {
 };
 
 // ---------- options ----------
-const OPT_DEF = { aim: MOBILE ? 'high' : 'low', sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: MOBILE ? 'mid' : 'high', btnSize: 1, btnAlpha: 0.9, layout: {} };
+const OPT_DEF = { aim: MOBILE ? 'high' : 'low', sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: 'high', btnSize: 1, btnAlpha: 0.9, layout: {} };
 let opts = Object.assign({}, OPT_DEF, store.get('zt_opts', {}));
+// one-time move to the sharper phone default (older builds saved 'mid', which rendered at about 40% of the screen's pixels)
+if (opts.gfxV !== 2) { if (MOBILE && opts.gfx === 'mid') opts.gfx = 'high'; opts.gfxV = 2; }
 function saveOpts() { store.set('zt_opts', opts); }
 function applyGfx() {
   const q = opts.gfx;
-  gfxDpr = q === 'low' ? 0.8 : q === 'mid' ? (MOBILE ? 1.1 : 1.4) : (MOBILE ? 1.6 : 2);
+  // render resolution (times CSS pixels); phones have 2.5-3x screens, so 'high' and 'ultra' are what look sharp there
+  gfxDpr = q === 'low' ? 1 : q === 'mid' ? 1.5 : q === 'high' ? 2 : 3;
+  autoScale = 1;
   resize();
   const sh = q !== 'low';
   if (renderer.shadowMap.enabled !== sh) {

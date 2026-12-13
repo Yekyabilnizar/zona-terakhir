@@ -17,14 +17,14 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = MOBILE ? T.PCFShadowMap : T.PCFSoftShadowMap;
 const camera = new T.PerspectiveCamera(70, 1, 0.08, 1400);
 let autoScale = 1;
-let W = 0, H = 0, DPR = 1, gfxDpr = MOBILE ? 1.25 : 1.75;
+let W = 0, H = 0, DPR = 1, gfxDpr = MOBILE ? 1.5 : 1.75;
 function resize() {
   W = innerWidth; H = innerHeight;
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  DPR = Math.min(window.devicePixelRatio || 1, 3);
   renderer.setPixelRatio(Math.min(DPR, gfxDpr) * autoScale);
   renderer.setSize(W, H, false);
   glCanvas.style.width = W + 'px'; glCanvas.style.height = H + 'px';
-  hudCanvas.width = W * DPR; hudCanvas.height = H * DPR;
+  hudCanvas.width = W * Math.min(DPR, 2); hudCanvas.height = H * Math.min(DPR, 2);
   hudCanvas.style.width = W + 'px'; hudCanvas.style.height = H + 'px';
   camera.aspect = W / H; camera.updateProjectionMatrix();
 }
@@ -160,7 +160,7 @@ function canvasTex(size, draw, repeat) {
   t.wrapS = t.wrapT = T.RepeatWrapping;
   if (repeat) t.repeat.set(repeat, repeat);
   t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   return t;
 }
 function noiseFill(g, s, base, dots, n, w, h) {
