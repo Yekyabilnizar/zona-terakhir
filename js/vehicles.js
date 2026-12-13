@@ -15,6 +15,7 @@ function spawnCars() {
     const fx0 = Math.cos(angle), fy0 = Math.sin(angle);
     if (x < 30 || y < 30 || x > WORLD - 30 || y > WORLD - 30 || inWater(x, y)) continue;
     if (![-6, -3, 0, 3, 6, 10, 15].every((o) => circleFree(x + fx0 * o, y + fy0 * o, CAR_R + 0.5))) continue;
+    if (overDeck(x, y, 4) !== null) continue;
     if (Math.abs(hAt(x + fx0 * 2, y + fy0 * 2) - hAt(x - fx0 * 2, y - fy0 * 2)) > 0.9 || Math.abs(hAt(x - fy0, y + fx0) - hAt(x + fy0, y - fx0)) > 0.4) continue;
     if (cars.some((c) => d2(c.x, c.y, x, y) < minGap * minGap)) continue;
     const kind = weighted({ sedan: 70, pickup: 15, jeep: 15 });
@@ -87,7 +88,7 @@ function explodeCar(c) {
   c.wreck = true; c.hp = 0; c.speed = 0; c.burnT = 8;
   const u = c.mesh.userData;
   u.paint.color.set(0x1e1b18); u.paint.metalness = 0; u.paint.roughness = 1; u.paint.clearcoat = 0; u.paint.envMapIntensity = 0.1;
-  for (let i = 0; i < 40; i++) addSpark(c.x + rand(-1, 1), c.y + rand(-1, 1), hAt(c.x, c.y) + rand(0.5, 1.5), 1, rand(0.3, 0.7), 0.1, 1, rand(0.4, 1.0), 8);
+  for (let i = 0; i < 40; i++) addSpark(c.x + rand(-1, 1), c.y + rand(-1, 1), hC(c, c.x, c.y) + rand(0.5, 1.5), 1, rand(0.3, 0.7), 0.1, 1, rand(0.4, 1.0), 8);
   sfx('boom', c.x, c.y);
   const src = c.lastHit;
   for (const e of entities) {
@@ -104,7 +105,7 @@ function updateCars(dt) {
   for (const c of cars) {
     if (c.burnT > 0) {
       c.burnT -= dt;
-      if (Math.random() < 0.5) addSpark(c.x + rand(-1, 1), c.y + rand(-1.5, 1.5), hAt(c.x, c.y) + 1.3, 1, rand(0.35, 0.6), 0.05, 1, rand(0.3, 0.7), 1.5);
+      if (Math.random() < 0.5) addSpark(c.x + rand(-1, 1), c.y + rand(-1.5, 1.5), hC(c, c.x, c.y) + 1.3, 1, rand(0.35, 0.6), 0.05, 1, rand(0.3, 0.7), 1.5);
     }
     if (c.wreck) continue;
     let throttle = 0, steerIn = 0, brake = false, steerUser = false;
@@ -125,10 +126,11 @@ function updateCars(dt) {
       if (touch.brake) throttle = -1;
       steerUser = steerIn !== 0;
     }
-    // terrain under the car: pitch (nose up = +) and roll
+    // terrain under the car: pitch (nose up = +) and roll (on a flyover deck when the car is up there)
+    if (c.zr === undefined) c.zr = hAt(c.x, c.y);
     const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
-    const hf = hAt(c.x + fx * 1.4, c.y + fy * 1.4), hb = hAt(c.x - fx * 1.4, c.y - fy * 1.4);
-    const hl = hAt(c.x + fy * 0.8, c.y - fx * 0.8), hr = hAt(c.x - fy * 0.8, c.y + fx * 0.8);
+    const hf = hC(c, c.x + fx * 1.4, c.y + fy * 1.4), hb = hC(c, c.x - fx * 1.4, c.y - fy * 1.4);
+    const hl = hC(c, c.x + fy * 0.8, c.y - fx * 0.8), hr = hC(c, c.x - fy * 0.8, c.y + fx * 0.8);
     const tp = Math.atan2(hf - hb, 2.8), tr = Math.atan2(hl - hr, 1.6);
     c.tp += (tp - c.tp) * Math.min(1, dt * 10); c.tr += (tr - c.tr) * Math.min(1, dt * 10);
     const road = onRoad(c.x, c.y, 0.5);
@@ -163,7 +165,7 @@ function updateCars(dt) {
     const accel = (c.speed - (c.prevSpeed || 0)) / dt; c.prevSpeed = c.speed;
     c.roll += (clamp(-yawRate * absS * 0.006, -0.07, 0.07) - c.roll) * Math.min(1, dt * 5);
     c.pitchA += (clamp(-accel * 0.005, -0.05, 0.05) - c.pitchA) * Math.min(1, dt * 5);
-    if ((brake || c.slip > 3) && absS > 8 && Math.random() < 0.5) addSpark(c.x - nfx * 1.4, c.y - nfy * 1.4, hAt(c.x, c.y) + 0.1, 0.5, 0.5, 0.5, 1, 0.6, 0.5);
+    if ((brake || c.slip > 3) && absS > 8 && Math.random() < 0.5) addSpark(c.x - nfx * 1.4, c.y - nfy * 1.4, hC(c, c.x, c.y) + 0.1, 0.5, 0.5, 0.5, 1, 0.6, 0.5);
     // collisions with the world
     let hit = 0;
     for (const p of carCircles(c)) {
@@ -171,6 +173,7 @@ function updateCars(dt) {
       const ox = e.x, oy = e.y;
       for (const o of cellAt(p.x, p.y)) {
         if (!o.solid || o.ht < 0.4) continue;
+        if (o.gy + o.base > c.zr + 2.2 || o.gy + o.ht < c.zr + 0.3) continue;   // above or below the car (flyover decks, the road underneath)
         if (o.kind === 'circle') {
           const dx = e.x - o.x, dy = e.y - o.y, m = e.r + o.r, dd = dx * dx + dy * dy;
           if (dd < m * m && dd > 1e-6) { const dd2 = Math.sqrt(dd); e.x = o.x + (dx / dd2) * m; e.y = o.y + (dy / dd2) * m; }
@@ -180,6 +183,7 @@ function updateCars(dt) {
       keepOnIsland(e, -2);
       if (e.x !== ox || e.y !== oy) { c.x += e.x - ox; c.y += e.y - oy; hit = Math.max(hit, 1); }
     }
+    c.zr = hLay(c.x, c.y, c.zr);
     // other cars
     for (const o of cars) {
       if (o === c) continue;
@@ -214,7 +218,7 @@ function updateCars(dt) {
         }
       }
     }
-    if (d) { d.x = c.x - nfx * 0.2 + nfy * 0.42; d.y = c.y - nfy * 0.2 - nfx * 0.42; d.jy = 0.25 + hAt(c.x, c.y) - hAt(d.x, d.y); d.moving = false; d.spd = 0; d.vx = c.vx; d.vy = c.vy; }
+    if (d) { d.x = c.x - nfx * 0.2 + nfy * 0.42; d.y = c.y - nfy * 0.2 - nfx * 0.42; d.jy = 0.25 + hC(c, c.x, c.y) - hAt(d.x, d.y); d.zAbs = undefined; d.moving = false; d.spd = 0; d.vx = c.vx; d.vy = c.vy; }
     c.wheelRot += c.speed * dt / 0.38;
   }
 }
@@ -225,8 +229,8 @@ function syncCars() {
     c.mesh.visible = !far;
     if (far) continue;
     // sit on the line through the front and rear wheel contact points (no floating on slopes / crests)
-    const fx = Math.cos(c.angle), fy = Math.sin(c.angle), hc = hAt(c.x, c.y);
-    const hw = (hAt(c.x + fx * 1.4, c.y + fy * 1.4) + hAt(c.x - fx * 1.4, c.y - fy * 1.4)) / 2;
+    const fx = Math.cos(c.angle), fy = Math.sin(c.angle), hc = hC(c, c.x, c.y);
+    const hw = (hC(c, c.x + fx * 1.4, c.y + fy * 1.4) + hC(c, c.x - fx * 1.4, c.y - fy * 1.4)) / 2;
     c.mesh.position.set(c.x, Math.max(hw, hc - 0.25), c.y);
     c.mesh.rotation.order = 'YXZ';
     c.mesh.rotation.set(-c.tp, Math.PI / 2 - c.angle, c.tr);
@@ -239,13 +243,14 @@ function syncCars() {
     }
   }
 }
+function hC(c, x, y) { return hLay(x, y, c.zr === undefined ? hAt(c.x, c.y) : c.zr); }
 // does a bullet at (x, y, h) hit a car? returns the car
 function bulletHitsCar(x, y, h, owner) {
   for (const c of cars) {
     if (owner && owner.vehicle === c) continue;
     const dx = x - c.x, dy = y - c.y;
     if (dx * dx + dy * dy > 9) continue;
-    const hh = h - hAt(c.x, c.y);
+    const hh = h - hC(c, c.x, c.y);
     if (hh > 1.65) continue;
     const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
     const along = dx * fx + dy * fy, side = -dx * fy + dy * fx;

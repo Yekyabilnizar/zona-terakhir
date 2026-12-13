@@ -16,7 +16,7 @@ function hAt(x, y) {
   return C + (B - C) * (1 - tx) + (D - C) * (1 - ty);
 }
 // feet height of an entity (ground + jump)
-function gH(e) { return hAt(e.x, e.y) + (e.jy || 0); }
+function gH(e) { return (e.vehicle && e.vehicle.zr !== undefined ? hLay(e.x, e.y, e.vehicle.zr) : hAt(e.x, e.y)) + (e.jy || 0); }
 // slope (rise per metre) along a unit direction
 function slopeAlong(x, y, dx, dy) { return (hAt(x + dx * 0.8, y + dy * 0.8) - hAt(x - dx * 0.8, y - dy * 0.8)) / 1.6; }
 function rawHeight(x, y) {
@@ -62,7 +62,7 @@ function hmNode(ix, iy) {
   let h = baseHeight(x, y);
   let bw = 0, bz = 0;
   for (const b of buildings) {
-    const w = 1 - smooth01(1.5, 14, distRect(x, y, b.x, b.y, b.w, b.h));
+    const w = b.station ? 1 - smooth01(9, 34, distRect(x, y, b.x, b.y, b.w, b.h)) : 1 - smooth01(1.5, 14, distRect(x, y, b.x, b.y, b.w, b.h));   // stations sit on a wide level plaza
     if (w > bw) { bw = w; bz = b.gz; }
   }
   h = lerp(h, bz, bw);
@@ -81,6 +81,7 @@ function buildHeightmap() {
   HM = new Float32Array(HM_N * HM_N); HM_RAW = new Float32Array(HM_N * HM_N); WMASK = new Uint8Array(HM_N * HM_N);
   for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) hmNode(ix, iy);
   // bridge decks: the physical ground (HM) is the flat deck, the visible river bed (HM_RAW) stays below
+  const HN = HM.slice();
   for (const br of bridges) {
     const rad = br.w / 2 + 2.6, best = new Map();
     br.pts.forEach((p, k) => {
@@ -88,10 +89,59 @@ function buildHeightmap() {
       const y0 = Math.max(0, Math.floor((p.y - rad) / HM_STEP)), y1 = Math.min(HM_N - 1, Math.ceil((p.y + rad) / HM_STEP));
       for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
         const dd = d2(ix * HM_STEP, iy * HM_STEP, p.x, p.y), i = iy * HM_N + ix;
-        if (dd < rad * rad && dd < (best.get(i) ?? 1e9)) { best.set(i, dd); HM[i] = br.hy ? br.hy[k] : ROAD_H; WMASK[i] = 0; }
+        if (dd < rad * rad && dd < (best.get(i) ?? 1e9)) {
+          // a road flyover is hollow where it is high: the ground below stays the ground (an underpass), the deck is a separate layer
+          if (br.over && br.hy[k] - HN[i] >= OVER_HOLLOW) continue;
+          best.set(i, dd); HM[i] = br.hy ? br.hy[k] : ROAD_H; WMASK[i] = 0;
+        }
       }
     });
   }
+}
+// ---------- road flyover decks as a second layer above the ground ----------
+const OVER_HOLLOW = 2.2;
+let overGrid = null;
+const OG = 12, OGN = Math.ceil(WORLD / OG);
+function buildOverIndex() {
+  overGrid = Array.from({ length: OGN * OGN }, () => []);
+  for (const b of bridges) {
+    if (!b.over) continue;
+    const n = b.pts.length;
+    b.hol = b.pts.map((p, i) => b.hy[i] - hAt(p.x, p.y) >= OVER_HOLLOW - 0.3);
+    // the deck layer covers the hollow part and a few metres of solid ramp either side
+    b.sup = b.hol.map((h, i) => { for (let k = -12; k <= 12; k++) if (b.hol[i + k]) return true; return false; });
+    for (let i = 0; i < n - 1; i++) {
+      if (!b.sup[i]) continue;
+      const p = b.pts[i], q = b.pts[i + 1], rr = b.w / 2 + 9;
+      const x0 = Math.floor((Math.min(p.x, q.x) - rr) / OG), x1 = Math.floor((Math.max(p.x, q.x) + rr) / OG);
+      const y0 = Math.floor((Math.min(p.y, q.y) - rr) / OG), y1 = Math.floor((Math.max(p.y, q.y) + rr) / OG);
+      for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) if (cx >= 0 && cy >= 0 && cx < OGN && cy < OGN) overGrid[cy * OGN + cx].push({ b, i });
+    }
+  }
+}
+// deck height of a road flyover over (x, y), or null; m = extra lateral reach (used for "near a deck")
+function overDeck(x, y, m) {
+  if (!overGrid) return null;
+  const cx = Math.floor(x / OG), cy = Math.floor(y / OG);
+  if (cx < 0 || cy < 0 || cx >= OGN || cy >= OGN) return null;
+  let best = null;
+  for (const { b, i } of overGrid[cy * OGN + cx]) {
+    const p = b.pts[i], q = b.pts[i + 1], vx = q.x - p.x, vy = q.y - p.y, l2 = vx * vx + vy * vy || 1;
+    const t = ((x - p.x) * vx + (y - p.y) * vy) / l2;
+    if (t < -0.05 || t > 1.05) continue;
+    const tc = clamp(t, 0, 1), d = Math.hypot(x - (p.x + vx * tc), y - (p.y + vy * tc));
+    if (d > b.w / 2 + 2.0 + (m || 0)) continue;
+    const h = lerp(b.hy[i], b.hy[i + 1], tc);
+    if (best === null || h > best) best = h;
+  }
+  return best;
+}
+// ground height for something that is currently at height ref: on a flyover deck when it is up there
+function hLay(x, y, ref) {
+  const g = hAt(x, y);
+  if (ref === undefined || ref === null) return g;
+  const d = overDeck(x, y);
+  return d !== null && ref > d - 1.6 && d > g ? d : g;
 }
 // deck height of a bridge at road distance s (null when s is not on a bridge)
 function bridgeDeckAt(r, s) {
@@ -206,6 +256,12 @@ function buildRiverMeshes(group) {
       group.add(ribbon(path, po, po, 0, deckM, { across: 1, height: (i, x, y, j) => Dh(i) + (j ? 0.95 : 0), cast: true }));                  // parapet
       group.add(ribbon(path, po, po, 0, neonD, { across: 1, height: (i, x, y, j) => Dh(i) + (j ? 1.04 : 0.93) }));                              // neon cap
       group.add(ribbon(path, sg * (hw - 0.05), sg * (hw - 0.05), 0, neonD, { across: 1, height: (i, x, y, j) => Dh(i) - (j ? 0.62 : 0.7) }));  // neon under the edge
+    }
+    // road flyover: its own columns (clear of the road below) and end walls where the hollow part begins
+    if (b.over) {
+      for (const c of b.cols || []) cols.push(c);
+      for (const k of b.abuts || []) { const p = b.pts[k], g = hAt(p.x, p.y); piers.push({ x: p.x, y: p.y, yaw: -Math.atan2(p.dy, p.dx), w: b.w + 4.2, bed: g - 0.3, top: b.hy[k] - 0.85 }); }
+      continue;
     }
     // piers in the water, every ~14 m (a flyover also gets column pairs on land)
     for (let i = 4; i < pts.length - 3; i += 9) {
@@ -496,6 +552,7 @@ function generateMapRaw() {
   // terrain: hills between the roads, flat pads under the roads and houses
   makeHills();
   buildHeightmap();
+  buildOverIndex();
   for (const b of buildings) { for (const o of b.obs) o.gy = b.gz; for (const wn of b.wins) wn.gy = b.gz + (wn.lift || 0); }
   railHeights();
   buildRailGrid();
@@ -513,7 +570,35 @@ function generateMapRaw() {
   // bridge railings: invisible posts so cars and people can't drive or step off the sides
   for (const br of bridges) for (const sg of [-1, 1]) for (let i = br.v0; i <= br.v1; i++) {
     const p = br.pts[i];
-    addObs({ kind: 'circle', x: p.x - p.dy * sg * (br.w / 2 + 1.6), y: p.y + p.dx * sg * (br.w / 2 + 1.6), r: 0.3, base: 0, ht: 1.1, type: 'bridgepost' });
+    const o = addObs({ kind: 'circle', x: p.x - p.dy * sg * (br.w / 2 + 1.6), y: p.y + p.dx * sg * (br.w / 2 + 1.6), r: 0.3, base: 0, ht: 1.1, type: 'bridgepost' });
+    if (br.over && br.sup[i]) o.gy = br.hy[i];   // the railing sits on the deck, not on the road below
+  }
+  // road flyovers: columns under the hollow deck (clear of the road below) and end walls where the solid ramp begins
+  for (const br of bridges) {
+    if (!br.over) continue;
+    br.cols = [];
+    const others = roads.filter((q) => q !== br.r);
+    const clearOfRoads = (x, y) => others.every((q) => polyNear(q, x, y).d > q.w / 2 + 1.6);
+    for (let i = 2; i < br.pts.length - 2; i += 6) {
+      if (!br.hol[i]) continue;
+      const p = br.pts[i];
+      for (const sg of [-1, 1]) {
+        const x = p.x - p.dy * sg * (br.w / 2 - 0.6), y = p.y + p.dx * sg * (br.w / 2 - 0.6), g = hAt(x, y), top = br.hy[i] - 0.85;
+        if (top - g < 1.5 || !clearOfRoads(x, y)) continue;
+        const o = addObs({ kind: 'circle', x, y, r: 0.65, base: 0, ht: top - g, type: 'column' }); o.gy = g;
+        br.cols.push({ x, y, bed: g - 0.3, top });
+      }
+    }
+    for (let i = 1; i < br.pts.length; i++) {
+      if (br.hol[i] === br.hol[i - 1]) continue;
+      const k = br.hol[i] ? Math.min(br.pts.length - 1, i + 2) : Math.max(0, i - 3), p = br.pts[k];
+      for (let l = -(br.w / 2 + 2); l <= br.w / 2 + 2.01; l += 0.9) {
+        const x = p.x - p.dy * l, y = p.y + p.dx * l, g = hAt(x, y), top = br.hy[k] - 0.9;
+        if (top - g < 0.6) continue;
+        const o = addObs({ kind: 'circle', x, y, r: 0.55, base: 0, ht: top - g, type: 'abut' }); o.gy = g;
+      }
+      (br.abuts || (br.abuts = [])).push(k);
+    }
   }
   const insideBuilding = (x, y, m) => buildings.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
   // shipping containers

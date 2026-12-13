@@ -187,6 +187,14 @@ function genRoads() {
       if (!ok) { b.s0 = s0; b.s1 = s1; bridgePts(b); b.hy = null; b.fly = false; }
     }
     for (const b of bridges) if (!b.fly) bad += 2;
+    // road-over-road flyovers (planned with the road set); one that runs into a river bridge spoils the layout
+    for (const o of roadOvers) {
+      const b = { r: o.r, s0: o.c0, s1: o.c1, w: o.r.w };
+      makeFlyover(b, false, o.ramp, OVER_PEAK); b.over = true; b.Ls = o.Ls;
+      if (bridges.some((q) => q.r === o.r && q.pts.some((p) => b.pts.some((u) => d2(p.x, p.y, u.x, u.y) < 12 * 12)))) { bad += 6; continue; }
+      if (bridges.some((q) => !q.over && b.pts.some((p, k) => k % 3 === 0 && q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (b.w / 2 + q.w / 2 + 3) ** 2)))) { bad += 6; continue; }
+      bridges.push(b);
+    }
     if (!best || bad < best.bad) best = { bad, river, roads, bridges, fly, grid: null };
     if (bad === 0) break;
   }
@@ -248,30 +256,130 @@ function buildRoadSet() {
       roads.push(finishPath({ pts: splinePts([{ x: p.x, y: p.y }, mid, tgt], false, 4), w: 7, closed: false, ramp: true }));
     }
   }
-  trimCrossings();
+  planOverpasses();
   buildRoadGrid();
 }
-// no flat four-way crossings: wherever one open road would run through another, the lower-ranked road is cut back
-// so it ends in a T junction on the other road (the shorter side of the crossing is dropped)
-function trimCrossings() {
-  const rank = (r) => r.closed ? 9 : r.tol ? 3 : r.ramp ? 1 : 2;
-  const polyDist = (O, x, y) => {
-    let bd = 1e18, bq = null;
-    for (let i = 0; i < O.pts.length - 1; i++) {
-      const a = O.pts[i], b = O.pts[i + 1], vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / l2, 0, 1), qx = a.x + vx * t, qy = a.y + vy * t, d = (qx - x) ** 2 + (qy - y) ** 2;
-      if (d < bd) { bd = d; bq = { x: qx, y: qy }; }
+// nearest point on a road's centre line: distance, point and road distance s there
+function polyNear(O, x, y) {
+  let bd = 1e18, bq = null, bs = 0;
+  const n = O.pts.length, m = O.closed ? n : n - 1;
+  for (let i = 0; i < m; i++) {
+    const a = O.pts[i], b = O.pts[(i + 1) % n], vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / l2, 0, 1), qx = a.x + vx * t, qy = a.y + vy * t, d = (qx - x) ** 2 + (qy - y) ** 2;
+    if (d < bd) { bd = d; bq = { x: qx, y: qy }; bs = O.cum[i] + t * (O.cum[i + 1] - O.cum[i]); }
+  }
+  return { d: Math.sqrt(bd), q: bq, s: bs };
+}
+const roadRank = (r) => r.closed ? 9 : r.tol ? 3 : r.ramp ? 1 : 2;
+const pairKey = (a, b) => roads.indexOf(a) < roads.indexOf(b) ? a.id + '|' + b.id : b.id + '|' + a.id;
+// four-way crossings where both roads run straight through: { A, B, sA, sB, sin }
+function roadXings() {
+  const out = [];
+  for (let i = 0; i < roads.length; i++) for (let j = i + 1; j < roads.length; j++) {
+    const A = roads[i], B = roads[j], lim = (A.w + B.w) / 2 + 2, hit = [];
+    for (let k = 0; k < A.pts.length; k += 2) if (polyNear(B, A.pts[k].x, A.pts[k].y).d < lim) hit.push(k);
+    if (!hit.length) continue;
+    const cl = []; let c0 = hit[0], c1 = hit[0];
+    for (let k = 1; k < hit.length; k++) { if (A.cum[hit[k]] - A.cum[c1] > 40) { cl.push([c0, c1]); c0 = hit[k]; } c1 = hit[k]; }
+    cl.push([c0, c1]);
+    for (const [k0, k1] of cl) {
+      if (!A.closed && (k0 <= 3 || k1 >= A.pts.length - 4)) continue;
+      const km = (k0 + k1) >> 1, nb = polyNear(B, A.pts[km].x, A.pts[km].y);
+      if (!B.closed && (nb.s < 25 || nb.s > B.len - 25)) continue;
+      const ta = pathAt(A, A.cum[km]), tb = pathAt(B, nb.s);
+      out.push({ A, B, sA: A.cum[km], sB: nb.s, x: nb.q.x, y: nb.q.y, sin: Math.abs(ta.dx * tb.dy - ta.dy * tb.dx) });
     }
-    return { d: Math.sqrt(bd), q: bq };
+  }
+  return out;
+}
+// grade-separated crossings: the higher-ranked road (a toll road first) rises over the other on a flyover with
+// long ramps; the road below runs straight through the underpass. Crossings that can't get one become T junctions.
+const OVER_PEAK = 5.2;
+let roadOvers = [];
+function planOverpasses() {
+  roads.forEach((r, i) => { r.id = i; });
+  roadOvers = [];
+  const up = (r) => r.tol ? 3 : r.closed ? 1 : r.ramp ? 0 : 2;
+  const byU = new Map();
+  for (const x of roadXings()) {
+    const U = up(x.A) > up(x.B) || (up(x.A) === up(x.B) && x.A.len >= x.B.len) ? x.A : x.B, L = U === x.A ? x.B : x.A, s = U === x.A ? x.sA : x.sB;
+    const c = (L.w / 2 + 5) / Math.max(0.45, x.sin) + 3;
+    if (!byU.has(U)) byU.set(U, []);
+    byU.get(U).push({ L, s, sL: U === x.A ? x.sB : x.sA, c });
+  }
+  const tryOver = (U, c0, c1, Ls) => {
+    for (const ramp of [62, 52, 44, 38]) {
+      const tb = { r: U, s0: c0, s1: c1, w: U.w };
+      if (!U.closed && (c0 - ramp < 3 || c1 + ramp > U.len - 3)) continue;
+      makeFlyover(tb, false, ramp, OVER_PEAK);
+      // another road may only come near where the deck is high enough to pass under it
+      let ok = true; const under = [];
+      for (const q of roads) {
+        if (q === U) continue;
+        const m = U.w / 2 + q.w / 2 + 3;
+        for (let k = 0; k < tb.pts.length && ok; k += 2) {
+          const p = tb.pts[k];
+          if (!q.pts.some((u) => (p.x - u.x) ** 2 + (p.y - u.y) ** 2 < m * m)) continue;
+          // q's own deck there, if q already rises on a flyover of its own
+          let qh = ROAD_H;
+          for (const o of roadOvers) if (o.r === q) o.pts.forEach((u, j) => { if ((p.x - u.x) ** 2 + (p.y - u.y) ** 2 < m * m) qh = Math.max(qh, o.hy[j]); });
+          if (tb.hy[k] - qh < 4.6) ok = false; else if (!under.includes(q)) under.push(q);
+        }
+        if (!ok) break;
+      }
+      if (ok) return { ramp, under, tb };
+    }
+    return null;
   };
+  const done = new Set();
+  const commit = (U, c0, c1, res) => { roadOvers.push({ r: U, c0, c1, ramp: res.ramp, Ls: res.under, pts: res.tb.pts, hy: res.tb.hy }); for (const L of res.under) done.add(pairKey(U, L)); };
+  for (const [U, items] of byU) {
+    items.sort((a, b) => a.s - b.s);
+    const groups = [];
+    for (const it of items) {
+      const g = groups[groups.length - 1];
+      if (g && it.s - it.c - g.c1 < 150) { g.c1 = Math.max(g.c1, it.s + it.c); g.items.push(it); }
+      else groups.push({ c0: it.s - it.c, c1: it.s + it.c, items: [it] });
+    }
+    for (const g of groups) {
+      // a longer elevated stretch where there is room (more of the road in the air)
+      let res = tryOver(U, g.c0 - 25, g.c1 + 25);
+      if (res) { commit(U, g.c0 - 25, g.c1 + 25, res); continue; }
+      res = tryOver(U, g.c0, g.c1);
+      if (res) { commit(U, g.c0, g.c1, res); continue; }
+      // one crossing at a time, and if this road can't rise here, the other road goes over instead
+      for (const it of g.items) {
+        if (done.has(pairKey(U, it.L))) continue;
+        res = tryOver(U, it.s - it.c, it.s + it.c);
+        if (res) { commit(U, it.s - it.c, it.s + it.c, res); continue; }
+        res = tryOver(it.L, it.sL - it.c, it.sL + it.c);
+        if (res) commit(it.L, it.sL - it.c, it.sL + it.c, res);
+      }
+    }
+  }
+  // toll roads that cross nothing still get one long viaduct in the middle
+  for (const U of roads) {
+    if (!U.tol || roadOvers.some((o) => o.r === U)) continue;
+    for (const f of [0.5, 0.38, 0.62, 0.3, 0.7]) {
+      const c0 = U.len * f - 55, c1 = U.len * f + 55, res = tryOver(U, c0, c1);
+      if (res) { commit(U, c0, c1, res); break; }
+    }
+  }
+  trimCrossings(done);
+}
+// no flat four-way crossings: wherever one open road would run through another (and there is no flyover),
+// the lower-ranked road is cut back so it ends in a T junction on the other road (the shorter side is dropped)
+function trimCrossings(skip) {
+  const rank = roadRank;
   for (let iter = 0; iter < 14; iter++) {
     let changed = false;
     outer: for (const C of roads) {
       if (C.closed) continue;
       for (const O of roads) {
         if (O === C || (!O.closed && rank(O) < rank(C)) || (!O.closed && rank(O) === rank(C) && O.len < C.len)) continue;
+        if (skip && C.id !== undefined && O.id !== undefined && skip.has(pairKey(C, O))) continue;
         // contacts of C with O, sampled every few points
         const lim = (C.w + O.w) / 2 + 2, hit = [];
-        for (let i = 0; i < C.pts.length; i += 2) if (polyDist(O, C.pts[i].x, C.pts[i].y).d < lim) hit.push(i);
+        for (let i = 0; i < C.pts.length; i += 2) if (polyNear(O, C.pts[i].x, C.pts[i].y).d < lim) hit.push(i);
         if (!hit.length) continue;
         // first cluster that is not at either end of C
         let c0 = hit[0], c1 = hit[0], found = null;
@@ -280,11 +388,15 @@ function trimCrossings() {
         flush();
         if (!found) continue;
         const keepAfter = found.sA < C.len - found.sB;   // drop the shorter side
-        let pts;
-        if (keepAfter) { pts = C.pts.slice(Math.min(C.pts.length - 1, found.c1 + 1)); pts.unshift(polyDist(O, C.pts[found.c1].x, C.pts[found.c1].y).q); }
-        else { pts = C.pts.slice(0, Math.max(1, found.c0)); pts.push(polyDist(O, C.pts[found.c0].x, C.pts[found.c0].y).q); }
+        let pts, delta = 0;
+        if (keepAfter) {
+          const k = Math.min(C.pts.length - 1, found.c1 + 1), q = polyNear(O, C.pts[found.c1].x, C.pts[found.c1].y).q;
+          pts = C.pts.slice(k); pts.unshift(q); delta = Math.hypot(q.x - C.pts[k].x, q.y - C.pts[k].y) - C.cum[k];
+        } else { pts = C.pts.slice(0, Math.max(1, found.c0)); pts.push(polyNear(O, C.pts[found.c0].x, C.pts[found.c0].y).q); }
         C.pts = pts; finishPath(C); changed = true;
-        if (C.len < 40) roads.splice(roads.indexOf(C), 1);
+        // keep planned flyovers on this road in step with its new length
+        for (let i = roadOvers.length - 1; i >= 0; i--) { const o = roadOvers[i]; if (o.r !== C) continue; o.c0 += delta; o.c1 += delta; if (o.c0 - o.ramp < 3 || o.c1 + o.ramp > C.len - 3) roadOvers.splice(i, 1); }
+        if (C.len < 40) { roads.splice(roads.indexOf(C), 1); roadOvers = roadOvers.filter((o) => o.r !== C); }
         break outer;
       }
     }

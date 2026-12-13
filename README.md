@@ -83,6 +83,7 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Stasiun layang baru berupa gedung besar (lobi bisa dimasuki, atrium kaca, kanopi, plaza, papan nama) dengan jalan akses langsung ke kaki tangga stasiun
 - Pelabuhan: gedung terminal bisa dimasuki, kapal kargo 56 m dengan dek utama yang bisa dijalani lewat tangga/dermaga, rumah dek (anjungan) bisa dimasuki, tumpukan kontainer solid. Seed peta tetap sekarang 9
 - Tidak ada simpang 4 datar: jalan yang bersilang dipotong menjadi simpang 3 (termasuk di komplek). Semua rumah, gedung, dan stasiun berlantai 2 dengan tangga di dalam. Lantai 2 stasiun punya jembatan layang langsung ke tangga peron. Trotoar di semua jalan biasa, jalan akses stasiun/pelabuhan dirapikan agar tidak menyilang jalan lain
+- Persilangan bertingkat: di setiap persilangan jalan, satu jalan naik jadi jembatan layang dan jalan lain lewat underpass di bawahnya (orang dan mobil bisa di atas dek maupun di kolong). Jalan tol punya viaduct panjang (sekitar 800 m jalan melayang). Area stasiun diratakan dan dibersihkan, pintu kaca, jembatan kaca tertutup dari lantai 2 ke tangga peron
 - Rel kereta layang terlihat solid dari bawah (rusuk penyangga dan lampu neon)
 - Bot berbaju merah supaya mudah dibedakan, dan tidak terlalu jago (bidikan meleset lebih sering, reaksi lebih lambat, damage ke pemain lebih kecil)
 - Kereta bisa dimasuki: pintu geser terbuka di sisi peron saat berhenti, kursi panjang, tiang pegangan, lampu kabin, lorong antar gerbong; penumpang ikut terbawa

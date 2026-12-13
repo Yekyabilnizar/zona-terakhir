@@ -2,7 +2,7 @@
 // Benda padat bertinggi: pemain bisa berdiri dan mendarat di atap, menara, kontainer, peti, batu,
 // rel layang, peron stasiun, eskalator dan atap kereta. Hanya tumbuhan yang bisa ditembus.
 const STEP_UP = 0.45;
-const NO_SUPPORT = { tree: 1, lamp: 1, pole: 1, pylon: 1, antenna: 1, column: 1, bridgepost: 1, sign: 1, palm: 1, turbine: 1, watertower: 1, crane: 1 };
+const NO_SUPPORT = { tree: 1, lamp: 1, pole: 1, pylon: 1, antenna: 1, column: 1, bridgepost: 1, sign: 1, palm: 1, turbine: 1, watertower: 1, crane: 1, abut: 1 };
 let railGrid = null;
 const RAIL_CELL = 20;
 function buildRailGrid() {
@@ -119,6 +119,8 @@ function supportTop(x, y, maxH) {
     if (o.kind === 'circle') { const rr = o.r * 0.8; if (d2(x, y, o.x, o.y) < rr * rr) best = top; }
     else if (x > o.x - 0.05 && x < o.x + o.w + 0.05 && y > o.y - 0.05 && y < o.y + o.h + 0.05) best = top;
   }
+  const od = overDeck(x, y);
+  if (od !== null && od <= maxH && od > best) best = od;
   if (rail && railGrid) {
     const r = railNear(x, y);
     if (r && r.d < 2.4 && r.h <= maxH) best = Math.max(best, r.h);
@@ -128,7 +130,13 @@ function supportTop(x, y, maxH) {
 }
 // vertical motion: gravity, landing on surfaces, stepping up small ledges, fall damage
 function verticalMove(e, dt) {
-  const g0 = hAt(e.x, e.y), feet = g0 + e.jy;
+  const g0 = hAt(e.x, e.y);
+  // around a road flyover the ground under you jumps between the deck-high ramp and the road below:
+  // keep the absolute height so walkers stay on whichever level they are on
+  const nearO = overDeck(e.x, e.y, 7) !== null;
+  if ((nearO || e.wasOver) && e.zAbs !== undefined && Math.abs(e.x - e.zx) + Math.abs(e.y - e.zy) < 3 && Math.abs(g0 + e.jy - e.zAbs) > 0.9) e.jy = Math.max(0, e.zAbs - g0);
+  e.wasOver = nearO;
+  const feet = g0 + e.jy;
   const floor = supportTop(e.x, e.y, feet + STEP_UP) - g0;
   if (e.jv > 0 || e.jy > floor + 0.002) {
     e.jv -= 20 * dt; e.jy += e.jv * dt;
@@ -142,6 +150,7 @@ function verticalMove(e, dt) {
     }
   } else { e.jy = floor; e.jv = 0; }
   e.air = e.jy - floor;
+  e.zAbs = g0 + e.jy; e.zx = e.x; e.zy = e.y;
 }
 // does this obstacle overlap the entity's body vertically?
 function overlapsBody(e, o) {
@@ -206,7 +215,9 @@ function collideElevated(e) {
 }
 // bullets: rail deck and train cars are solid
 function elevatedBlocks(x, y, h) {
-  if (!rail || h < 4) return false;
+  if (h < 4) return false;
+  { const od = overDeck(x, y); if (od !== null && h < od && h > od - 0.85) return true; }   // flyover slab
+  if (!rail) return false;
   if (trainShell(x, y, h, false)) return true;
   const r = railNear(x, y);
   if (r && r.d < 2.4 && h < r.h && h > r.h - 1.1) return true;

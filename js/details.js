@@ -372,18 +372,19 @@ function genDetails() {
   for (const st of rail.stations) {
     const f = railAt(st.s), sx = -f.dy * st.side, sy = f.dx * st.side, run = st.run || 24;
     const P0 = { x: f.x - f.dx * (20 + run + 2) + sx * 4.3, y: f.y - f.dy * (20 + run + 2) + sy * 4.3 };
-    const P1 = { x: P0.x - f.dx * 16 + sx * 4, y: P0.y - f.dy * 16 + sy * 4 };
+    st.access = false; st.why = { n: 0, river: 0, isl: 0, est: 0, bld: 0, rail: 0, br: 0 };
+    sv: for (const [bk, lt] of [[16, 4], [30, 3], [8, -3], [44, 2]]) {
+    const P1 = { x: P0.x - f.dx * bk + sx * lt, y: P0.y - f.dy * bk + sy * lt };
     const cands = [];
-    for (const r of roads) { if (r.estate || r.access) continue; for (let k = 0; k < r.pts.length; k += 3) { const p = r.pts[k], dd = Math.hypot(p.x - P1.x, p.y - P1.y); if (dd > 18 && dd < 200) cands.push({ p, dd }); } }
-    cands.sort((a, b) => a.dd - b.dd);
-    st.access = false; st.why = { n: cands.length, river: 0, isl: 0, est: 0, bld: 0, rail: 0, br: 0 };
+    for (const r of roads) { if (r.estate || r.access) continue; for (let k = 0; k < r.pts.length; k += 3) { const p = r.pts[k], dd = Math.hypot(p.x - P1.x, p.y - P1.y); if (dd > 18 && dd < 220) cands.push({ p, dd, r }); } }
+    cands.sort((a, b) => a.dd - b.dd); st.why.n += cands.length;
     for (const c of cands.slice(0, 120)) {
       const mid = { x: (P1.x + c.p.x) / 2, y: (P1.y + c.p.y) / 2 }, pts = splinePts([P0, P1, mid, { x: c.p.x, y: c.p.y }], false, 4);
       let ok = true; const hit = new Set();
       for (let k = 0; k < pts.length && ok; k += 2) {
         const p = pts[k];
         const W_ = st.why;
-        if (riverD(p.x, p.y) < 9) { ok = false; W_.river++; } else if (islandD(p.x, p.y) < 8) { ok = false; W_.isl++; } else if (inEstate(p.x, p.y, 8)) { ok = false; W_.est++; } else { for (const b of buildings) { const m = (b.station || b.estate || b.keep) ? 2.5 : 5; if (p.x > b.x - m && p.x < b.x + b.w + m && p.y > b.y - m && p.y < b.y + b.h + m) { if (b.estate || b.keep || (b.station && k >= 8)) { ok = false; W_.bld++; } else if (!b.station) hit.add(b); } } if (hit.size > 14) { ok = false; W_.bld++; } }
+        if (riverD(p.x, p.y) < (k < 8 ? 2.5 : 8)) { ok = false; W_.river++; } else if (islandD(p.x, p.y) < 8) { ok = false; W_.isl++; } else if (inEstate(p.x, p.y, 8)) { ok = false; W_.est++; } else { for (const b of buildings) { const m = (b.station || b.estate || b.keep) ? 2.5 : 5; if (p.x > b.x - m && p.x < b.x + b.w + m && p.y > b.y - m && p.y < b.y + b.h + m) { if (b.estate || b.keep || (b.station && k >= 8)) { ok = false; W_.bld++; } else if (!b.station) hit.add(b); } } if (hit.size > 14) { ok = false; W_.bld++; } }
         if (!ok) { }
         else if (false) { }
         else if (k >= 14 && railDist(p.x, p.y) < 8) { ok = false; W_.rail++; }
@@ -399,7 +400,8 @@ function genDetails() {
       for (let k = 0; k < pts.length; k += 3) clearArea(pts[k].x, pts[k].y, 9);
       for (let k = 0; k < pts.length; k += 2) { const p = pts[k], x0 = Math.floor((p.x - 14) / HM_STEP), x1 = Math.ceil((p.x + 14) / HM_STEP), y0 = Math.floor((p.y - 14) / HM_STEP), y1 = Math.ceil((p.y + 14) / HM_STEP);
         for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) { if (ix < 0 || iy < 0 || ix >= HM_N || iy >= HM_N) continue; const x = ix * HM_STEP, y = iy * HM_STEP; if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, x, y) < 144))) continue; hmNode(ix, iy); } }
-      st.access = true; stationStairs(st); break;
+      st.access = true; stationStairs(st); break sv;
+    }
     }
     // sky bridge from the hall's upper floor straight onto the stairs up to the platform
     if (st.big && st.bld.skyDoor) {
@@ -410,10 +412,11 @@ function genDetails() {
       st.sky = { ax, ay, Jx, Jy, lvl, pts: [] };
       for (let k = 0; k <= n; k++) {
         const x = lerp(ax, Jx, k / n), y = lerp(ay, Jy, k / n);
-        const o = addRect(x - 1.3, y - 1.3, 2.6, 2.6, lvl - b.gz - 0.55, lvl - b.gz, 'skywalk', 'concrete'); o.gy = b.gz; st.sky.pts.push({ x, y });
+        const o = addRect(x - 1.3, y - 1.3, 2.6, 2.6, lvl - b.gz - 0.55, lvl - b.gz, 'skywalk', 'skyw'); o.gy = b.gz; st.sky.pts.push({ x, y });
       }
     }
-    // plaza in front of the hall
+    // plaza in front of the hall: clear of trees, rocks and crates
+    { const bb = st.bld; clearArea(bb.x + bb.w / 2, bb.y + bb.h / 2, Math.hypot(bb.w, bb.h) / 2 + 12); }
     st.plaza = { x: st.bld.x + st.bld.w / 2, y: st.bld.y + st.bld.h / 2, w: st.bld.w + 8, h: st.bld.h + 8 };
   }
   // ---- road signs ----
@@ -648,13 +651,23 @@ function buildDetailMeshes(group) {
       bx(glassS, b.w * 0.62, 3.2, b.h * 0.5, cx, g + RH + 0.3 + 1.6, cz);
       bx(MAT.neonCyan, b.w * 0.64, 0.08, b.h * 0.52, cx, g + RH + 3.55, cz, false);
       bx(whiteS, b.w * 0.66, 0.3, b.h * 0.56, cx, g + RH + 3.75, cz);
-      // entrance canopy on the rail side, held by two columns
       const horiz = F === 'n' || F === 's', sg = F === 'n' || F === 'w' ? -1 : 1;
       const fx = horiz ? cx : (sg < 0 ? b.x : b.x + b.w), fz = horiz ? (sg < 0 ? b.y : b.y + b.h) : cz;
-      const ox = horiz ? 0 : sg * 2.4, oz = horiz ? sg * 2.4 : 0;
-      bx(whiteS, horiz ? 9 : 4.8, 0.3, horiz ? 4.8 : 9, fx + ox, g + 3.9, fz + oz);
-      bx(MAT.neonCyan, horiz ? 9 : 0.1, 0.08, horiz ? 0.1 : 9, fx + ox * 1.95, g + 3.72, fz + oz * 1.95, false);
-      for (const q of [-3.8, 3.8]) bx(MAT.metal, 0.3, 3.9, 0.3, fx + (horiz ? q : sg * 4.5), g + 1.95, fz + (horiz ? sg * 4.5 : q));
+      // ground-floor entrance: glass doors framed in white with a neon lintel
+      bx(glassS, horiz ? 4.2 : 0.12, 2.6, horiz ? 0.12 : 4.2, fx + (horiz ? 0 : sg * 0.2), g + 1.3, fz + (horiz ? sg * 0.2 : 0), false);
+      bx(MAT.neonCyan, horiz ? 4.6 : 0.1, 0.1, horiz ? 0.1 : 4.6, fx + (horiz ? 0 : sg * 0.25), g + 2.75, fz + (horiz ? sg * 0.25 : 0), false);
+      // covered glass sky walk from the upper floor to the platform stairs
+      if (st.sky) {
+        const k = st.sky, L = Math.hypot(k.Jx - k.ax, k.Jy - k.ay) + 1.3, yaw = -Math.atan2(k.Jy - k.ay, k.Jx - k.ax), mx = (k.ax + k.Jx) / 2, mz = (k.ay + k.Jy) / 2, lv = k.lvl;
+        const sw = new T.Group(); sw.position.set(mx, 0, mz); sw.rotation.y = yaw; group.add(sw);
+        const sb = (m, sx, sy, sz, px, py, pz, sh) => { const q = new T.Mesh(GEO.box, m); q.scale.set(sx, sy, sz); q.position.set(px, py, pz); q.castShadow = sh !== false; sw.add(q); return q; };
+        sb(whiteS, L, 0.5, 2.8, 0, lv - 0.25, 0);                       // deck
+        for (const z of [-1.35, 1.35]) { sb(glassS, L, 2.3, 0.08, 0, lv + 1.15, z, false); sb(MAT.neonCyan, L, 0.06, 0.1, 0, lv + 0.05, z, false); }
+        sb(whiteS, L + 0.4, 0.2, 3.2, 0, lv + 2.4, 0);                  // roof
+        sb(MAT.neonCyan, L, 0.06, 0.12, 0, lv + 2.28, 0, false);
+        const nP = Math.max(1, Math.floor(L / 7));
+        for (let i = 1; i < nP; i++) { const px = -L / 2 + i * L / nP; for (const z of [-1.1, 1.1]) sb(MAT.metal, 0.3, lv - 0.5 - g, 0.3, px, g + (lv - 0.5 - g) / 2, z); }
+      }
       // name sign on top, readable from both sides
       const sgn = new T.Mesh(new T.PlaneGeometry(14, 2.0), new T.MeshBasicMaterial({ map: stationSign(st.name), transparent: true }));
       sgn.position.set(horiz ? cx : fx + sg * 0.4, g + (b.rh || 3.2) + 5.0, horiz ? fz + sg * 0.4 : cz); if (horiz) sgn.rotation.y = sg < 0 ? Math.PI : 0; else sgn.rotation.y = sg < 0 ? -Math.PI / 2 : Math.PI / 2;
