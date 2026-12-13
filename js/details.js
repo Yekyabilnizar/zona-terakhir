@@ -72,9 +72,18 @@ function genDetails() {
           if (!ok(t0) || !ok(t1)) continue;
           const alx = Math.abs(t0.x) > Math.abs(t0.y);
           const al = alx ? { x: Math.sign(t0.x) || 1, y: 0 } : { x: 0, y: Math.sign(t0.y) || 1 };
+          // the river centre line must stay within ~1 m of the straight quay line along the whole berth
+          let dev = 0, hwDev = 0;
+          for (let j = Math.max(0, i - 14); j < Math.min(P.length, i + 15); j++) {
+            const du = (P[j].x - q.x) * al.x + (P[j].y - q.y) * al.y, dv = alx ? P[j].y - q.y : P[j].x - q.x;
+            if (Math.abs(du) <= 36) { dev = Math.max(dev, Math.abs(dv)); hwDev = Math.max(hwDev, Math.abs(river.hw[j] - river.hw[i])); }
+          }
+          if (dev > 7) continue;      // straightened below
           for (const sd of [1, -1]) {
             const nr = alx ? { x: 0, y: sd } : { x: sd, y: 0 };
             let bad = false;
+            const lim = tol < 0.2 ? 9 : 1e9;
+            for (let u = -30; u <= 30 && !bad; u += 10) for (const fv of [-hw - 5, -hw - 11]) { if (hAt(q.x + al.x * u + nr.x * fv, q.y + al.y * u + nr.y * fv) > lim) bad = true; }   // no cliff on the far bank
             for (let u = -34; u <= 34 && !bad; u += 6) for (let v = -hw - 2; v <= hw + ext && !bad; v += 5) {
               const x = q.x + al.x * u + nr.x * v, y = q.y + al.y * u + nr.y * v;
               if (islandD(x, y) < 9 || onRoad(x, y, 3) || insideB(x, y, 3) || railDist(x, y) < 9) bad = true;
@@ -90,19 +99,25 @@ function genDetails() {
     if (found) {
       const { q, al, nr, full } = found, ex = Math.abs(al.x) > 0.5;
       const hw = found.hw;
-      // widen and deepen the river around the harbour, then re-carve the bed
-      const s0 = river.cum[found.i];
-      for (let j = 0; j < P.length; j++) river.hw[j] += WIDEN * (1 - smooth01(30, 62, Math.abs(river.cum[j] - s0)));
+      // straighten, widen and deepen the river around the harbour, then rebuild the bed in the height map
+      const s0 = river.cum[found.i], hw0 = river.hw[found.i] - 0;
+      for (let j = 0; j < P.length; j++) {
+        const du = (P[j].x - q.x) * al.x + (P[j].y - q.y) * al.y, dv = (P[j].x - q.x) * nr.x + (P[j].y - q.y) * nr.y, wgt = 1 - smooth01(38, 54, Math.abs(du));
+        if (wgt > 0) {
+          const nv = dv * (1 - wgt);
+          P[j].x = q.x + al.x * du + nr.x * nv; P[j].y = q.y + al.y * du + nr.y * nv;
+          river.hw[j] = lerp(river.hw[j], hw0, wgt);
+        }
+      }
+      finishPath(river);
+      for (let j = 0; j < P.length; j++) river.hw[j] += WIDEN * (1 - smooth01(30, 62, Math.abs(river.cum[j] - river.cum[found.i])));
       {
-        const rr = hw + 80, x0 = Math.max(0, Math.floor((q.x - rr) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((q.x + rr) / HM_STEP));
+        const rr = hw + 90, x0 = Math.max(0, Math.floor((q.x - rr) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((q.x + rr) / HM_STEP));
         const y0 = Math.max(0, Math.floor((q.y - rr) / HM_STEP)), y1 = Math.min(HM_N - 1, Math.ceil((q.y + rr) / HM_STEP));
         for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
-          const x = ix * HM_STEP, y = iy * HM_STEP, re = riverD(x, y);
-          if (re >= 4) continue;
-          const i = iy * HM_N + ix, wc = 1 - smooth01(-2.5, 3.5, re);
-          if (bridges.some((b) => b.pts.some((p) => d2(p.x, p.y, x, y) < 100))) continue;    // never touch a bridge deck
-          HM[i] = Math.min(HM[i], lerp(HM[i], RIVER_BED, wc)); HM_RAW[i] = Math.min(HM_RAW[i], lerp(HM_RAW[i], RIVER_BED, wc));
-          if (re < 0.9) WMASK[i] = 1;
+          const x = ix * HM_STEP, y = iy * HM_STEP;
+          if (bridges.some((b) => b.pts.some((p) => d2(p.x, p.y, x, y) < 144))) continue;    // never touch a bridge deck
+          hmNode(ix, iy);
         }
       }
       const W = (u, v) => ({ x: q.x + al.x * u + nr.x * v, y: q.y + al.y * u + nr.y * v });
@@ -122,16 +137,29 @@ function genDetails() {
           HM[i] = lerp(HM[i], 0.5, w); HM_RAW[i] = lerp(HM_RAW[i], 0.5, w);
         }
       }
+      // grade the far bank into a gentle slope (no cliff right behind the ships)
+      {
+        const rr = hw + 60, x0 = Math.max(0, Math.floor((q.x - rr) / HM_STEP)), x1 = Math.min(HM_N - 1, Math.ceil((q.x + rr) / HM_STEP));
+        const y0 = Math.max(0, Math.floor((q.y - rr) / HM_STEP)), y1 = Math.min(HM_N - 1, Math.ceil((q.y + rr) / HM_STEP));
+        for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) {
+          const dx = ix * HM_STEP - q.x, dy = iy * HM_STEP - q.y, u = dx * al.x + dy * al.y, v = dx * nr.x + dy * nr.y, dist = -v - hw;
+          if (dist <= 0 || dist > 70) continue;
+          const wu = 1 - smooth01(34, 50, Math.abs(u)), cap = 0.7 + 0.45 * dist, i = iy * HM_N + ix;
+          if (HM[i] > cap) HM[i] = lerp(HM[i], cap, wu);
+          if (HM_RAW[i] > cap) HM_RAW[i] = lerp(HM_RAW[i], cap, wu);
+        }
+      }
       const mid = W(0, hw + 8);
       clearArea(mid.x, mid.y, 42);
+      for (const uu of [-36, -18, 0, 18, 36]) { const c = W(uu, 0); clearArea(c.x, c.y, 22); }
       const D = { q, hw, al, nr, decks: [], boats: [], cranes: [], masts: [], full, wh: null, tower: null };
       areaDeco.dock = D;
       // concrete quay (top at 0.55 above sea level)
       const deck = rectUV(-28, 28, hw - 0.2, hw + 9, 0, 0.55, 'dock', 'dock'); deck.gy = 0; D.decks.push(deck);
       // cargo ship (44 m) and a tug moored along the quay; the hull top is the collision block
-      const mk = (u0, u1, v0, v1, ht, big, col) => { const o = rectUV(u0, u1, v0, v1, 0, ht, 'boat', 'boat'); o.gy = -0.75; o.big = big; o.u0 = u0; o.u1 = u1; o.vm = (v0 + v1) / 2; o.wd = Math.abs(v1 - v0); o.color = col; D.boats.push(o); };
-      mk(-27, 17, hw - 7.2, hw - 1.8, 2.75, true, 0x1f3a5a);
-      mk(19.5, 27, hw - 5.0, hw - 1.8, 1.5, false, 0xb5392b);
+      const mk = (u0, u1, v0, v1, ht, big, col) => { const o = rectUV(u0, u1, v0, v1, 0, ht, 'boat', 'boat'); o.gy = -1.95; o.ht = ht + 1.95; o.big = big; o.u0 = u0; o.u1 = u1; o.vm = (v0 + v1) / 2; o.wd = Math.abs(v1 - v0); o.color = col; D.boats.push(o); };
+      mk(-27, 17, hw - 7.2, hw - 1.8, 3.2, true, 0x1f3a5a);   // top at 3.2 m: too high to climb, so nobody walks through the cargo
+      mk(19.5, 27, hw - 5.0, hw - 1.8, 3.2, false, 0xb5392b);
       if (full) {
         D.wh = rectUV(-25, -5, hw + 13, hw + 25, 0, 7, 'wall', 'dockw'); D.wh.u0 = -25; D.wh.u1 = -5; D.wh.v0 = hw + 13; D.wh.v1 = hw + 25;
         D.tower = rectUV(9, 11.4, hw + 14, hw + 16.4, 0, 14, 'wall', 'dockw');

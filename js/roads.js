@@ -68,7 +68,7 @@ function keepOnIsland(e, m) {
 }
 // ---------- river: meanders across the island from coast to coast; roads cross it on bridges ----------
 let river = null, bridges = [];
-const RIVER_BED = -1.9, WATER_Y = -0.25;
+const RIVER_BED = -1.6, WATER_Y = -0.25;
 function genRiver() {
   const C = WORLD / 2, a0 = rand(0, Math.PI * 2), a1 = a0 + Math.PI + rand(-0.5, 0.5);
   const A = { x: C + Math.cos(a0) * (coastR(a0) + 8), y: C + Math.sin(a0) * (coastR(a0) + 8) };

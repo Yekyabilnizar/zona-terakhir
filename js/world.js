@@ -48,28 +48,31 @@ function makeHills() {
     hillList.push({ x, y, h: big ? rand(14, 26) : rand(5, 12), rx, ry: rx * rand(0.55, 1), c: Math.cos(a), s: Math.sin(a) });
   }
 }
+// one node of the height map: terrain + hills, house pads, river bed, shoreline
+const RIVER_WADE = -1.3;
+function hmNode(ix, iy) {
+  const x = ix * HM_STEP, y = iy * HM_STEP;
+  let h = baseHeight(x, y);
+  let bw = 0, bz = 0;
+  for (const b of buildings) {
+    const w = 1 - smooth01(1.5, 14, distRect(x, y, b.x, b.y, b.w, b.h));
+    if (w > bw) { bw = w; bz = b.gz; }
+  }
+  h = lerp(h, bz, bw);
+  // river bed: smooth banks down to a flat bed
+  const re = riverD(x, y);
+  if (re < 4) h = lerp(RIVER_BED, h, smooth01(-2.5, 3.5, re));
+  WMASK[iy * HM_N + ix] = re < 0.9 && islandD(x, y) > 2 ? 1 : 0;
+  // natural shoreline: land slopes down into the sea; the beach is the flat sand sheet at SAND_Y
+  const id = islandD(x, y);
+  h = lerp(-3.2, h, smooth01(-4, 24, id));
+  HM_RAW[iy * HM_N + ix] = h;
+  HM[iy * HM_N + ix] = id > -7 ? Math.max(h, re < 4 ? RIVER_WADE : SAND_Y) : h;   // wading depth stays shallow enough for the camera to clear the water
+}
 function buildHeightmap() {
   for (const b of buildings) b.gz = baseHeight(b.x + b.w / 2, b.y + b.h / 2);
   HM = new Float32Array(HM_N * HM_N); HM_RAW = new Float32Array(HM_N * HM_N); WMASK = new Uint8Array(HM_N * HM_N);
-  for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) {
-    const x = ix * HM_STEP, y = iy * HM_STEP;
-    let h = baseHeight(x, y);
-    let bw = 0, bz = 0;
-    for (const b of buildings) {
-      const w = 1 - smooth01(1.5, 14, distRect(x, y, b.x, b.y, b.w, b.h));
-      if (w > bw) { bw = w; bz = b.gz; }
-    }
-    h = lerp(h, bz, bw);
-    // river bed: smooth banks down to a flat bed
-    const re = riverD(x, y);
-    if (re < 4) h = lerp(RIVER_BED, h, smooth01(-2.5, 3.5, re));
-    WMASK[iy * HM_N + ix] = re < 0.9 && islandD(x, y) > 2 ? 1 : 0;
-    // natural shoreline: land slopes down into the sea; the beach is the flat sand sheet at SAND_Y
-    const id = islandD(x, y);
-    h = lerp(-3.2, h, smooth01(-4, 24, id));
-    HM_RAW[iy * HM_N + ix] = h;
-    HM[iy * HM_N + ix] = id > -7 ? Math.max(h, SAND_Y) : h;
-  }
+  for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) hmNode(ix, iy);
   // bridge decks: the physical ground (HM) is the flat deck, the visible river bed (HM_RAW) stays below
   for (const br of bridges) {
     const rad = br.w / 2 + 2.6, best = new Map();
