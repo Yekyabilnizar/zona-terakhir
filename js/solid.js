@@ -32,7 +32,7 @@ function railNear(x, y) {
     const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1;
     const t = clamp(((x - a.x) * vx + (y - a.y) * vy) / l2, 0, 1);
     const d = Math.hypot(x - (a.x + vx * t), y - (a.y + vy * t));
-    if (d < bd) { bd = d; best = { d, h: lerp(rail.h[i], rail.h[(i + 1) % n], t) }; }
+    if (d < bd) { bd = d; best = { d, h: lerp(rail.h[i], rail.h[(i + 1) % n], t), px: a.x + vx * t, py: a.y + vy * t }; }
   }
   return best;
 }
@@ -170,8 +170,26 @@ function pushLocal(l, x0, x1, y0, y1, r) {
   return true;
 }
 // train cars: walls, benches and end walls push people around; doors let them in and out at stations
+// the viaduct has a solid parapet on both edges: people up on the deck cannot walk off it, except onto a station platform
+const RAIL_PARAPET = 1.05;
+function railParapet(e) {
+  if (!railGrid) return;
+  const r = railNear(e.x, e.y);
+  if (!r || r.d < 0.01) return;
+  const feet = gH(e), lim = 2.4 - 0.14 - e.r;
+  if (r.d <= lim || r.d > 2.4 + e.r + 0.25 || feet < r.h - 0.35 || feet > r.h + RAIL_PARAPET + 0.2) return;
+  for (const st of rail.stations || []) {
+    if (Math.abs(e.x - st.x) > 95 || Math.abs(e.y - st.y) > 95) continue;
+    const { lx, lz } = stationLocal(st, e.x, e.y);
+    if (lx > -20.3 && lx < 20.3 && lz > 0) return;   // the platform edge stays open for boarding
+  }
+  const k = lim / r.d;
+  e.x = r.px + (e.x - r.px) * k; e.y = r.py + (e.y - r.py) * k;
+}
 function collideElevated(e) {
-  if (!rail || !train) return;
+  if (!rail) return;
+  railParapet(e);
+  if (!train) return;
   const feet = gH(e), top = feet + bodyTop(e);
   if (top < 5) return; // everything elevated is well above people on the ground
   for (let i = 0; i < train.cars.length; i++) {

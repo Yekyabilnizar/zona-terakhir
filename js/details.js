@@ -258,7 +258,10 @@ function genDetails() {
           const pts = splinePts([start, out0, mid, tgt], false, 4);
           let ok = true;
           for (let k = 0; k < pts.length && ok; k += 2) { const p = pts[k]; if (riverD(p.x, p.y) < (k < 12 ? 5 : 10)) { ok = false; why.river++; } else if ((insideB(p.x, p.y, 4) || inEstate(p.x, p.y, 8))) { ok = false; why.bld++; } else if (railDist(p.x, p.y) < 8) { ok = false; why.rail++; } else if (islandD(p.x, p.y) < 8) { ok = false; why.isl++; } else if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 14 * 14))) { ok = false; why.br++; } }
-          if (!ok || crossesOther(pts.slice(2, -7), c.r)) continue;
+          // no hairpins: the street must not double back past its own start
+      if (ok) for (let k = 10; k < pts.length && ok; k++) for (let j = 0; j < Math.min(6, k - 8); j++) if (d2(pts[k].x, pts[k].y, pts[j].x, pts[j].y) < 16 * 16) { ok = false; break; }
+      if (ok) for (let k = 1; k < pts.length - 1 && ok; k++) { const a = pts[k - 1], b = pts[k], c2 = pts[k + 1], t1 = Math.atan2(b.y - a.y, b.x - a.x), t2 = Math.atan2(c2.y - b.y, c2.x - b.x); let da = Math.abs(t2 - t1); if (da > Math.PI) da = 2 * Math.PI - da; if (da > 0.5) ok = false; }
+      if (!ok || crossesOther(pts.slice(2, -7), c.r)) continue;
           const rd = finishPath({ pts, w: 8, closed: false, access: true });
           roads.push(rd); buildRoadGrid();
           for (let k = 0; k < pts.length; k += 3) clearArea(pts[k].x, pts[k].y, 9);
@@ -377,7 +380,9 @@ function genDetails() {
     const P1 = { x: P0.x - f.dx * bk + sx * lt, y: P0.y - f.dy * bk + sy * lt };
     const cands = [];
     for (const r of roads) { if (r.estate || r.access) continue; for (let k = 0; k < r.pts.length; k += 3) { const p = r.pts[k], dd = Math.hypot(p.x - P1.x, p.y - P1.y); if (dd > 18 && dd < 220) cands.push({ p, dd, r }); } }
-    cands.sort((a, b) => a.dd - b.dd); st.why.n += cands.length;
+    // the station often sits up on a hill: prefer a street far enough away for a gentle climb (about 1 in 8)
+    const h0 = hAt(P0.x, P0.y), grade = (c) => Math.abs(h0 - hAt(c.p.x, c.p.y)) / (c.dd + 16);
+    cands.sort((a, b) => (a.dd + Math.max(0, grade(a) - 0.12) * 4000) - (b.dd + Math.max(0, grade(b) - 0.12) * 4000)); st.why.n += cands.length;
     for (const c of cands.slice(0, 120)) {
       const mid = { x: (P1.x + c.p.x) / 2, y: (P1.y + c.p.y) / 2 }, pts = splinePts([P0, P1, mid, { x: c.p.x, y: c.p.y }], false, 4);
       let ok = true; const hit = new Set();
@@ -390,15 +395,19 @@ function genDetails() {
         else if (k >= 14 && railDist(p.x, p.y) < 8) { ok = false; W_.rail++; }
         else if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 15 * 15))) { ok = false; W_.br++; }
       }
+      // no hairpins: the street must not double back past its own start
+      if (ok) for (let k = 10; k < pts.length && ok; k++) for (let j = 0; j < Math.min(6, k - 8); j++) if (d2(pts[k].x, pts[k].y, pts[j].x, pts[j].y) < 16 * 16) { ok = false; break; }
+      if (ok) for (let k = 1; k < pts.length - 1 && ok; k++) { const a = pts[k - 1], b = pts[k], c2 = pts[k + 1], t1 = Math.atan2(b.y - a.y, b.x - a.x), t2 = Math.atan2(c2.y - b.y, c2.x - b.x); let da = Math.abs(t2 - t1); if (da > Math.PI) da = 2 * Math.PI - da; if (da > 0.5) ok = false; }
       if (!ok || crossesOther(pts.slice(2, -7), c.r)) continue;
       for (const b of hit) {   // knock down the few houses that stand in the way of the new street
         const dead = new Set(b.obs); obstacles = obstacles.filter((o) => !dead.has(o));
         for (const wn of b.wins) { const i = buildings.windows.indexOf(wn); if (i >= 0) buildings.windows.splice(i, 1); }
         buildings.splice(buildings.indexOf(b), 1);
       }
-      roads.push(finishPath({ pts, w: 8, closed: false, access: true })); buildRoadGrid();
+      const rdA = finishPath({ pts, w: 8, closed: false, access: true }); roads.push(rdA); buildRoadGrid();
+      addRamp(rdA, h0, hAt(c.p.x, c.p.y));
       for (let k = 0; k < pts.length; k += 3) clearArea(pts[k].x, pts[k].y, 9);
-      for (let k = 0; k < pts.length; k += 2) { const p = pts[k], x0 = Math.floor((p.x - 14) / HM_STEP), x1 = Math.ceil((p.x + 14) / HM_STEP), y0 = Math.floor((p.y - 14) / HM_STEP), y1 = Math.ceil((p.y + 14) / HM_STEP);
+      for (let k = 0; k < pts.length; k += 2) { const p = pts[k], x0 = Math.floor((p.x - 19) / HM_STEP), x1 = Math.ceil((p.x + 19) / HM_STEP), y0 = Math.floor((p.y - 19) / HM_STEP), y1 = Math.ceil((p.y + 19) / HM_STEP);
         for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) { if (ix < 0 || iy < 0 || ix >= HM_N || iy >= HM_N) continue; const x = ix * HM_STEP, y = iy * HM_STEP; if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, x, y) < 144))) continue; hmNode(ix, iy); } }
       st.access = true; stationStairs(st); break sv;
     }

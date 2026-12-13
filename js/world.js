@@ -66,6 +66,18 @@ function hmNode(ix, iy) {
     if (w > bw) { bw = w; bz = b.gz; }
   }
   h = lerp(h, bz, bw);
+  // station access ramps: an even slope along the road with a level cross-section, cut into or built up from the ground beside it
+  for (const r of RAMPS) {
+    if (x < r.bx0 || x > r.bx1 || y < r.by0 || y > r.by1) continue;
+    let bd = 1e9, bs = 0;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const a = r.pts[i], c = r.pts[i + 1], vx = c.x - a.x, vy = c.y - a.y, l2 = vx * vx + vy * vy || 1, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / l2, 0, 1);
+      const dd = Math.hypot(x - a.x - vx * t, y - a.y - vy * t);
+      if (dd < bd) { bd = dd; bs = r.cum[i] + t * Math.sqrt(l2); }
+    }
+    const w = 1 - smooth01(r.w / 2 + 2.5, r.w / 2 + 13, bd);
+    if (w > 0) h = lerp(h, rampH(r, bs), w);
+  }
   // river bed: smooth banks down to a flat bed
   const re = riverD(x, y);
   if (re < 4) h = lerp(RIVER_BED, h, smooth01(-2.5, 3.5, re));
@@ -76,7 +88,18 @@ function hmNode(ix, iy) {
   HM_RAW[iy * HM_N + ix] = h;
   HM[iy * HM_N + ix] = id > -7 ? Math.max(h, re < 4 ? RIVER_WADE : SAND_Y) : h;   // wading depth stays shallow enough for the camera to clear the water
 }
+// height along a station access ramp: level for a few metres at both ends, an even grade between
+let RAMPS = [];
+function rampH(r, s) { const t = clamp((s - 8) / Math.max(1, r.len - 16), 0, 1); return lerp(r.ramp.h0, r.ramp.h1, lerp(t, t * t * (3 - 2 * t), 0.5)); }
+function addRamp(r, h0, h1) {
+  r.ramp = { h0, h1 };
+  const m = r.w / 2 + 14;
+  r.bx0 = Math.min(...r.pts.map((p) => p.x)) - m; r.bx1 = Math.max(...r.pts.map((p) => p.x)) + m;
+  r.by0 = Math.min(...r.pts.map((p) => p.y)) - m; r.by1 = Math.max(...r.pts.map((p) => p.y)) + m;
+  RAMPS.push(r);
+}
 function buildHeightmap() {
+  RAMPS = [];
   for (const b of buildings) b.gz = baseHeight(b.x + b.w / 2, b.y + b.h / 2);
   HM = new Float32Array(HM_N * HM_N); HM_RAW = new Float32Array(HM_N * HM_N); WMASK = new Uint8Array(HM_N * HM_N);
   for (let iy = 0; iy < HM_N; iy++) for (let ix = 0; ix < HM_N; ix++) hmNode(ix, iy);
@@ -682,7 +705,9 @@ function generateMapRaw() {
   for (let d = 0; d < rail.len; d += 15) {
     const p = railAt(d);
     if (onRoad(p.x, p.y, 1.2) || buildings.some((b) => p.x > b.x - 1 && p.x < b.x + b.w + 1 && p.y > b.y - 1 && p.y < b.y + b.h + 1)) continue;
-    addObs({ kind: 'circle', x: p.x, y: p.y, r: 0.7, ht: p.h - 0.5, type: 'pylon', ang: Math.atan2(p.dy, p.dx), deck: p.h });
+    // the column stops under the deck (heights are relative to the ground it stands on), so it never pokes up through the train
+    const o = addObs({ kind: 'circle', x: p.x, y: p.y, r: 0.7, ht: 1, type: 'pylon', ang: Math.atan2(p.dy, p.dx), deck: p.h });
+    o.gy = obsGround(o); o.ht = Math.max(1, p.h - 1.15 - o.gy);
   }
   genDetails();
   for (const o of obstacles) gridAdd(o);
@@ -930,7 +955,14 @@ function buildWorldMeshes() {
     for (let d = 0; d < rail.len; d += 4) { const q = railAt(d); ribs.push(q); }
     instanced(GEO.box, underM, ribs, (q, o) => { o.position.set(q.x, q.h - 1.28, q.y); o.rotation.y = -Math.atan2(q.dy, q.dx); o.scale.set(0.35, 0.3, 4.6); }, false);
     worldGroup.add(ribbon(rail, -0.35, 0.35, 0, MAT.guide, { across: 1, height: (i) => H(i) + 0.03 }));
-    for (const sg of [-1, 1]) worldGroup.add(ribbon(rail, sg * 2.3, sg * 2.4, 0, MAT.metal, { across: 1, height: (i, x, y, j) => H(i) + (j ? 0.5 : 0) }));
+    // parapet: a low metal wall with a clear glass screen on top and a neon handrail (solid, see railParapet)
+    const parG = new T.MeshStandardMaterial({ color: 0xa8d8ee, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.22, depthWrite: false, side: T.DoubleSide });
+    const atPlatform = (x, y) => rail.stations.some((st) => { const { lx, lz } = stationLocal(st, x, y); return lx > -20.3 && lx < 20.3 && lz > 0 && lz < 6; });
+    for (const sg of [-1, 1]) {
+      worldGroup.add(ribbon(rail, sg * 2.3, sg * 2.4, 0, MAT.metal, { across: 1, height: (i, x, y, j) => H(i) + (j ? 0.5 : 0) }));
+      worldGroup.add(ribbon(rail, sg * 2.36, sg * 2.36001, 0, parG, { across: 1, height: (i, x, y, j) => H(i) + (j ? RAIL_PARAPET : 0.5), skip: atPlatform }));
+      worldGroup.add(ribbon(rail, sg * 2.28, sg * 2.44, 0, MAT.guide, { across: 1, height: (i) => H(i) + RAIL_PARAPET, skip: atPlatform }));
+    }
     const pyl = obstacles.filter((o) => o.type === 'pylon');
     instanced(GEO.cyl, MAT.deck, pyl, (o, d) => { const hh = o.deck - 1.1 - o.gy; d.position.set(o.x, o.gy + hh / 2, o.y); d.scale.set(0.7, hh, 0.7); });
     instanced(GEO.box, MAT.deck, pyl, (o, d) => { d.position.set(o.x, o.deck - 1.4, o.y); d.rotation.y = -o.ang; d.scale.set(1.4, 0.7, 4.2); });
