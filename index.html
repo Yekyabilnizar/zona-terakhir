@@ -31,23 +31,23 @@
 </div>
 
 <div id="touchUI" class="hidden">
-  <button class="t round big combat" id="tFire" data-act="fire">TEMBAK</button>
-  <button class="t round mid combat" id="tFireL" data-act="fire">TEMBAK</button>
-  <button class="t round combat" id="tAim" data-act="aim">BIDIK</button>
-  <button class="t round combat" id="tJump" data-act="jump">Lompat</button>
-  <button class="t round combat" id="tCrouch" data-act="crouch">Jongkok</button>
-  <button class="t round combat" id="tProne" data-act="prone">Tiarap</button>
-  <button class="t round combat" id="tReload" data-act="reload">Isi</button>
-  <button class="t round combat" id="tHeal" data-act="heal">Obat</button>
-  <button class="t combat" id="tSprint" data-act="sprint">Lari</button>
-  <button class="t" id="tBag" data-act="bag">Tas</button>
-  <button class="t" id="tView" data-act="view">FPP/TPP</button>
-  <button class="t wide hidden" id="tCar" data-act="car">Naik mobil</button>
-  <button class="t round big dropBtn" id="tDrop" data-act="drop">TERJUN</button>
-  <button class="t drive steer" id="tLeft" data-act="left">◀</button>
-  <button class="t drive steer" id="tRight" data-act="right">▶</button>
-  <button class="t round big drive" id="tGas" data-act="gas">GAS</button>
-  <button class="t round mid drive" id="tBrake" data-act="brake">REM /<br>MUNDUR</button>
+  <button class="t round big combat fireBtn" id="tFire" data-act="fire" data-ico="fire" title="Tembak" aria-label="Tembak"></button>
+  <button class="t round mid combat fireBtn" id="tFireL" data-act="fire" data-ico="fire" title="Tembak" aria-label="Tembak"></button>
+  <button class="t round combat" id="tAim" data-act="aim" data-ico="aim" title="Bidik" aria-label="Bidik"></button>
+  <button class="t round combat" id="tJump" data-act="jump" data-ico="jump" title="Lompat" aria-label="Lompat"></button>
+  <button class="t round combat" id="tCrouch" data-act="crouch" data-ico="crouch" title="Jongkok" aria-label="Jongkok"></button>
+  <button class="t round combat" id="tProne" data-act="prone" data-ico="prone" title="Tiarap" aria-label="Tiarap"></button>
+  <button class="t round combat" id="tReload" data-act="reload" data-ico="reload" title="Isi peluru" aria-label="Isi peluru"></button>
+  <button class="t round combat healBtn" id="tHeal" data-act="heal" data-ico="heal" title="Obat" aria-label="Obat"></button>
+  <button class="t round combat" id="tSprint" data-act="sprint" data-ico="sprint" title="Lari" aria-label="Lari"></button>
+  <button class="t round small" id="tBag" data-act="bag" data-ico="bag" title="Tas" aria-label="Tas"></button>
+  <button class="t round small" id="tView" data-act="view" data-ico="view" title="Ganti kamera FPP/TPP" aria-label="Ganti kamera"></button>
+  <button class="t round hidden" id="tCar" data-act="car" data-ico="car" title="Naik mobil" aria-label="Naik mobil"></button>
+  <button class="t round big dropBtn" id="tDrop" data-act="drop" data-ico="drop" title="Terjun" aria-label="Terjun"></button>
+  <button class="t drive steer" id="tLeft" data-act="left" data-ico="left" title="Belok kiri" aria-label="Belok kiri"></button>
+  <button class="t drive steer" id="tRight" data-act="right" data-ico="right" title="Belok kanan" aria-label="Belok kanan"></button>
+  <button class="t round big drive gasBtn" id="tGas" data-act="gas" data-ico="gas" title="Gas" aria-label="Gas"></button>
+  <button class="t round mid drive brakeBtn" id="tBrake" data-act="brake" data-ico="brake" title="Rem / mundur" aria-label="Rem atau mundur"></button>
 </div>
 
 <div id="menu" class="overlay">
@@ -157,7 +157,7 @@
   </div>
 </div>
 
-<button id="tOpt" class="hidden" title="Opsi (O)">⚙</button>
+<button id="tOpt" class="hidden" title="Opsi (O)" aria-label="Opsi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 
 <div id="end" class="overlay hidden">
   <div class="panel">

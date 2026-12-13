@@ -139,10 +139,16 @@ function updateCamera(dt) {
   const sg = hAt(f.x, f.y);
   sun.position.set(f.x + SUN_OFF.x, sg + SUN_OFF.y, f.y + SUN_OFF.z);
   sun.target.position.set(f.x, sg, f.y);
-  scene.fog.density = 0.0026 * clamp(1 - (camera.position.y - 30) / 260, 0.3, 1);
+  const fk = clamp(1 - (camera.position.y - 30) / 260, 0.3, 1);
+  scene.fog.density = 0.0026 * fk;
+  // on phones, stop drawing what the fog has already hidden (at 950 m the fog is ~99% opaque)
+  const far = MOBILE && fk > 0.85 ? 950 : 1400;
+  if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); skyDome.scale.setScalar(far < 1100 ? 0.8 : 1); }
 }
+const viewFr = new T.Frustum(), viewM = new T.Matrix4(), viewS = new T.Sphere();
 function syncScene(dt) {
   const cx = camera.position.x, cy = camera.position.z;
+  camera.updateMatrixWorld(); viewFr.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   if (entities) for (const e of entities) {
     const u = e.mesh.userData;
     const far = d2(e.x, e.y, cx, cy) > 260 * 260;
@@ -150,6 +156,12 @@ function syncScene(dt) {
     e.mesh.visible = !far;
     if (far) { releaseChute(e); continue; }
     e.mesh.position.set(e.x, gH(e), e.y);
+    // skinned soldiers are drawn without culling (their bind-pose bounds are wrong), so skip the ones behind the
+    // camera here: saves their vertex skinning and the IK pose. Near ones stay, their shadow can fall into view.
+    if (e !== player && !e.drop && !e.chute && d2(e.x, e.y, cx, cy) > 30 * 30) {
+      viewS.center.copy(e.mesh.position); viewS.center.y += 1; viewS.radius = 2.5;
+      if (!viewFr.intersectsSphere(viewS)) { e.mesh.visible = false; continue; }
+    }
     // bots turn their body smoothly; the player follows the camera directly
     if (e.visYaw === undefined) e.visYaw = e.angle;
     e.visYaw += angDiff(e.visYaw, e.vehicle ? e.vehicle.angle : e.seat && e.seatYaw !== undefined ? e.seatYaw : e.angle) * (e === player ? 1 : Math.min(1, dt * 12));
@@ -281,13 +293,13 @@ let perfAcc = 0, perfN = 0;
 function adaptPerf(raw) {
   if (state !== 'play' || raw > 0.25) return;
   perfAcc += raw; perfN++;
-  if (perfN < 90) return;
+  if (perfN < (MOBILE ? 60 : 90)) return;
   const avg = perfAcc / perfN; perfAcc = 0; perfN = 0;
   // never drop far (it turns the picture soft), and climb back as soon as the frame rate is fine again
   // (a 60 Hz phone never gets under 16.7 ms, so the old 16 ms test meant it never recovered)
-  const floor = opts.gfx === 'low' ? 0.75 : 0.85;
+  const floor = opts.gfx === 'low' || MOBILE ? 0.75 : 0.85;
   let ns = autoScale;
-  if (avg > 0.030 && autoScale > floor) ns = Math.max(floor, autoScale - 0.05);
+  if (avg > 0.030 && autoScale > floor) ns = Math.max(floor, autoScale - (avg > 0.042 ? 0.1 : 0.05));
   else if (avg < 0.022 && autoScale < 1) ns = Math.min(1, autoScale + 0.05);
   if (ns !== autoScale) { autoScale = ns; resize(); }
 }

@@ -60,7 +60,7 @@ function enterVehicle(e, c) {
   c.driver = e; e.vehicle = c; e.posture = 'sit'; e.ads = false; e.reloadT = 0; e.healT = 0; e.sprinting = false; e.jy = 0; e.jv = 0;
   c.speed = 0; c.vx = 0; c.vy = 0;
   sfx('door', c.x, c.y);
-  if (e.isPlayer) { e.angle = c.angle; pitch = -0.12; lastLookT = 0; startEngine(); announce(isTouch ? 'Tahan GAS untuk jalan, ◀ ▶ untuk belok' : 'W gas · S rem/mundur · A/D belok · F turun'); }
+  if (e.isPlayer) { e.angle = c.angle; pitch = -0.12; lastLookT = 0; startEngine(); announce(isTouch ? 'Tahan panah atas untuk jalan, kiri/kanan untuk belok' : 'W gas · S rem/mundur · A/D belok · F turun'); }
 }
 function exitVehicle(e, force) {
   const c = e.vehicle;

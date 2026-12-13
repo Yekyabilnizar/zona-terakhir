@@ -259,7 +259,7 @@ function drawDropHUD() {
   let msg = '';
   if (player.drop === 'plane') {
     const p = planePos();
-    msg = inMap(p.x, p.y, 8) ? (isTouch ? 'Ketuk TERJUN untuk melompat dari pesawat' : 'Tekan F atau Spasi untuk terjun') : 'Pesawat menuju pulau...';
+    msg = inMap(p.x, p.y, 8) ? (isTouch ? 'Ketuk tombol terjun (panah bawah) untuk melompat' : 'Tekan F atau Spasi untuk terjun') : 'Pesawat menuju pulau...';
   } else if (player.drop === 'fall') msg = isTouch ? 'Arahkan dengan joystick · ketuk PARASUT untuk membuka' : 'Arahkan dengan WASD · F / Spasi buka parasut';
   else msg = 'Arahkan parasut ke tempat mendarat';
   ctx.font = `600 ${small ? 13 : 16}px system-ui, sans-serif`;

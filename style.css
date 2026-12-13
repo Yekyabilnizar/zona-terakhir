@@ -131,9 +131,9 @@ button.danger { background: #8a2c24; border-color: #c95a4f; margin-right: auto; 
 body.editing #touchUI { display: block !important; }
 body.editing #touchUI .t { cursor: grab; outline: 1px dashed rgba(255,255,255,.5); }
 body.editing #touchUI .t.sel { outline: 2px solid #f2c14e; box-shadow: 0 0 12px #f2c14e; }
-body.editing.foot #touchUI .combat, body.editing.foot #tBag, body.editing.foot #tView, body.editing.foot #tCar { display: block !important; }
+body.editing.foot #touchUI .combat, body.editing.foot #tBag, body.editing.foot #tView, body.editing.foot #tCar { display: flex !important; }
 body.editing.foot #touchUI .drive { display: none !important; }
-body.editing.drive #touchUI .drive, body.editing.drive #tCar, body.editing.drive #tBag, body.editing.drive #tView { display: block !important; }
+body.editing.drive #touchUI .drive, body.editing.drive #tCar, body.editing.drive #tBag, body.editing.drive #tView { display: flex !important; }
 body.editing.drive #touchUI .combat { display: none !important; }
 #editShade { position: fixed; inset: 0; z-index: 6; background: rgba(8,12,20,.35); }
 #editShade .stickHint { position: absolute; left: 4%; bottom: 12%; width: 32%; height: 50%; border: 2px dashed rgba(255,255,255,.25); border-radius: 16px; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.5); font-size: 13px; text-align: center; }
@@ -323,3 +323,40 @@ button.play:hover { filter: brightness(1.06); }
   button.bonus { padding: 6px; font-size: 11px; }
   button.bonus svg { width: 14px; height: 14px; }
 }
+
+/* ---------- touch HUD v2: icon buttons, non-overlapping default layout ---------- */
+#touchUI .t { display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 35%, rgba(40, 58, 74, .55), rgba(8, 14, 22, .5)); border: 1.5px solid rgba(95, 228, 255, .42); color: #e9fbff; box-shadow: 0 0 0 1px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.08); -webkit-tap-highlight-color: transparent; }
+#touchUI .t svg { width: 50%; height: 50%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; filter: drop-shadow(0 1px 1px rgba(0,0,0,.6)); }
+#touchUI .t svg .f { fill: currentColor; }
+#touchUI .t:active { background: rgba(95, 228, 255, .3); }
+#touchUI .t.on { background: rgba(95, 228, 255, .38); border-color: #5fe4ff; color: #fff; box-shadow: 0 0 12px rgba(95,228,255,.5); }
+#touchUI .t.drive, #touchUI #tDrop { display: none; }
+body.driving #touchUI .t.drive, body.dropping #touchUI #tDrop { display: flex; }
+body.driving #touchUI .t.combat { display: none; }
+#touchUI #tFire, #touchUI #tFireL { background: radial-gradient(circle at 50% 35%, rgba(255, 96, 80, .5), rgba(120, 22, 16, .45)); border-color: rgba(255, 140, 120, .7); }
+#touchUI #tFire:active, #touchUI #tFireL:active { background: rgba(255, 90, 70, .7); }
+#touchUI .round { width: 50px; height: 50px; border-radius: 50%; }
+#touchUI #tFire { width: 80px; height: 80px; right: 22px; bottom: 88px; }
+#touchUI #tFireL { width: 56px; height: 56px; left: 22px; top: 100px; }
+#touchUI #tSprint { width: 50px; height: 50px; border-radius: 50%; left: 25px; top: 164px; }
+#touchUI #tAim { right: 108px; bottom: 146px; }
+#touchUI #tJump { right: 110px; bottom: 82px; }
+#touchUI #tProne { right: 14px; bottom: 14px; }
+#touchUI #tCrouch { right: 72px; bottom: 14px; }
+#touchUI #tReload { right: 130px; bottom: 14px; }
+#touchUI #tHeal { right: 188px; bottom: 14px; color: #9dffb8; border-color: rgba(120, 255, 160, .5); }
+#touchUI .small { width: 40px; height: 40px; }
+#touchUI #tBag { right: 142px; top: 10px; }
+#touchUI #tView { right: 142px; top: 56px; }
+#touchUI #tCar { width: 56px; height: 56px; right: 172px; bottom: 120px; background: radial-gradient(circle at 50% 35%, rgba(70, 190, 110, .55), rgba(16, 70, 36, .5)); border-color: rgba(130, 255, 170, .7); }
+body.driving #touchUI #tCar { right: 24px; bottom: auto; top: 150px; }
+#touchUI #tDrop { right: 40px; bottom: 70px; width: 104px; height: 104px; background: radial-gradient(circle at 50% 35%, rgba(255, 196, 90, .8), rgba(170, 100, 20, .7)); border-color: #ffd98a; color: #1b1205; }
+#touchUI #tDrop svg { stroke-width: 2.3; filter: none; }
+#touchUI #tGas { width: 96px; height: 96px; right: 26px; bottom: 44px; background: radial-gradient(circle at 50% 35%, rgba(80, 200, 120, .55), rgba(16, 80, 40, .5)); border-color: rgba(130, 255, 170, .7); }
+#touchUI #tBrake { width: 70px; height: 70px; right: 140px; bottom: 30px; background: radial-gradient(circle at 50% 35%, rgba(255, 110, 80, .5), rgba(110, 30, 16, .45)); border-color: rgba(255, 150, 120, .7); }
+#touchUI .steer { width: 72px; height: 72px; border-radius: 16px; bottom: 30px; }
+#touchUI #tLeft { left: 12px; }
+#touchUI #tRight { left: 90px; }
+#tOpt { display: flex; align-items: center; justify-content: center; left: 188px; top: 52px; width: 36px; height: 36px; border-radius: 50%; background: rgba(8, 14, 22, .55); border: 1.5px solid rgba(95, 228, 255, .42); color: #e9fbff; }
+#tOpt.hidden { display: none; }
+#tOpt svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

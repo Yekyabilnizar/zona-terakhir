@@ -17,6 +17,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = MOBILE ? T.PCFShadowMap : T.PCFSoftShadowMap;
 const camera = new T.PerspectiveCamera(70, 1, 0.08, 1400);
 let autoScale = 1;
+let HUD_DPR = 1;
 let W = 0, H = 0, DPR = 1, gfxDpr = MOBILE ? 1.5 : 1.75;
 function resize() {
   W = innerWidth; H = innerHeight;
@@ -24,7 +25,8 @@ function resize() {
   renderer.setPixelRatio(Math.min(DPR, gfxDpr) * autoScale);
   renderer.setSize(W, H, false);
   glCanvas.style.width = W + 'px'; glCanvas.style.height = H + 'px';
-  hudCanvas.width = W * Math.min(DPR, 2); hudCanvas.height = H * Math.min(DPR, 2);
+  HUD_DPR = Math.min(DPR, 2);
+  hudCanvas.width = W * HUD_DPR; hudCanvas.height = H * HUD_DPR;
   hudCanvas.style.width = W + 'px'; hudCanvas.style.height = H + 'px';
   camera.aspect = W / H; camera.updateProjectionMatrix();
 }
@@ -372,7 +374,7 @@ const GEO = {
   box: new T.BoxGeometry(1, 1, 1),
   plane: new T.PlaneGeometry(1, 1),
   trunk: new T.CylinderGeometry(0.22, 0.38, 1, 7),
-  crown: lumpy(new T.IcosahedronGeometry(1, 3), 0.13, 1),
+  crown: lumpy(new T.IcosahedronGeometry(1, MOBILE ? 2 : 3), 0.13, 1),
   pine: lumpy(new T.ConeGeometry(1, 1, 12, 3), 0.06, 2),
   rock: new T.DodecahedronGeometry(1, 0),
   bush: lumpy(new T.IcosahedronGeometry(1, 2), 0.12, 3),

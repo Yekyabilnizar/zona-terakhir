@@ -790,18 +790,33 @@ function lootLabel(l) {
 
 // ---------- world meshes ----------
 let worldGroup = null;
+// Big sets are split into map tiles: one InstancedMesh spanning the whole island has a bounding sphere that is
+// always on screen, so every tree/window/blade on the map went through the vertex shader twice a frame (view + shadow).
+// Per-tile meshes let the camera and the sun's small shadow box skip everything they can't see.
+const INST_TILE = 200;
+const _im = new T.Matrix4(), _ip = new T.Vector3();
 function instanced(geo, mat, list, setter, shadow) {
   if (!list.length) return;
-  const m = new T.InstancedMesh(geo, mat, list.length);
+  const mats = [], cols = [];
   list.forEach((o, i) => {
     dummy.position.set(0, 0, 0); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
-    const col = setter(o, dummy);
-    dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
-    if (col) m.setColorAt(i, col);
+    const col = setter(o, dummy, i);
+    dummy.updateMatrix(); mats.push(dummy.matrix.clone()); cols.push(col ? col.clone() : null);
   });
-  m.castShadow = shadow !== false; m.receiveShadow = true;
-  worldGroup.add(m);
+  const buckets = new Map();
+  if (list.length > 120) {
+    mats.forEach((m, i) => { _ip.setFromMatrixPosition(m); const k = Math.floor(_ip.x / INST_TILE) + ',' + Math.floor(_ip.z / INST_TILE); let b = buckets.get(k); if (!b) buckets.set(k, b = []); b.push(i); });
+  } else buckets.set('all', mats.map((m, i) => i));
+  for (const idx of buckets.values()) {
+    const m = new T.InstancedMesh(geo, mat, idx.length);
+    idx.forEach((i, j) => { m.setMatrixAt(j, mats[i]); if (cols[i]) m.setColorAt(j, cols[i]); });
+    if (m.instanceColor) for (let j = 0; j < idx.length; j++) if (!cols[idx[j]]) m.setColorAt(j, WHITE_C);
+    m.castShadow = shadow !== false; m.receiveShadow = true;
+    m.computeBoundingSphere();
+    worldGroup.add(m);
+  }
 }
+const WHITE_C = new T.Color(1, 1, 1);
 // a rectangle of flat geometry draped over the terrain
 function terrainStrip(x, y, w, h, horiz, mat, lift) {
   const len = horiz ? w : h, n = Math.ceil(len / 2.5);

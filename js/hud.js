@@ -1,5 +1,36 @@
 'use strict';
 // ---------- HUD ----------
+
+// ---------- touch button icons (inline SVG, stroke = currentColor) ----------
+const ICO = {
+  fire: '<path d="M12 2.5c1.6 1.4 2.4 3 2.4 5v11.2H9.6V7.5c0-2 .8-3.6 2.4-5z"/><path d="M8.6 21.5h6.8M9.6 11h4.8"/>',
+  aim: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.2" class="f"/><path d="M12 1.8v5M12 17.2v5M1.8 12h5M17.2 12h5"/>',
+  jump: '<path d="M6 12.5l6-6 6 6M6 19l6-6 6 6"/>',
+  crouch: '<circle cx="13" cy="4.6" r="2.1"/><path d="M12.4 7.6l-1.8 6.2 4.8 1.6 -1 5.6M10.6 13.8l-4 2.4 1.4 4.3M12 9.6l4.6 1.6"/>',
+  prone: '<circle cx="5" cy="12.6" r="2.1"/><path d="M7.4 13.6h7.6l4.4 1.6M10.5 13.6l2.6-3.2h4.6M2 18.6h20"/>',
+  reload: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20.4 3.6v5h-5"/>',
+  heal: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 7.8v8.4M7.8 12h8.4"/>',
+  sprint: '<path d="M4.5 6l6 6-6 6M12.5 6l6 6-6 6"/>',
+  bag: '<path d="M7 7.5h10a2.5 2.5 0 0 1 2.5 2.5v9a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-9A2.5 2.5 0 0 1 7 7.5z"/><path d="M9 7.5V5.5a3 3 0 0 1 6 0v2M8 13.5h8v4H8z"/>',
+  view: '<path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  car: '<path d="M3 16.5v-4l2.2-5h13.6l2.2 5v4z"/><path d="M3.5 12.5h17M4 16.5v2.5h3v-2.5M17 16.5v2.5h3v-2.5"/><circle cx="7.2" cy="14.5" r=".6" class="f"/><circle cx="16.8" cy="14.5" r=".6" class="f"/>',
+  exit: '<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M4 12h11M10 7l-5 5 5 5"/>',
+  zip: '<path d="M2 5l20 6"/><path d="M11 7.7l-1.5 4.5h3.5l-1.6 4.4"/><circle cx="10.8" cy="18.6" r="1.8"/>',
+  drop: '<path d="M12 3v12M6.5 9.5L12 15l5.5-5.5"/><path d="M4 20.5h16"/>',
+  chute: '<path d="M2.5 11a9.5 7.5 0 0 1 19 0c-1.6-1.2-3.2-1.2-4.75 0-1.6-1.2-3.2-1.2-4.75 0-1.6-1.2-3.2-1.2-4.75 0-1.6-1.2-3.2-1.2-4.75 0z"/><path d="M2.5 11l8.2 8M21.5 11l-8.2 8M12 11v8"/><rect x="10.3" y="18.6" width="3.4" height="3" rx="1"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  right: '<path d="M9 5l7 7-7 7"/>',
+  gas: '<path d="M12 20V5M6 11l6-6 6 6"/>',
+  brake: '<path d="M12 4v15M6 13l6 6 6-6"/>',
+};
+function setIco(b, name, title) {
+  if (b.dataset.ico !== name || !b.firstElementChild) {
+    b.dataset.ico = name;
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICO[name] || ''}</svg>`;
+  }
+  if (title && b.title !== title) { b.title = title; b.setAttribute('aria-label', title); }
+}
+for (const b of document.querySelectorAll('#touchUI .t[data-ico]')) setIco(b, b.dataset.ico);
 const projV = new T.Vector3();
 function toScreen(x, h, y) {
   projV.set(x, h, y).project(camera);
@@ -38,7 +69,7 @@ function drawArrow(x, y, a, r, color) {
   ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 function drawHUD() {
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.setTransform(HUD_DPR, 0, 0, HUD_DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   if (state === 'menu' || state === 'lobby' || !entities) return;
   const f = focusEntity();
@@ -279,7 +310,7 @@ function drawHUD() {
     ctx.fillStyle = l > 70 && dy < 0 ? 'rgba(242,193,78,0.6)' : 'rgba(255,255,255,0.4)';
     circle(st.ox + dx * c, st.oy + dy * c, 24); ctx.fill();
   } else if (isTouch) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; circle(W * 0.14, H * 0.72, 56); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; circle(W * 0.15, H * 0.76, 52); ctx.stroke();
   }
   drawDropHUD();
   if (mapOpen) drawFullMap(f);
@@ -388,14 +419,14 @@ function updateHtmlHud(dt) {
   document.body.classList.toggle('driving', !!player.vehicle);
   const dr = !!(player.drop && player.alive);
   document.body.classList.toggle('dropping', dr);
-  if (dr) { const lbl = player.drop === 'plane' ? 'TERJUN' : player.drop === 'fall' ? 'PARASUT' : ''; const b = $('#tDrop'); if (b.textContent !== lbl) b.textContent = lbl; b.classList.toggle('hidden', !lbl); }
+  if (dr) { const k = player.drop === 'plane' ? 'drop' : player.drop === 'fall' ? 'chute' : ''; const b = $('#tDrop'); if (k) setIco(b, k, k === 'drop' ? 'Terjun' : 'Buka parasut'); b.classList.toggle('hidden', !k); }
   if (isTouch) {
     const cb = $('#tCar');
     const zn = player.vehicle || player.zip ? null : zipNear(player);
     const near = player.vehicle || player.zip || zn ? null : nearestCar(player, 5);
     cb.classList.toggle('hidden', !player.vehicle && !player.zip && !zn && !near);
-    const lbl = player.vehicle ? 'Turun' : player.zip ? 'Lepas' : zn ? 'Zipline' : 'Naik mobil';
-    if (cb.textContent !== lbl) cb.textContent = lbl;
+    if (player.vehicle) setIco(cb, 'exit', 'Turun'); else if (player.zip) setIco(cb, 'exit', 'Lepas zipline');
+    else if (zn) setIco(cb, 'zip', 'Naik zipline'); else setIco(cb, 'car', 'Naik mobil');
   }
   if (bagOpen) renderBag();
 }
