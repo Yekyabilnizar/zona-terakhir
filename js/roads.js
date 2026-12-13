@@ -248,7 +248,48 @@ function buildRoadSet() {
       roads.push(finishPath({ pts: splinePts([{ x: p.x, y: p.y }, mid, tgt], false, 4), w: 7, closed: false, ramp: true }));
     }
   }
+  trimCrossings();
   buildRoadGrid();
+}
+// no flat four-way crossings: wherever one open road would run through another, the lower-ranked road is cut back
+// so it ends in a T junction on the other road (the shorter side of the crossing is dropped)
+function trimCrossings() {
+  const rank = (r) => r.closed ? 9 : r.tol ? 3 : r.ramp ? 1 : 2;
+  const polyDist = (O, x, y) => {
+    let bd = 1e18, bq = null;
+    for (let i = 0; i < O.pts.length - 1; i++) {
+      const a = O.pts[i], b = O.pts[i + 1], vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1, t = clamp(((x - a.x) * vx + (y - a.y) * vy) / l2, 0, 1), qx = a.x + vx * t, qy = a.y + vy * t, d = (qx - x) ** 2 + (qy - y) ** 2;
+      if (d < bd) { bd = d; bq = { x: qx, y: qy }; }
+    }
+    return { d: Math.sqrt(bd), q: bq };
+  };
+  for (let iter = 0; iter < 14; iter++) {
+    let changed = false;
+    outer: for (const C of roads) {
+      if (C.closed) continue;
+      for (const O of roads) {
+        if (O === C || (!O.closed && rank(O) < rank(C)) || (!O.closed && rank(O) === rank(C) && O.len < C.len)) continue;
+        // contacts of C with O, sampled every few points
+        const lim = (C.w + O.w) / 2 + 2, hit = [];
+        for (let i = 0; i < C.pts.length; i += 2) if (polyDist(O, C.pts[i].x, C.pts[i].y).d < lim) hit.push(i);
+        if (!hit.length) continue;
+        // first cluster that is not at either end of C
+        let c0 = hit[0], c1 = hit[0], found = null;
+        const flush = () => { const sA = C.cum[c0], sB = C.cum[c1]; if (c0 > 3 && c1 < C.pts.length - 4) found = found || { c0, c1, sA, sB }; };
+        for (let k = 1; k < hit.length; k++) { if (C.cum[hit[k]] - C.cum[c1] > 40) { flush(); c0 = hit[k]; } c1 = hit[k]; }
+        flush();
+        if (!found) continue;
+        const keepAfter = found.sA < C.len - found.sB;   // drop the shorter side
+        let pts;
+        if (keepAfter) { pts = C.pts.slice(Math.min(C.pts.length - 1, found.c1 + 1)); pts.unshift(polyDist(O, C.pts[found.c1].x, C.pts[found.c1].y).q); }
+        else { pts = C.pts.slice(0, Math.max(1, found.c0)); pts.push(polyDist(O, C.pts[found.c0].x, C.pts[found.c0].y).q); }
+        C.pts = pts; finishPath(C); changed = true;
+        if (C.len < 40) roads.splice(roads.indexOf(C), 1);
+        break outer;
+      }
+    }
+    if (!changed) break;
+  }
 }
 function buildRoadGrid() {
   roadGrid = Array.from({ length: RN * RN }, () => []);

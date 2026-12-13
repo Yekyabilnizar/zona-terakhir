@@ -46,7 +46,7 @@ function stationSupport(x, y, maxH) {
   let best = -1e9;
   if (!rail || !rail.stations) return best;
   for (const st of rail.stations) {
-    if (Math.abs(x - st.x) > 60 || Math.abs(y - st.y) > 60) continue;
+    if (Math.abs(x - st.x) > 95 || Math.abs(y - st.y) > 95) continue;
     const { lx, lz, f } = stationLocal(st, x, y);
     if (lx > -20 && lx < 20 && lz > 2.2 && lz < 6.25 && f.h <= maxH) best = Math.max(best, f.h);
     // canopy roof over the platform and the track
@@ -211,7 +211,7 @@ function elevatedBlocks(x, y, h) {
   const r = railNear(x, y);
   if (r && r.d < 2.4 && h < r.h && h > r.h - 1.1) return true;
   for (const st of rail.stations || []) {
-    if (Math.abs(x - st.x) > 60 || Math.abs(y - st.y) > 60) continue;
+    if (Math.abs(x - st.x) > 95 || Math.abs(y - st.y) > 95) continue;
     const { lx, lz, f } = stationLocal(st, x, y);
     if (lx > -20 && lx < 20 && lz > 2.2 && lz < 6.25 && h < f.h && h > f.h - 0.5) return true;
     if (lx > -22 && lx < 22 && lz > -1.2 && lz < 6.4 && h < f.h + 4.93 && h > f.h + 4.67) return true;

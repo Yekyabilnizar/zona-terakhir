@@ -344,9 +344,10 @@ function addObs(o) {
 }
 function addRect(x, y, w, h, base, ht, type, mat) { return addObs({ kind: 'rect', x, y, w, h, base, ht, type, mat }); }
 
-// a wall from (x, y) running along +x (horiz) or +y, split into window / door / solid pieces
-function addWallLine(x, y, len, horiz, t, ht, mat, doorAt) {
-  const n = Math.max(1, Math.round(len / 2.6));
+// a wall from (x, y) running along +x (horiz) or +y, split into window / door / solid pieces (b0 = floor level above the ground, sl = segment length)
+function addWallLine(x, y, len, horiz, t, ht, mat, doorAt, b0, sl) {
+  b0 = b0 || 0;
+  const n = Math.max(1, Math.round(len / (sl || 2.6)));
   const seg = len / n;
   for (let i = 0; i < n; i++) {
     const a = i * seg;
@@ -355,22 +356,24 @@ function addWallLine(x, y, len, horiz, t, ht, mat, doorAt) {
     let kind = 'solid';
     if (i === doorAt) kind = 'door';
     else if (i > 0 && i < n - 1 && Math.random() < 0.45) kind = 'window';
-    if (kind === 'solid') addRect(px, py, w, h, 0, ht, 'wall', mat);
+    if (kind === 'solid') addRect(px, py, w, h, b0, b0 + ht, 'wall', mat);
     else if (kind === 'window') {
-      addRect(px, py, w, h, 0, 1.0, 'wall', mat);
-      addRect(px, py, w, h, 2.1, ht, 'wall', mat);
+      addRect(px, py, w, h, b0, b0 + 1.0, 'wall', mat);
+      addRect(px, py, w, h, b0 + 2.1, b0 + ht, 'wall', mat);
       // window glass frame (visual only)
-      buildings.windows.push({ x: px, y: py, w, h });
+      buildings.windows.push({ x: px, y: py, w, h, lift: b0 });
     } else {
       // door: leave a 1.4 m gap in the middle of the segment
       const gap = Math.min(1.5, seg - 0.4), side = (seg - gap) / 2;
-      if (horiz) { addRect(px, py, side, h, 0, ht, 'wall', mat); addRect(px + side + gap, py, side, h, 0, ht, 'wall', mat); addRect(px + side, py, gap, h, 2.3, ht, 'wall', mat); }
-      else { addRect(px, py, w, side, 0, ht, 'wall', mat); addRect(px, py + side + gap, w, side, 0, ht, 'wall', mat); addRect(px, py + side, w, gap, 2.3, ht, 'wall', mat); }
+      if (horiz) { addRect(px, py, side, h, b0, b0 + ht, 'wall', mat); addRect(px + side + gap, py, side, h, b0, b0 + ht, 'wall', mat); addRect(px + side, py, gap, h, b0 + 2.3, b0 + ht, 'wall', mat); }
+      else { addRect(px, py, w, side, b0, b0 + ht, 'wall', mat); addRect(px, py + side + gap, w, side, b0, b0 + ht, 'wall', mat); addRect(px, py + side, w, gap, b0 + 2.3, b0 + ht, 'wall', mat); }
     }
   }
 }
+// every house, hall and station has two floors: a stair inside, an open stairwell in the slab and a second storey with windows
+const FLOOR2 = 3.5;
 function addBuilding(x, y, w, h, style, opt) {
-  const t = 0.3, ht = 3.2;
+  const t = 0.3, ht = 3.2, two = style !== 'ship' && style !== 'dockhall';
   const s0 = obstacles.length, w0 = buildings.windows.length;
   const mat = style === 'station' || (opt && opt.mat) ? (opt && opt.mat) || 'wall' : Math.random() < 0.55 ? 'wall' : 'brick';
   const nx = Math.max(1, Math.round(w / 2.6)), ny = Math.max(1, Math.round(h / 2.6));
@@ -380,10 +383,32 @@ function addBuilding(x, y, w, h, style, opt) {
   addWallLine(x, y + h - t, w, true, t, ht, mat, fr ? (fr === 's' ? dx : -1) : Math.random() < 0.6 ? randi(1, Math.max(1, nx - 2)) : -1);
   addWallLine(x, y + t, h - 2 * t, false, t, ht, mat, fr ? (fr === 'w' ? dy : -1) : Math.random() < 0.5 ? randi(0, ny - 1) : -1);
   addWallLine(x + w - t, y + t, h - 2 * t, false, t, ht, mat, fr ? (fr === 'e' ? dy : -1) : -1);
-  // interior wall with a doorway
-  if (w > 11) addWallLine(x + w * 0.5, y + t, h - 2 * t, false, 0.2, ht, 'wall', randi(0, ny - 1));
-  addRect(x - 0.3, y - 0.3, w + 0.6, h + 0.6, ht, ht + 0.3, 'roof', 'roof');
-  buildings.push({ x, y, w, h, mat, station: style === 'station', estate: style === 'estate', neon: opt && opt.neon !== undefined ? opt.neon : randi(0, 2), obs: obstacles.slice(s0), wins: buildings.windows.slice(w0) });
+  let rh = ht, skyDoor = null;
+  if (!two) {
+    if (w > 11) addWallLine(x + w * 0.5, y + t, h - 2 * t, false, 0.2, ht, 'wall', randi(0, ny - 1));   // interior wall with a doorway
+    addRect(x - 0.3, y - 0.3, w + 0.6, h + 0.6, ht, ht + 0.3, 'roof', 'roof');
+  } else {
+    // stairs: 8 steps straight along x in the middle of the room, rising to the slab
+    const sx0 = x + 2.2, cyc = y + h / 2, n = 8, rise = FLOOR2 / n;
+    for (let k = 0; k < n; k++) addRect(sx0 + k * 0.5, cyc - 0.65, 0.5, 1.3, 0, rise * (k + 1), 'step', 'concrete');
+    // slab with a stairwell hole over the upper part of the stair
+    const hx0 = sx0 + 1.2, hx1 = sx0 + n * 0.5, hy0 = cyc - 0.8, hy1 = cyc + 0.8, X0 = x - 0.3, X1 = x + w + 0.3, Y0 = y - 0.3, Y1 = y + h + 0.3;
+    for (const [rx, ry, rw, rhh] of [[X0, Y0, hx0 - X0, Y1 - Y0], [hx1, Y0, X1 - hx1, Y1 - Y0], [hx0, Y0, hx1 - hx0, hy0 - Y0], [hx0, hy1, hx1 - hx0, Y1 - hy1]]) addRect(rx, ry, rw, rhh, ht, FLOOR2, 'roof', 'roof');
+    // second storey
+    const b2 = FLOOR2, sl = 3.6;
+    // the station's upper floor has a door in the front wall that opens onto the sky bridge
+    const sky = opt && opt.sky && fr, dI = (len) => { const n2 = Math.max(1, Math.round(len / sl)); return clamp(Math.floor(n2 / 2), 0, n2 - 1); };
+    addWallLine(x, y, w, true, t, ht, mat, sky && fr === 'n' ? dI(w) : -1, b2, sl); addWallLine(x, y + h - t, w, true, t, ht, mat, sky && fr === 's' ? dI(w) : -1, b2, sl);
+    addWallLine(x, y + t, h - 2 * t, false, t, ht, mat, sky && fr === 'w' ? dI(h - 2 * t) : -1, b2, sl); addWallLine(x + w - t, y + t, h - 2 * t, false, t, ht, mat, sky && fr === 'e' ? dI(h - 2 * t) : -1, b2, sl);
+    if (sky) {
+      const len = fr === 'n' || fr === 's' ? w : h - 2 * t, n2 = Math.max(1, Math.round(len / sl)), sg = len / n2, c = (dI(len) + 0.5) * sg;
+      skyDoor = fr === 'n' ? { x: x + c, y, dx: 0, dy: -1 } : fr === 's' ? { x: x + c, y: y + h, dx: 0, dy: 1 } : fr === 'w' ? { x, y: y + t + c, dx: -1, dy: 0 } : { x: x + w, y: y + t + c, dx: 1, dy: 0 };
+    }
+    if (w > 11) addWallLine(x + w * 0.6, y + t, h - 2 * t, false, 0.2, ht, 'wall', randi(0, ny - 1), b2, 2.6);   // a partition with a doorway upstairs
+    rh = b2 + ht;
+    addRect(x - 0.3, y - 0.3, w + 0.6, h + 0.6, rh, rh + 0.3, 'roof', 'roof');
+  }
+  buildings.push({ x, y, w, h, mat, rh, two, skyDoor, station: style === 'station', estate: style === 'estate', neon: opt && opt.neon !== undefined ? opt.neon : randi(0, 2), obs: obstacles.slice(s0), wins: buildings.windows.slice(w0) });
 }
 // the island is the same every round: all map generation runs on a fixed-seed random stream
 const MAP_SEED = 9;
@@ -420,7 +445,7 @@ function generateMapRaw() {
       }
       if (clash) continue;
       const vx = pb.x - cx, vy = pb.y - cy, front = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'w' : 'e') : (vy < 0 ? 'n' : 's');
-      addBuilding(x, y, w, h, 'station', { front, neon: 0 });
+      addBuilding(x, y, w, h, 'station', { front, neon: 0, sky: big });
       rail.stations.push({ s, x: cx, y: cy, side, big, front, name: frac < 0.5 ? 'STASIUN UTARA' : 'STASIUN SELATAN', bld: buildings[buildings.length - 1] });
       break;
     }
@@ -471,7 +496,7 @@ function generateMapRaw() {
   // terrain: hills between the roads, flat pads under the roads and houses
   makeHills();
   buildHeightmap();
-  for (const b of buildings) { for (const o of b.obs) o.gy = b.gz; for (const wn of b.wins) wn.gy = b.gz; }
+  for (const b of buildings) { for (const o of b.obs) o.gy = b.gz; for (const wn of b.wins) wn.gy = b.gz + (wn.lift || 0); }
   railHeights();
   buildRailGrid();
   // station canopy columns are solid
@@ -694,6 +719,7 @@ function buildWorldMeshes() {
   buildDetailMeshes(worldGroup);
   // roads: smooth ribbons that follow the terrain (shoulders, asphalt, edge lines, centre dashes)
   const shoulderMat = std({ map: TEX.asphalt, color: 0xc9c3ae, roughness: 1 });
+  const sideM = std({ color: 0xc8cbcd, roughness: 0.9 }), kerbM = std({ color: 0xe6e8e9, roughness: 0.8 });
   roads.forEach((r, k) => {
     const e = k ? 0.006 : 0;
     // on a bridge the road is flat at deck height, elsewhere it follows the ground
@@ -701,6 +727,11 @@ function buildWorldMeshes() {
     worldGroup.add(ribbon(r, -r.w / 2 - 1.3, r.w / 2 + 1.3, 0, shoulderMat, { across: 6, vLen: 6, uScale: 2, height: H(0.02 + e) }));
     worldGroup.add(ribbon(r, -r.w / 2, r.w / 2, 0, MAT.road, { across: 6, vLen: 6, uScale: 2, height: H(0.04 + e) }));
     for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 - 0.55), sgn * (r.w / 2 - 0.4), 0, MAT.line, { across: 1, height: H(0.05 + e) }));
+    // pavements on both sides of every street (not on highways, ramps or inside the estate, which has its own)
+    if (!r.tol && !r.ramp && !r.estate) for (const sgn of [-1, 1]) {
+      worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.85), sgn * (r.w / 2 + 2.3), 0, sideM, { across: 1, height: H(0.075 + e) }));
+      worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.78), sgn * (r.w / 2 + 0.88), 0, kerbM, { across: 1, height: H(0.1 + e) }));
+    }
     // toll road: double median line and lane lines
     if (r.tol) {
       for (const o of [-0.22, 0.22]) worldGroup.add(ribbon(r, o - 0.06, o + 0.06, 0, MAT.line, { across: 1, height: H(0.05 + e) }));
@@ -735,7 +766,7 @@ function buildWorldMeshes() {
   const houses = buildings.filter((b) => !b.tower);
   const edges = [];
   for (const b of houses) {
-    const y = b.gz + 3.55, c = NEON[b.station ? 0 : b.neon];
+    const y = b.gz + (b.rh || 3.2) + 0.35, c = NEON[b.station ? 0 : b.neon];
     edges.push({ x: b.x + b.w / 2, y: b.y - 0.32, h: y, sx: b.w + 0.7, sz: 0.1, c }, { x: b.x + b.w / 2, y: b.y + b.h + 0.32, h: y, sx: b.w + 0.7, sz: 0.1, c });
     edges.push({ x: b.x - 0.32, y: b.y + b.h / 2, h: y, sx: 0.1, sz: b.h + 0.7, c }, { x: b.x + b.w + 0.32, y: b.y + b.h / 2, h: y, sx: 0.1, sz: b.h + 0.7, c });
   }

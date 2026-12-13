@@ -2,6 +2,14 @@
 // Detail pulau: area bernama, rambu, kompleks perumahan, pelabuhan, dll. (instancing)
 let riverTex = null, areas = [], areaDeco = null, areaLast = null, areaT = 0, turbines = [];
 // ---------- housing estate: a tidy modern neighbourhood on a flat pad, with its own streets, sidewalks, parks and a gated entrance ----------
+// does a new street run through some road other than the one it is meant to join? (no four-way crossings)
+function crossesOther(pts, tr) {
+  for (let k = 0; k < pts.length; k += 2) {
+    const p = pts[k];
+    for (const r of roads) { if (r === tr) continue; for (let i = 0; i < r.pts.length; i += 2) { const q = r.pts[i]; if ((q.x - p.x) ** 2 + (q.y - p.y) ** 2 < (r.w / 2 + 3.5) ** 2) return true; } }
+  }
+  return false;
+}
 function genEstate() {
   estate = null;
   const C = WORLD / 2, HX = 68, HY = 58;
@@ -40,7 +48,7 @@ function genEstate() {
   const SPW = 9, CRW = 7;
   street(E.x0 + 2, cy, E.x1 - 2, cy, SPW);
   const xs = [cx - 34, cx + 34];
-  for (const xc of xs) street(xc, cy - 50, xc, cy + 50, CRW);
+  street(xs[0], cy - 50, xs[0], cy, CRW); street(xs[1], cy, xs[1], cy + 50, CRW);   // two T junctions, no four-way crossing
   // access road from the gate to the nearest outside road
   {
     const gx = side < 0 ? E.x0 : E.x1, gate = { x: gx, y: cy }, outP = { x: gx + side * 28, y: cy }, tgt = (side < 0 ? west : east).p;
@@ -66,7 +74,7 @@ function genEstate() {
     put(x, cy - 4.5 - 6.5 - hN, w, hN, 's');
     put(x, cy + 4.5 + 6.5, w, hS, 'n');
   }
-  for (const xc of xs) for (const y of [cy - 49, cy - 36.5, cy + 25.5, cy + 38.5]) {
+  for (const [xi, xc] of xs.entries()) for (const y of (xi === 0 ? [cy - 49, cy - 36.5] : [cy + 25.5, cy + 38.5])) {
     const dw = rh(), dh = rw();
     put(xc - 3.5 - 6.5 - dw, y, dw, dh, 'e');
     put(xc + 3.5 + 6.5, y, dw, dh, 'w');
@@ -92,7 +100,7 @@ function genEstate() {
     addObs({ kind: 'circle', x, y, r: 0.3, ht: 9.4, type: 'tree', s: s || 0.95, pine: false });
   };
   for (let x = E.x0 + 6; x < E.x1 - 4; x += 9) { tree(x, cy - 8.4, 0.9); tree(x + 4.5, cy + 8.4, 0.9); }
-  for (const xc of xs) for (let y = cy - 48; y < cy + 49; y += 9) { if (Math.abs(y - cy) < 12) continue; tree(xc - 5.6, y, 0.85); tree(xc + 5.6, y + 4.5, 0.85); }
+  for (const [xi, xc] of xs.entries()) for (let y = cy - 48; y < cy + 49; y += 9) { if (Math.abs(y - cy) < 12 || (xi === 0) !== (y < cy)) continue; tree(xc - 5.6, y, 0.85); tree(xc + 5.6, y + 4.5, 0.85); }
   for (let x = E.x0 + 4; x < E.x1 - 3; x += 8) { tree(x, E.y0 + 3.4, 1.0); tree(x + 4, E.y1 - 3.4, 1.0); }
   for (let y = E.y0 + 8; y < E.y1 - 6; y += 8) { tree(E.x0 + 3.4, y, 1.0); tree(E.x1 - 3.4, y + 4, 1.0); }
   // parks: a green block to the north, a plaza with a fountain to the south
@@ -250,7 +258,7 @@ function genDetails() {
           const pts = splinePts([start, out0, mid, tgt], false, 4);
           let ok = true;
           for (let k = 0; k < pts.length && ok; k += 2) { const p = pts[k]; if (riverD(p.x, p.y) < (k < 12 ? 5 : 10)) { ok = false; why.river++; } else if ((insideB(p.x, p.y, 4) || inEstate(p.x, p.y, 8))) { ok = false; why.bld++; } else if (railDist(p.x, p.y) < 8) { ok = false; why.rail++; } else if (islandD(p.x, p.y) < 8) { ok = false; why.isl++; } else if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 14 * 14))) { ok = false; why.br++; } }
-          if (!ok) continue;
+          if (!ok || crossesOther(pts.slice(2, -7), c.r)) continue;
           const rd = finishPath({ pts, w: 8, closed: false, access: true });
           roads.push(rd); buildRoadGrid();
           for (let k = 0; k < pts.length; k += 3) clearArea(pts[k].x, pts[k].y, 9);
@@ -300,7 +308,7 @@ function genDetails() {
       D.zq = zq; ship.zq = zq;
       const aabb = (u0, u1, v0, v1) => { const a = W(u0, v0), b = W(u1, v1); return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) }; };
       const faceOf = (dx, dy) => Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'w' : 'e') : (dy < 0 ? 'n' : 's');
-      const inBuilding = (bb, gz) => { bb.gz = gz; for (const o of bb.obs) o.gy = gz; for (const wn of bb.wins) wn.gy = gz; return bb; };
+      const inBuilding = (bb, gz) => { bb.gz = gz; for (const o of bb.obs) o.gy = gz; for (const wn of bb.wins) wn.gy = gz + (wn.lift || 0); return bb; };
       // gangway: concrete steps on the quay up to a landing that bridges the gap to the main deck
       D.steps = [];
       {
@@ -381,7 +389,7 @@ function genDetails() {
         else if (k >= 14 && railDist(p.x, p.y) < 8) { ok = false; W_.rail++; }
         else if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 15 * 15))) { ok = false; W_.br++; }
       }
-      if (!ok) continue;
+      if (!ok || crossesOther(pts.slice(2, -7), c.r)) continue;
       for (const b of hit) {   // knock down the few houses that stand in the way of the new street
         const dead = new Set(b.obs); obstacles = obstacles.filter((o) => !dead.has(o));
         for (const wn of b.wins) { const i = buildings.windows.indexOf(wn); if (i >= 0) buildings.windows.splice(i, 1); }
@@ -392,6 +400,18 @@ function genDetails() {
       for (let k = 0; k < pts.length; k += 2) { const p = pts[k], x0 = Math.floor((p.x - 14) / HM_STEP), x1 = Math.ceil((p.x + 14) / HM_STEP), y0 = Math.floor((p.y - 14) / HM_STEP), y1 = Math.ceil((p.y + 14) / HM_STEP);
         for (let iy = y0; iy <= y1; iy++) for (let ix = x0; ix <= x1; ix++) { if (ix < 0 || iy < 0 || ix >= HM_N || iy >= HM_N) continue; const x = ix * HM_STEP, y = iy * HM_STEP; if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, x, y) < 144))) continue; hmNode(ix, iy); } }
       st.access = true; stationStairs(st); break;
+    }
+    // sky bridge from the hall's upper floor straight onto the stairs up to the platform
+    if (st.big && st.bld.skyDoor) {
+      const b = st.bld, sd = b.skyDoor, f2 = railAt(st.s), run2 = st.run, ph = f2.h, g0 = st.g0, lvl = b.gz + FLOOR2;
+      const frac = clamp((lvl - g0) / Math.max(1, ph - g0), 0.08, 0.92), lxJ = -20 - run2 + frac * run2;
+      const Jx = f2.x + f2.dx * lxJ - f2.dy * st.side * 7.3, Jy = f2.y + f2.dy * lxJ + f2.dx * st.side * 7.3;   // the stair is straight in the station frame
+      const ax = sd.x + sd.dx * 0.2, ay = sd.y + sd.dy * 0.2, L = Math.hypot(Jx - ax, Jy - ay), n = Math.max(2, Math.ceil(L / 1.2));
+      st.sky = { ax, ay, Jx, Jy, lvl, pts: [] };
+      for (let k = 0; k <= n; k++) {
+        const x = lerp(ax, Jx, k / n), y = lerp(ay, Jy, k / n);
+        const o = addRect(x - 1.3, y - 1.3, 2.6, 2.6, lvl - b.gz - 0.55, lvl - b.gz, 'skywalk', 'concrete'); o.gy = b.gz; st.sky.pts.push({ x, y });
+      }
     }
     // plaza in front of the hall
     st.plaza = { x: st.bld.x + st.bld.w / 2, y: st.bld.y + st.bld.h / 2, w: st.bld.w + 8, h: st.bld.h + 8 };
@@ -624,9 +644,10 @@ function buildDetailMeshes(group) {
       const b = st.bld; if (!b || !st.big) continue;
       const cx = b.x + b.w / 2, cz = b.y + b.h / 2, g = b.gz, F = st.front;
       bx(plazaM, b.w + 9, 0.1, b.h + 9, cx, g - 0.05, cz, false);
-      bx(glassS, b.w * 0.62, 3.2, b.h * 0.5, cx, g + 3.5 + 1.6, cz);
-      bx(MAT.neonCyan, b.w * 0.64, 0.08, b.h * 0.52, cx, g + 6.75, cz, false);
-      bx(whiteS, b.w * 0.66, 0.3, b.h * 0.56, cx, g + 6.95, cz);
+      const RH = b.rh || 3.2;
+      bx(glassS, b.w * 0.62, 3.2, b.h * 0.5, cx, g + RH + 0.3 + 1.6, cz);
+      bx(MAT.neonCyan, b.w * 0.64, 0.08, b.h * 0.52, cx, g + RH + 3.55, cz, false);
+      bx(whiteS, b.w * 0.66, 0.3, b.h * 0.56, cx, g + RH + 3.75, cz);
       // entrance canopy on the rail side, held by two columns
       const horiz = F === 'n' || F === 's', sg = F === 'n' || F === 'w' ? -1 : 1;
       const fx = horiz ? cx : (sg < 0 ? b.x : b.x + b.w), fz = horiz ? (sg < 0 ? b.y : b.y + b.h) : cz;
@@ -636,9 +657,9 @@ function buildDetailMeshes(group) {
       for (const q of [-3.8, 3.8]) bx(MAT.metal, 0.3, 3.9, 0.3, fx + (horiz ? q : sg * 4.5), g + 1.95, fz + (horiz ? sg * 4.5 : q));
       // name sign on top, readable from both sides
       const sgn = new T.Mesh(new T.PlaneGeometry(14, 2.0), new T.MeshBasicMaterial({ map: stationSign(st.name), transparent: true }));
-      sgn.position.set(horiz ? cx : fx + sg * 0.4, g + 8.2, horiz ? fz + sg * 0.4 : cz); if (horiz) sgn.rotation.y = sg < 0 ? Math.PI : 0; else sgn.rotation.y = sg < 0 ? -Math.PI / 2 : Math.PI / 2;
+      sgn.position.set(horiz ? cx : fx + sg * 0.4, g + (b.rh || 3.2) + 5.0, horiz ? fz + sg * 0.4 : cz); if (horiz) sgn.rotation.y = sg < 0 ? Math.PI : 0; else sgn.rotation.y = sg < 0 ? -Math.PI / 2 : Math.PI / 2;
       group.add(sgn);
-      const pst = bx(MAT.metal, 0.2, 2.4, 0.2, horiz ? cx - 5 : fx, g + 7.8, horiz ? fz : cz - 5, false); void pst;
+      const pst = bx(MAT.metal, 0.2, 2.4, 0.2, horiz ? cx - 5 : fx, g + (b.rh || 3.2) + 4.6, horiz ? fz : cz - 5, false); void pst;
     }
   }
   // housing estate: sidewalks, plazas, fountain, gate
@@ -649,9 +670,10 @@ function buildDetailMeshes(group) {
     for (const sg of [-1, 1]) {
       const y = cy + sg * (4.5 + 1.4), cuts = [E.x0 + 2, xs[0] - 5, xs[0] + 5, xs[1] - 5, xs[1] + 5, E.x1 - 2];
       for (let i = 0; i < cuts.length; i += 2) segs.push({ x: (cuts[i] + cuts[i + 1]) / 2, y, sx: cuts[i + 1] - cuts[i], sz: 2.2 });
-      for (const xc of xs) for (const sx of [-1, 1]) {
+      for (const [xi, xc] of xs.entries()) for (const sx of [-1, 1]) {
         const x = xc + sx * (3.5 + 1.4);
-        segs.push({ x, y: (cy - 50 + cy - 6.8) / 2, sx: 2.2, sz: (cy - 6.8) - (cy - 50) }, { x, y: (cy + 6.8 + cy + 50) / 2, sx: 2.2, sz: (cy + 50) - (cy + 6.8) });
+        if (xi === 0 && sg < 0) segs.push({ x, y: (cy - 50 + cy - 6.8) / 2, sx: 2.2, sz: (cy - 6.8) - (cy - 50) });
+        if (xi === 1 && sg > 0) segs.push({ x, y: (cy + 6.8 + cy + 50) / 2, sx: 2.2, sz: (cy + 50) - (cy + 6.8) });
       }
     }
     instanced(GEO.box, walkM, segs, (s, d) => { d.position.set(s.x, 0.57, s.y); d.scale.set(s.sx, 0.1, s.sz); }, false);
