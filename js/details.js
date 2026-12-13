@@ -405,7 +405,7 @@ function genDetails() {
     }
     // sky bridge from the hall's upper floor straight onto the stairs up to the platform
     if (st.big && st.bld.skyDoor) {
-      const b = st.bld, sd = b.skyDoor, f2 = railAt(st.s), run2 = st.run, ph = f2.h, g0 = st.g0, lvl = b.gz + FLOOR2;
+      const b = st.bld, sd = b.skyDoor, f2 = railAt(st.s), run2 = st.run, ph = f2.h, g0 = st.g0, lvl = b.gz + (sd.lvl || FLOOR2);
       const frac = clamp((lvl - g0) / Math.max(1, ph - g0), 0.08, 0.92), lxJ = -20 - run2 + frac * run2;
       const Jx = f2.x + f2.dx * lxJ - f2.dy * st.side * 7.3, Jy = f2.y + f2.dy * lxJ + f2.dx * st.side * 7.3;   // the stair is straight in the station frame
       const ax = sd.x + sd.dx * 0.2, ay = sd.y + sd.dy * 0.2, L = Math.hypot(Jx - ax, Jy - ay), n = Math.max(2, Math.ceil(L / 1.2));
@@ -641,12 +641,12 @@ function buildDetailMeshes(group) {
   }
   // station halls: glass atrium on the roof, entrance canopy with columns, plaza and a big lit name sign
   if (typeof rail !== 'undefined' && rail && rail.stations) {
-    const plazaM = std({ color: 0xb9bfc3, roughness: 0.85 }), glassS = std({ color: 0x16303f, roughness: 0.12, metalness: 0.7, emissive: 0x0c3a4d }), whiteS = std({ color: 0xeef2f4, roughness: 0.45, metalness: 0.2 });
+    const plazaM = std({ color: 0xb9bfc3, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), glassS = std({ color: 0x16303f, roughness: 0.12, metalness: 0.7, emissive: 0x0c3a4d }), whiteS = std({ color: 0xeef2f4, roughness: 0.45, metalness: 0.2 });
     const bx = (m, sx, sy, sz, px, py, pz, sh) => { const k = new T.Mesh(GEO.box, m); k.scale.set(sx, sy, sz); k.position.set(px, py, pz); k.castShadow = sh !== false; group.add(k); return k; };
     for (const st of rail.stations) {
       const b = st.bld; if (!b || !st.big) continue;
       const cx = b.x + b.w / 2, cz = b.y + b.h / 2, g = b.gz, F = st.front;
-      bx(plazaM, b.w + 9, 0.1, b.h + 9, cx, g - 0.05, cz, false);
+      bx(plazaM, b.w + 9, 0.3, b.h + 9, cx, g - 0.08, cz, false);   // paving sits a little above the levelled ground so the two never flicker
       const RH = b.rh || 3.2;
       bx(glassS, b.w * 0.62, 3.2, b.h * 0.5, cx, g + RH + 0.3 + 1.6, cz);
       bx(MAT.neonCyan, b.w * 0.64, 0.08, b.h * 0.52, cx, g + RH + 3.55, cz, false);

@@ -426,7 +426,7 @@ function addWallLine(x, y, len, horiz, t, ht, mat, doorAt, b0, sl) {
     }
   }
 }
-// every house, hall and station has two floors: a stair inside, an open stairwell in the slab and a second storey with windows
+// every house and hall has two floors and the big station three: stairs inside, open stairwells in the slabs, upper storeys with windows
 const FLOOR2 = 3.5;
 function addBuilding(x, y, w, h, style, opt) {
   const t = 0.3, ht = 3.2, two = style !== 'ship' && style !== 'dockhall';
@@ -444,24 +444,31 @@ function addBuilding(x, y, w, h, style, opt) {
     if (w > 11) addWallLine(x + w * 0.5, y + t, h - 2 * t, false, 0.2, ht, 'wall', randi(0, ny - 1));   // interior wall with a doorway
     addRect(x - 0.3, y - 0.3, w + 0.6, h + 0.6, ht, ht + 0.3, 'roof', 'roof');
   } else {
-    // stairs: 8 steps straight along x in the middle of the room, rising to the slab
-    const sx0 = x + 2.2, cyc = y + h / 2, n = 8, rise = FLOOR2 / n;
-    for (let k = 0; k < n; k++) addRect(sx0 + k * 0.5, cyc - 0.65, 0.5, 1.3, 0, rise * (k + 1), 'step', 'concrete');
-    // slab with a stairwell hole over the upper part of the stair
-    const hx0 = sx0 + 1.2, hx1 = sx0 + n * 0.5, hy0 = cyc - 0.8, hy1 = cyc + 0.8, X0 = x - 0.3, X1 = x + w + 0.3, Y0 = y - 0.3, Y1 = y + h + 0.3;
-    for (const [rx, ry, rw, rhh] of [[X0, Y0, hx0 - X0, Y1 - Y0], [hx1, Y0, X1 - hx1, Y1 - Y0], [hx0, Y0, hx1 - hx0, hy0 - Y0], [hx0, hy1, hx1 - hx0, Y1 - hy1]]) addRect(rx, ry, rw, rhh, ht, FLOOR2, 'roof', 'roof');
-    // second storey
-    const b2 = FLOOR2, sl = 3.6;
-    // the station's upper floor has a door in the front wall that opens onto the sky bridge
-    const sky = opt && opt.sky && fr, dI = (len) => { const n2 = Math.max(1, Math.round(len / sl)); return clamp(Math.floor(n2 / 2), 0, n2 - 1); };
-    addWallLine(x, y, w, true, t, ht, mat, sky && fr === 'n' ? dI(w) : -1, b2, sl); addWallLine(x, y + h - t, w, true, t, ht, mat, sky && fr === 's' ? dI(w) : -1, b2, sl);
-    addWallLine(x, y + t, h - 2 * t, false, t, ht, mat, sky && fr === 'w' ? dI(h - 2 * t) : -1, b2, sl); addWallLine(x + w - t, y + t, h - 2 * t, false, t, ht, mat, sky && fr === 'e' ? dI(h - 2 * t) : -1, b2, sl);
-    if (sky) {
-      const len = fr === 'n' || fr === 's' ? w : h - 2 * t, n2 = Math.max(1, Math.round(len / sl)), sg = len / n2, c = (dI(len) + 0.5) * sg;
-      skyDoor = fr === 'n' ? { x: x + c, y, dx: 0, dy: -1 } : fr === 's' ? { x: x + c, y: y + h, dx: 0, dy: 1 } : fr === 'w' ? { x, y: y + t + c, dx: -1, dy: 0 } : { x: x + w, y: y + t + c, dx: 1, dy: 0 };
+    // stairs: 8 steps straight along x in the middle of the room, rising to the slab above;
+    // a three-storey building (the big station) has a second flight near the far wall
+    const floors = (opt && opt.floors) || 2, cyc = y + h / 2, n = 8, rise = FLOOR2 / n;
+    const sky = opt && opt.sky && fr, dI = (len) => { const n2 = Math.max(1, Math.round(len / 3.6)); return clamp(Math.floor(n2 / 2), 0, n2 - 1); };
+    const rnd0 = Math.random;
+    for (let f = 1; f < floors; f++) {
+      if (f === 2) Math.random = mulberry32(Math.floor(x * 131 + y * 17));   // extra storeys draw from their own stream so the rest of the map stays the same
+      const base = (f - 1) * FLOOR2, sx0 = f === 1 ? x + 2.2 : x + w - 2.2 - n * 0.5 - 1.6;
+      for (let k = 0; k < n; k++) addRect(sx0 + k * 0.5, cyc - 0.65, 0.5, 1.3, base, base + rise * (k + 1), 'step', 'concrete');
+      // slab with a stairwell hole over the upper part of the stair
+      const top = f * FLOOR2, hx0 = sx0 + 1.2, hx1 = sx0 + n * 0.5, hy0 = cyc - 0.8, hy1 = cyc + 0.8, X0 = x - 0.3, X1 = x + w + 0.3, Y0 = y - 0.3, Y1 = y + h + 0.3;
+      for (const [rx, ry, rw, rhh] of [[X0, Y0, hx0 - X0, Y1 - Y0], [hx1, Y0, X1 - hx1, Y1 - Y0], [hx0, Y0, hx1 - hx0, hy0 - Y0], [hx0, hy1, hx1 - hx0, Y1 - hy1]]) addRect(rx, ry, rw, rhh, top - 0.3, top, 'roof', 'roof');
+      // the storey above; the top floor of the station has a door in the front wall that opens onto the sky bridge
+      const b2 = top, sl = 3.6, dr = sky && f === floors - 1;
+      addWallLine(x, y, w, true, t, ht, mat, dr && fr === 'n' ? dI(w) : -1, b2, sl); addWallLine(x, y + h - t, w, true, t, ht, mat, dr && fr === 's' ? dI(w) : -1, b2, sl);
+      addWallLine(x, y + t, h - 2 * t, false, t, ht, mat, dr && fr === 'w' ? dI(h - 2 * t) : -1, b2, sl); addWallLine(x + w - t, y + t, h - 2 * t, false, t, ht, mat, dr && fr === 'e' ? dI(h - 2 * t) : -1, b2, sl);
+      if (dr) {
+        const len = fr === 'n' || fr === 's' ? w : h - 2 * t, n2 = Math.max(1, Math.round(len / sl)), sg = len / n2, c = (dI(len) + 0.5) * sg;
+        skyDoor = fr === 'n' ? { x: x + c, y, dx: 0, dy: -1 } : fr === 's' ? { x: x + c, y: y + h, dx: 0, dy: 1 } : fr === 'w' ? { x, y: y + t + c, dx: -1, dy: 0 } : { x: x + w, y: y + t + c, dx: 1, dy: 0 };
+        skyDoor.lvl = b2;
+      }
+      if (w > 11 && f === 1) addWallLine(x + w * 0.6, y + t, h - 2 * t, false, 0.2, ht, 'wall', randi(0, ny - 1), b2, 2.6);   // a partition with a doorway upstairs
+      rh = b2 + ht;
     }
-    if (w > 11) addWallLine(x + w * 0.6, y + t, h - 2 * t, false, 0.2, ht, 'wall', randi(0, ny - 1), b2, 2.6);   // a partition with a doorway upstairs
-    rh = b2 + ht;
+    Math.random = rnd0;
     addRect(x - 0.3, y - 0.3, w + 0.6, h + 0.6, rh, rh + 0.3, 'roof', 'roof');
   }
   buildings.push({ x, y, w, h, mat, rh, two, skyDoor, station: style === 'station', estate: style === 'estate', neon: opt && opt.neon !== undefined ? opt.neon : randi(0, 2), obs: obstacles.slice(s0), wins: buildings.windows.slice(w0) });
@@ -501,7 +508,7 @@ function generateMapRaw() {
       }
       if (clash) continue;
       const vx = pb.x - cx, vy = pb.y - cy, front = Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 'w' : 'e') : (vy < 0 ? 'n' : 's');
-      addBuilding(x, y, w, h, 'station', { front, neon: 0, sky: big });
+      addBuilding(x, y, w, h, 'station', { front, neon: 0, sky: big, floors: big ? 3 : 2 });
       rail.stations.push({ s, x: cx, y: cy, side, big, front, name: frac < 0.5 ? 'STASIUN UTARA' : 'STASIUN SELATAN', bld: buildings[buildings.length - 1] });
       break;
     }

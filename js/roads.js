@@ -474,8 +474,10 @@ function railDist(x, y) {
   return Math.sqrt(d);
 }
 // deck height along the rail: smoothed terrain + clearance (called after the heightmap exists)
+const RAIL_LIFT = 9.5;
 function railHeights() {
-  const n = rail.pts.length, raw = rail.pts.map((p) => hAt(p.x, p.y));
+  // the line clears the ground and every road flyover it passes over (deck + about 6.5 m of headroom to the beam)
+  const n = rail.pts.length, raw = rail.pts.map((p) => { const d = typeof overDeck === 'function' ? overDeck(p.x, p.y, 8) : null; return Math.max(hAt(p.x, p.y), d === null ? -1e9 : d - 2.5); });
   rail.h = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     let mx = -1e9;
@@ -484,8 +486,16 @@ function railHeights() {
   }
   // a second blur pass so the deck rises and falls gently
   const out = new Float32Array(n);
-  for (let i = 0; i < n; i++) { let s = 0; for (let k = -10; k <= 10; k++) s += rail.h[(i + k + n) % n]; out[i] = s / 21 + 7.5; }
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = -10; k <= 10; k++) s += rail.h[(i + k + n) % n]; out[i] = s / 21 + RAIL_LIFT; }
   rail.h = out;
+  // never closer than 6.5 m above a flyover deck, even where the blur would dip
+  const req = rail.pts.map((p) => { const d = typeof overDeck === 'function' ? overDeck(p.x, p.y, 8) : null; return d === null ? -1e9 : d + 7.0; });
+  for (let it = 0; it < 4; it++) {
+    for (let i = 0; i < n; i++) rail.h[i] = Math.max(rail.h[i], req[i]);
+    const sm = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let s = 0; for (let k = -6; k <= 6; k++) s += rail.h[(i + k + n) % n]; sm[i] = Math.max(s / 13, req[i]); }
+    rail.h = sm;
+  }
 }
 function railAt(s) {
   const p = pathAt(rail, s), n = rail.pts.length;
