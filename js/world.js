@@ -243,6 +243,7 @@ function buildRiverMeshes(group) {
   }
   const deckM = std({ color: 0xd4d8db, roughness: 0.6, metalness: 0.15, side: T.DoubleSide });
   const neonD = new T.MeshBasicMaterial({ color: 0x74d6f5, side: T.DoubleSide });
+  const deckShoulder = std({ map: TEX.asphalt, color: 0xc9c3ae, roughness: 1 });
   const piers = [], cols = [];
   for (const b of bridges) {
     const pts = b.pts.slice(b.v0, b.v1 + 1), path = { pts, closed: false, cum: [0] };
@@ -256,6 +257,18 @@ function buildRiverMeshes(group) {
       group.add(ribbon(path, po, po, 0, deckM, { across: 1, height: (i, x, y, j) => Dh(i) + (j ? 0.95 : 0), cast: true }));                  // parapet
       group.add(ribbon(path, po, po, 0, neonD, { across: 1, height: (i, x, y, j) => Dh(i) + (j ? 1.04 : 0.93) }));                              // neon cap
       group.add(ribbon(path, sg * (hw - 0.05), sg * (hw - 0.05), 0, neonD, { across: 1, height: (i, x, y, j) => Dh(i) - (j ? 0.62 : 0.7) }));  // neon under the edge
+    }
+    // the road surface on a raised deck follows the bridge's own fine profile (the road's coarser points would cut chords under the deck)
+    if (b.hy) {
+      const r = b.r, on = (lift) => ({ across: 1, height: (i) => Dh(i) + lift });
+      group.add(ribbon(path, -r.w / 2 - 1.3, r.w / 2 + 1.3, 0, deckShoulder, { across: 6, vLen: 6, uScale: 2, height: (i) => Dh(i) + 0.05 }));
+      group.add(ribbon(path, -r.w / 2, r.w / 2, 0, MAT.road, { across: 6, vLen: 6, uScale: 2, height: (i) => Dh(i) + 0.065 }));
+      for (const sg of [-1, 1]) group.add(ribbon(path, sg * (r.w / 2 - 0.55), sg * (r.w / 2 - 0.4), 0, MAT.line, on(0.08)));
+      if (r.tol) {
+        for (const o of [-0.22, 0.22]) group.add(ribbon(path, o - 0.06, o + 0.06, 0, MAT.line, on(0.08)));
+        for (const o of [-r.w / 4, r.w / 4]) group.add(ribbon(path, o - 0.05, o + 0.05, 0, MAT.line, Object.assign(on(0.08), { vLen: 6 })));
+      }
+      for (const sg of [-1, 1]) group.add(ribbon(path, sg * (r.w / 2 + 0.5), sg * (r.w / 2 + 0.78), 0, MAT.neonCyan, on(0.09)));
     }
     // road flyover: its own columns (clear of the road below) and end walls where the hollow part begins
     if (b.over) {
@@ -455,7 +468,7 @@ function addBuilding(x, y, w, h, style, opt) {
       for (let k = 0; k < n; k++) addRect(sx0 + k * 0.5, cyc - 0.65, 0.5, 1.3, base, base + rise * (k + 1), 'step', 'concrete');
       // slab with a stairwell hole over the upper part of the stair
       const top = f * FLOOR2, hx0 = sx0 + 1.2, hx1 = sx0 + n * 0.5, hy0 = cyc - 0.8, hy1 = cyc + 0.8, X0 = x - 0.3, X1 = x + w + 0.3, Y0 = y - 0.3, Y1 = y + h + 0.3;
-      for (const [rx, ry, rw, rhh] of [[X0, Y0, hx0 - X0, Y1 - Y0], [hx1, Y0, X1 - hx1, Y1 - Y0], [hx0, Y0, hx1 - hx0, hy0 - Y0], [hx0, hy1, hx1 - hx0, Y1 - hy1]]) addRect(rx, ry, rw, rhh, top - 0.3, top, 'roof', 'roof');
+      for (const [rx, ry, rw, rhh] of [[X0, Y0, hx0 - X0, Y1 - Y0], [hx1, Y0, X1 - hx1, Y1 - Y0], [hx0, Y0, hx1 - hx0, hy0 - Y0], [hx0, hy1, hx1 - hx0, Y1 - hy1]]) addRect(rx, ry, rw, rhh, top - 0.3, top, 'roof', 'slab');
       // the storey above; the top floor of the station has a door in the front wall that opens onto the sky bridge
       const b2 = top, sl = 3.6, dr = sky && f === floors - 1;
       addWallLine(x, y, w, true, t, ht, mat, dr && fr === 'n' ? dI(w) : -1, b2, sl); addWallLine(x, y + h - t, w, true, t, ht, mat, dr && fr === 's' ? dI(w) : -1, b2, sl);
@@ -820,9 +833,11 @@ function buildWorldMeshes() {
     worldGroup.add(ribbon(r, -r.w / 2, r.w / 2, 0, MAT.road, { across: 6, vLen: 6, uScale: 2, height: H(0.04 + e) }));
     for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 - 0.55), sgn * (r.w / 2 - 0.4), 0, MAT.line, { across: 1, height: H(0.05 + e) }));
     // pavements on both sides of every street (not on highways, ramps or inside the estate, which has its own)
+    // pavements, kerbs and curb lights stop where they would run across another road at the same level (junctions, ramp feet)
+    const cut = (x, y) => { if (roadDistEx(x, y, r) > 0.3) return false; const dk = typeof overDeck === 'function' ? overDeck(x, y) : null; return dk === null || dk - hAt(x, y) < 1.5; };
     if (!r.tol && !r.ramp && !r.estate) for (const sgn of [-1, 1]) {
-      worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.85), sgn * (r.w / 2 + 2.3), 0, sideM, { across: 1, height: H(0.075 + e) }));
-      worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.78), sgn * (r.w / 2 + 0.88), 0, kerbM, { across: 1, height: H(0.1 + e) }));
+      worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.85), sgn * (r.w / 2 + 2.3), 0, sideM, { across: 1, height: H(0.075 + e), skip: cut }));
+      worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.78), sgn * (r.w / 2 + 0.88), 0, kerbM, { across: 1, height: H(0.1 + e), skip: cut }));
     }
     // toll road: double median line and lane lines
     if (r.tol) {
@@ -830,13 +845,17 @@ function buildWorldMeshes() {
       for (const o of [-r.w / 4, r.w / 4]) worldGroup.add(ribbon(r, o - 0.05, o + 0.05, 0, MAT.line, { across: 1, height: H(0.05 + e), vLen: 6 }));
     }
     // futuristic neon curb lights on both sides of every road
-    for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.5), sgn * (r.w / 2 + 0.78), 0, MAT.neonCyan, { across: 1, height: H(0.075 + e) }));
+    for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.5), sgn * (r.w / 2 + 0.78), 0, MAT.neonCyan, { across: 1, height: H(0.075 + e), skip: cut }));
   });
   buildRiverMeshes(worldGroup);
+  // centre dashes: at deck height on bridges and flyovers, and left out inside junctions
   const dashes = [];
-  for (const r of roads) for (let d = 3; d < r.len - 3; d += 8) { const p = pathAt(r, d); dashes.push(p); }
+  for (const r of roads) for (let d = 3; d < r.len - 3; d += 8) {
+    const p = pathAt(r, d); if (roadDistEx(p.x, p.y, r) < 0.5) { const dk0 = overDeck(p.x, p.y); if (dk0 === null || dk0 - hAt(p.x, p.y) < 1.5) continue; }
+    const dk = bridgeDeckAt(r, d), da = bridgeDeckAt(r, d - 1.6), db = bridgeDeckAt(r, d + 1.6); p.h0 = dk === null ? hAt(p.x - p.dx * 1.6, p.y - p.dy * 1.6) : (da === null ? dk : da) + 0.03; p.h1 = dk === null ? hAt(p.x + p.dx * 1.6, p.y + p.dy * 1.6) : (db === null ? dk : db) + 0.03; dashes.push(p);
+  }
   instanced(GEO.box, MAT.dash, dashes, (p, o) => {
-    const h0 = hAt(p.x - p.dx * 1.6, p.y - p.dy * 1.6), h1 = hAt(p.x + p.dx * 1.6, p.y + p.dy * 1.6);
+    const h0 = p.h0, h1 = p.h1;
     o.position.set(p.x, (h0 + h1) / 2 + 0.07, p.y);
     o.rotation.order = 'YXZ'; o.rotation.y = -Math.atan2(p.dy, p.dx); o.rotation.z = Math.atan2(h1 - h0, 3.2);
     o.scale.set(3.2, 0.02, 0.18);
@@ -849,6 +868,7 @@ function buildWorldMeshes() {
   instanced(GEO.box, MAT.wall, byMat('wall'), rectSet);
   instanced(GEO.box, MAT.brick, byMat('brick'), rectSet);
   instanced(GEO.box, MAT.roof, byMat('roof'), rectSet);
+  instanced(GEO.box, std({ color: 0xdfe3e6, roughness: 0.8 }), byMat('slab'), rectSet);   // floor slabs between storeys: plain concrete, no roof texture on the thin edge
   instanced(GEO.box, MAT.crate, byMat('crate'), rectSet);
   instanced(GEO.box, MAT.concrete, byMat('concrete'), rectSet);
   instanced(GEO.box, MAT.container, byMat('container'), (o, d) => { rectSet(o, d); return new T.Color(o.color); });

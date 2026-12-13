@@ -409,7 +409,7 @@ function buildRoadGrid() {
     const n = r.pts.length, m = r.closed ? n : n - 1;
     for (let i = 0; i < m; i++) {
       const a = r.pts[i], b = r.pts[(i + 1) % n];
-      const s = { ax: a.x, ay: a.y, bx: b.x, by: b.y, hw: r.w / 2 };
+      const s = { ax: a.x, ay: a.y, bx: b.x, by: b.y, hw: r.w / 2, r };
       const x0 = Math.floor(Math.min(a.x, b.x) / ROAD_CELL), x1 = Math.floor(Math.max(a.x, b.x) / ROAD_CELL);
       const y0 = Math.floor(Math.min(a.y, b.y) / ROAD_CELL), y1 = Math.floor(Math.max(a.y, b.y) / ROAD_CELL);
       for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) if (cx >= 0 && cy >= 0 && cx < RN && cy < RN) roadGrid[cy * RN + cx].push(s);
@@ -432,6 +432,17 @@ function roadDist(x, y, reach) {
     for (const s of roadGrid[j * RN + i]) { const q = segDist(x, y, s) - s.hw; if (q < d) d = q; }
   }
   return Math.max(0, d);
+}
+// distance to the nearest road surface other than road `ex` (used to cut pavements and markings at junctions)
+function roadDistEx(x, y, ex) {
+  if (!roadGrid) return 1e9;
+  const cx = Math.floor(x / ROAD_CELL), cy = Math.floor(y / ROAD_CELL);
+  let d = 1e9;
+  for (let j = cy - 1; j <= cy + 1; j++) for (let i = cx - 1; i <= cx + 1; i++) {
+    if (i < 0 || j < 0 || i >= RN || j >= RN) continue;
+    for (const s of roadGrid[j * RN + i]) { if (s.r === ex) continue; const q = segDist(x, y, s) - s.hw; if (q < d) d = q; }
+  }
+  return d;
 }
 function onRoad(x, y, m) { return roadDist(x, y, 1) <= (m || 0); }
 function rectHitsRoad(x, y, w, h, m) {
@@ -524,6 +535,7 @@ function ribbon(path, off0, off1, lift, mat, opt) {
   }
   for (let i = 0; i < rows - 1; i++) for (let j = 0; j < across; j++) {
     const a = i * (across + 1) + j, b = a + 1, c = a + across + 1, d = c + 1;
+    if (opt.skip && opt.skip((pos[a * 3] + pos[d * 3]) / 2, (pos[a * 3 + 2] + pos[d * 3 + 2]) / 2)) continue;
     idx.push(a, b, c, b, d, c);
   }
   const g = new T.BufferGeometry();

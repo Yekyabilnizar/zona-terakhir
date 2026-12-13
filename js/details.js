@@ -403,16 +403,21 @@ function genDetails() {
       st.access = true; stationStairs(st); break sv;
     }
     }
-    // sky bridge from the hall's upper floor straight onto the stairs up to the platform
+    // sky bridge from the hall's top floor onto the platform itself: a gentle ramp out from the door,
+    // then a short level run that lands on the platform between two canopy columns (straight in the station frame)
     if (st.big && st.bld.skyDoor) {
-      const b = st.bld, sd = b.skyDoor, f2 = railAt(st.s), run2 = st.run, ph = f2.h, g0 = st.g0, lvl = b.gz + (sd.lvl || FLOOR2);
-      const frac = clamp((lvl - g0) / Math.max(1, ph - g0), 0.08, 0.92), lxJ = -20 - run2 + frac * run2;
-      const Jx = f2.x + f2.dx * lxJ - f2.dy * st.side * 7.3, Jy = f2.y + f2.dy * lxJ + f2.dx * st.side * 7.3;   // the stair is straight in the station frame
-      const ax = sd.x + sd.dx * 0.2, ay = sd.y + sd.dy * 0.2, L = Math.hypot(Jx - ax, Jy - ay), n = Math.max(2, Math.ceil(L / 1.2));
-      st.sky = { ax, ay, Jx, Jy, lvl, pts: [] };
-      for (let k = 0; k <= n; k++) {
-        const x = lerp(ax, Jx, k / n), y = lerp(ay, Jy, k / n);
-        const o = addRect(x - 1.3, y - 1.3, 2.6, 2.6, lvl - b.gz - 0.55, lvl - b.gz, 'skywalk', 'skyw'); o.gy = b.gz; st.sky.pts.push({ x, y });
+      const b = st.bld, sd = b.skyDoor, f2 = railAt(st.s), ph = f2.h, lvl = b.gz + (sd.lvl || FLOOR2);
+      const W = (lx, lz) => ({ x: f2.x + f2.dx * lx - f2.dy * st.side * lz, y: f2.y + f2.dy * lx + f2.dx * st.side * lz });
+      const A = { x: sd.x + sd.dx * 0.2, y: sd.y + sd.dy * 0.2 }, aL = stationLocal(st, A.x, A.y);
+      const lxB = [-12, 0, 12].reduce((m, v) => (Math.abs(v - aL.lx) < Math.abs(m - aL.lx) ? v : m), -12);
+      const C = W(aL.lx, 8.6), B = W(lxB, 8.6), E = W(lxB, 5.4);   // straight out of the door, along the track, then onto the platform
+      st.sky = { ax: A.x, ay: A.y, Jx: E.x, Jy: E.y, lvl, ph, segs: [{ a: A, b: C, h0: lvl, h1: lvl }, { a: C, b: B, h0: lvl, h1: ph }, { a: B, b: E, h0: ph, h1: ph }], pts: [] };
+      for (const sg of st.sky.segs) {
+        const L = Math.hypot(sg.b.x - sg.a.x, sg.b.y - sg.a.y), n = Math.max(2, Math.ceil(L / 0.8));
+        for (let k = 0; k <= n; k++) {
+          const t = k / n, x = lerp(sg.a.x, sg.b.x, t), y = lerp(sg.a.y, sg.b.y, t), top = lerp(sg.h0, sg.h1, t);
+          const o = addRect(x - 1.2, y - 1.2, 2.4, 2.4, top - b.gz - 0.55, top - b.gz, 'skywalk', 'skyw'); o.gy = b.gz; st.sky.pts.push({ x, y, h: top });
+        }
       }
     }
     // plaza in front of the hall: clear of trees, rocks and crates
@@ -646,7 +651,8 @@ function buildDetailMeshes(group) {
     for (const st of rail.stations) {
       const b = st.bld; if (!b || !st.big) continue;
       const cx = b.x + b.w / 2, cz = b.y + b.h / 2, g = b.gz, F = st.front;
-      bx(plazaM, b.w + 9, 0.3, b.h + 9, cx, g - 0.08, cz, false);   // paving sits a little above the levelled ground so the two never flicker
+      // paving around the hall (a ring, so it never overlaps the hall's own floor), a little above the levelled ground
+      for (const [px, pz, sx, sz] of [[cx, b.y - 2.25, b.w + 9, 4.5], [cx, b.y + b.h + 2.25, b.w + 9, 4.5], [b.x - 2.25, cz, 4.5, b.h], [b.x + b.w + 2.25, cz, 4.5, b.h]]) bx(plazaM, sx, 0.3, sz, px, g - 0.09, pz, false);
       const RH = b.rh || 3.2;
       bx(glassS, b.w * 0.62, 3.2, b.h * 0.5, cx, g + RH + 0.3 + 1.6, cz);
       bx(MAT.neonCyan, b.w * 0.64, 0.08, b.h * 0.52, cx, g + RH + 3.55, cz, false);
@@ -656,17 +662,23 @@ function buildDetailMeshes(group) {
       // ground-floor entrance: glass doors framed in white with a neon lintel
       bx(glassS, horiz ? 4.2 : 0.12, 2.6, horiz ? 0.12 : 4.2, fx + (horiz ? 0 : sg * 0.2), g + 1.3, fz + (horiz ? sg * 0.2 : 0), false);
       bx(MAT.neonCyan, horiz ? 4.6 : 0.1, 0.1, horiz ? 0.1 : 4.6, fx + (horiz ? 0 : sg * 0.25), g + 2.75, fz + (horiz ? sg * 0.25 : 0), false);
-      // covered glass sky walk from the upper floor to the platform stairs
+      // covered glass sky walk from the top floor onto the platform: one tilted tube per segment
       if (st.sky) {
-        const k = st.sky, L = Math.hypot(k.Jx - k.ax, k.Jy - k.ay) + 1.3, yaw = -Math.atan2(k.Jy - k.ay, k.Jx - k.ax), mx = (k.ax + k.Jx) / 2, mz = (k.ay + k.Jy) / 2, lv = k.lvl;
-        const sw = new T.Group(); sw.position.set(mx, 0, mz); sw.rotation.y = yaw; group.add(sw);
-        const sb = (m, sx, sy, sz, px, py, pz, sh) => { const q = new T.Mesh(GEO.box, m); q.scale.set(sx, sy, sz); q.position.set(px, py, pz); q.castShadow = sh !== false; sw.add(q); return q; };
-        sb(whiteS, L, 0.5, 2.8, 0, lv - 0.25, 0);                       // deck
-        for (const z of [-1.35, 1.35]) { sb(glassS, L, 2.3, 0.08, 0, lv + 1.15, z, false); sb(MAT.neonCyan, L, 0.06, 0.1, 0, lv + 0.05, z, false); }
-        sb(whiteS, L + 0.4, 0.2, 3.2, 0, lv + 2.4, 0);                  // roof
-        sb(MAT.neonCyan, L, 0.06, 0.12, 0, lv + 2.28, 0, false);
-        const nP = Math.max(1, Math.floor(L / 7));
-        for (let i = 1; i < nP; i++) { const px = -L / 2 + i * L / nP; for (const z of [-1.1, 1.1]) sb(MAT.metal, 0.3, lv - 0.5 - g, 0.3, px, g + (lv - 0.5 - g) / 2, z); }
+        for (const [i, sgm] of st.sky.segs.entries()) {
+          const ax = sgm.a.x, ay = sgm.a.y, L0 = Math.hypot(sgm.b.x - ax, sgm.b.y - ay), L = L0 + 2.8, yaw = -Math.atan2(sgm.b.y - ay, sgm.b.x - ax);
+          const pitch = Math.atan2(sgm.h1 - sgm.h0, L0), mx = (ax + sgm.b.x) / 2, mz = (ay + sgm.b.y) / 2, my = (sgm.h0 + sgm.h1) / 2;
+          const sw = new T.Group(); sw.position.set(mx, my, mz); sw.rotation.set(0, yaw, pitch); group.add(sw);
+          const sb = (m, sx, sy, sz, px, py, pz, sh) => { const q = new T.Mesh(GEO.box, m); q.scale.set(sx, sy, sz); q.position.set(px, py, pz); q.castShadow = sh !== false; sw.add(q); return q; };
+          sb(whiteS, L, 0.5, 2.8, 0, -0.27, 0);                        // deck
+          for (const z of [-1.35, 1.35]) { sb(glassS, L, 2.3, 0.08, 0, 1.15, z, false); sb(MAT.neonCyan, L, 0.06, 0.1, 0, 0.05, z, false); }
+          sb(whiteS, L + 0.3, 0.2, 3.2, 0, 2.42, 0);                   // roof
+          sb(MAT.neonCyan, L, 0.06, 0.12, 0, 2.29, 0, false);
+          if (i === 1) {   // pillars down to the ground (vertical in world space)
+            const nP = Math.max(1, Math.floor(L0 / 7));
+            for (let k = 1; k < nP; k++) { const t = k / nP, px = lerp(ax, sgm.b.x, t), pz = lerp(ay, sgm.b.y, t), top = lerp(sgm.h0, sgm.h1, t) - 0.55, gy = hAt(px, pz);
+              const q = new T.Mesh(GEO.box, MAT.metal); q.scale.set(0.35, top - gy, 0.35); q.position.set(px, (top + gy) / 2, pz); q.castShadow = true; group.add(q); }
+          }
+        }
       }
       // name sign on top, readable from both sides
       const sgn = new T.Mesh(new T.PlaneGeometry(14, 2.0), new T.MeshBasicMaterial({ map: stationSign(st.name), transparent: true }));
