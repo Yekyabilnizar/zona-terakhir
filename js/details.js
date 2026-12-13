@@ -1,7 +1,110 @@
 'use strict';
-// Detail pulau: area bernama, rambu, bangku, pagar, ladang panel surya, kincir angin, menara air, mercusuar,
-// pelabuhan kontainer, pohon kelapa, batu pantai dan alang-alang di tepi sungai. Semuanya ringan (instancing).
+// Detail pulau: area bernama, rambu, kompleks perumahan, pelabuhan, dll. (instancing)
 let riverTex = null, areas = [], areaDeco = null, areaLast = null, areaT = 0, turbines = [];
+// ---------- housing estate: a tidy modern neighbourhood on a flat pad, with its own streets, sidewalks, parks and a gated entrance ----------
+function genEstate() {
+  estate = null;
+  const C = WORLD / 2, HX = 68, HY = 58;
+  let best = null, bs = 1e9;
+  const nearBridge = (x, y) => bridges.some((b) => b.pts.some((p, i) => i % 3 === 0 && d2(p.x, p.y, x, y) < 75 * 75));
+  const rv = typeof flyBridge !== 'undefined' && flyBridge && flyBridge.reserve;
+  for (const lvl of [0, 1]) {
+    // lvl 0: generous margins; lvl 1: tighter margins when the first pass finds nothing
+    const mI = lvl ? 20 : 30, mR = lvl ? 16 : 24, mRoad = lvl ? 7 : 12, mRail = lvl ? 14 : 22, pad = lvl ? 8 : 14;
+    for (let k = 0; k < 1200; k++) {
+      const cx = rand(120, WORLD - 120), cy = rand(120, WORLD - 120), dc = Math.hypot(cx - C, cy - C);
+      if (dc < 140 * SQK * 0.8 || dc > 330 * MAPK) continue;
+      if (islandD(cx, cy) < mI + 60 || riverD(cx, cy) < mR + 25 || railDist(cx, cy) < mRail + 30) continue;
+      if (rv && Math.hypot(cx - rv.x, cy - rv.y) < 150) continue;
+      let ok = true;
+      for (let x = cx - HX - pad; x <= cx + HX + pad && ok; x += 22) for (let y = cy - HY - pad; y <= cy + HY + pad && ok; y += 22) {
+        if (islandD(x, y) < mI || riverD(x, y) < mR || roadDist(x, y, 2) < mRoad || railDist(x, y) < mRail) ok = false;
+      }
+      if (!ok || nearBridge(cx, cy)) continue;
+      if (buildings.some((b) => b.x + b.w > cx - HX - 14 && b.x < cx + HX + 14 && b.y + b.h > cy - HY - 14 && b.y < cy + HY + 14)) continue;
+      const sc = Math.abs(dc - 230 * MAPK * 0.7);
+      if (sc < bs) { bs = sc; best = { cx, cy }; }
+    }
+    if (best) break;
+  }
+  if (!best) return;
+  const { cx, cy } = best;
+  estate = { cx, cy, x0: cx - HX, x1: cx + HX, y0: cy - HY, y1: cy + HY, deco: { walks: [], fountain: null, plazas: [], gate: null, lawns: [] }, houses: 0 };
+  const E = estate;
+  // gate on the side whose nearest outside road is closer
+  const near = (px, py) => { let bd = 1e9, bp = null; for (const r of roads) for (let k = 0; k < r.pts.length; k += 3) { const p = r.pts[k], d = d2(p.x, p.y, px, py); if (d < bd && !inEstate(p.x, p.y, 6)) { bd = d; bp = p; } } return { d: Math.sqrt(bd), p: bp }; };
+  const west = near(E.x0 - 20, cy), east = near(E.x1 + 20, cy), side = west.d <= east.d ? -1 : 1;
+  E.gateSide = side;
+  const line = (x0, y0, x1, y1, step) => { const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / step)), pts = []; for (let i = 0; i <= n; i++) pts.push({ x: lerp(x0, x1, i / n), y: lerp(y0, y1, i / n) }); return pts; };
+  const street = (x0, y0, x1, y1, wd) => { const r = finishPath({ pts: line(x0, y0, x1, y1, 6), w: wd, closed: false, estate: true }); roads.push(r); E.deco.walks.push({ x0, y0, x1, y1, w: wd }); return r; };
+  const SPW = 9, CRW = 7;
+  street(E.x0 + 2, cy, E.x1 - 2, cy, SPW);
+  const xs = [cx - 34, cx + 34];
+  for (const xc of xs) street(xc, cy - 50, xc, cy + 50, CRW);
+  // access road from the gate to the nearest outside road
+  {
+    const gx = side < 0 ? E.x0 : E.x1, gate = { x: gx, y: cy }, outP = { x: gx + side * 28, y: cy }, tgt = (side < 0 ? west : east).p;
+    if (tgt) {
+      const mid = { x: (outP.x + tgt.x) / 2, y: (outP.y + tgt.y) / 2 }, pts = splinePts([{ x: gx - side * 2, y: cy }, outP, mid, { x: tgt.x, y: tgt.y }], false, 4);
+      let ok = true;
+      for (let k = 0; k < pts.length && ok; k += 2) { const p = pts[k]; if (riverD(p.x, p.y) < 8 || railDist(p.x, p.y) < 8 || islandD(p.x, p.y) < 8 || bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 14 * 14))) ok = false; }
+      if (ok) { roads.push(finishPath({ pts, w: 9, closed: false, estate: true })); E.access = true; }
+    }
+    E.gate = gate;
+  }
+  buildRoadGrid();
+  // houses: facing their street, set back behind a sidewalk and a small yard
+  const put = (x, y, w, h, front) => {
+    addBuilding(x, y, w, h, 'estate', { front, mat: 'wall', neon: E.houses % 2 ? 2 : 0 });
+    E.houses++;
+  };
+  const rw = () => rand(10.4, 11.6), rh = () => rand(8.6, 9.6);
+  const clearX = (x, w) => xs.every((xc) => x + w < xc - 7 || x > xc + 7);
+  for (let x = E.x0 + 8; x + 11 < E.x1 - 6; x += 16.5) {
+    const w = rw(); if (!clearX(x, w)) continue;
+    const hN = rh(), hS = rh();
+    put(x, cy - 4.5 - 6.5 - hN, w, hN, 's');
+    put(x, cy + 4.5 + 6.5, w, hS, 'n');
+  }
+  for (const xc of xs) for (const y of [cy - 49, cy - 36.5, cy + 25.5, cy + 38.5]) {
+    const dw = rh(), dh = rw();
+    put(xc - 3.5 - 6.5 - dw, y, dw, dh, 'e');
+    put(xc + 3.5 + 6.5, y, dw, dh, 'w');
+  }
+  // perimeter wall with a gate gap on the entrance side
+  const wallH = 1.6, wt = 0.5, gapHalf = 7;
+  addRect(E.x0, E.y0, E.x1 - E.x0, wt, 0, wallH, 'fence', 'concrete');
+  addRect(E.x0, E.y1 - wt, E.x1 - E.x0, wt, 0, wallH, 'fence', 'concrete');
+  for (const sx of [-1, 1]) {
+    const wx = sx < 0 ? E.x0 : E.x1 - wt;
+    if (sx === side) { addRect(wx, E.y0 + wt, wt, cy - gapHalf - E.y0 - wt, 0, wallH, 'fence', 'concrete'); addRect(wx, cy + gapHalf, wt, E.y1 - wt - cy - gapHalf, 0, wallH, 'fence', 'concrete'); }
+    else addRect(wx, E.y0 + wt, wt, E.y1 - E.y0 - 2 * wt, 0, wallH, 'fence', 'concrete');
+  }
+  const gx = side < 0 ? E.x0 : E.x1;
+  for (const sy of [-1, 1]) addRect(gx - 0.7, cy + sy * (gapHalf + 0.7) - 0.7, 1.4, 1.4, 0, 4.6, 'wall', 'concrete');
+  E.deco.gate = { x: gx, y: cy, half: gapHalf + 0.7, side };
+  // trees: along the sidewalks, inside the wall and in the parks
+  const doors = buildings.filter((b) => b.estate).map((b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2, b }));
+  const hitsHouse = (x, y, m) => buildings.some((b) => b.estate && x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
+  const onStreet = (x, y, m) => roadDist(x, y, 1) < m;
+  const tree = (x, y, s) => {
+    if (hitsHouse(x, y, 2.4) || onStreet(x, y, 5.2) || Math.abs(x - gx) < 9 && Math.abs(y - cy) < 9) return;
+    addObs({ kind: 'circle', x, y, r: 0.3, ht: 9.4, type: 'tree', s: s || 0.95, pine: false });
+  };
+  for (let x = E.x0 + 6; x < E.x1 - 4; x += 9) { tree(x, cy - 8.4, 0.9); tree(x + 4.5, cy + 8.4, 0.9); }
+  for (const xc of xs) for (let y = cy - 48; y < cy + 49; y += 9) { if (Math.abs(y - cy) < 12) continue; tree(xc - 5.6, y, 0.85); tree(xc + 5.6, y + 4.5, 0.85); }
+  for (let x = E.x0 + 4; x < E.x1 - 3; x += 8) { tree(x, E.y0 + 3.4, 1.0); tree(x + 4, E.y1 - 3.4, 1.0); }
+  for (let y = E.y0 + 8; y < E.y1 - 6; y += 8) { tree(E.x0 + 3.4, y, 1.0); tree(E.x1 - 3.4, y + 4, 1.0); }
+  // parks: a green block to the north, a plaza with a fountain to the south
+  for (const [px, py] of [[-10, -36], [10, -36], [-10, -44], [10, -44], [0, -30], [-10, 30], [10, 30], [-10, 44], [10, 44]]) tree(cx + px, cy + py, 1.05);
+  addObs({ kind: 'circle', x: cx, y: cy + 37, r: 3.4, base: 0, ht: 0.9, type: 'fountain' });
+  E.deco.fountain = { x: cx, y: cy + 37 };
+  E.deco.plazas.push({ x: cx, y: cy + 37, w: 30, h: 26 }, { x: cx, y: cy - 37, w: 30, h: 26, park: true });
+  for (const [bx, by, horiz] of [[-8, -37, 1], [8, -37, 1], [0, -45, 0], [-9, 37, 1], [9, 37, 1], [0, 45, 0]]) {
+    const hz = !!horiz; addRect(cx + bx - (hz ? 0.8 : 0.25), cy + by - (hz ? 0.25 : 0.8), hz ? 1.6 : 0.5, hz ? 0.5 : 1.6, 0, 0.5, 'cover', 'concrete');
+  }
+  E.areaR = 60;
+}
 function genDetails() {
   areas = []; turbines = [];
   areaDeco = { dock: null, signs: [], palms: [], towers: [], light: null, reeds: [], umbrellas: [] };
@@ -24,6 +127,7 @@ function genDetails() {
   };
   const flat = (x, y, r) => Math.abs(hAt(x - r, y) - hAt(x + r, y)) < 0.8 && Math.abs(hAt(x, y - r) - hAt(x, y + r)) < 0.8;
   // ---- named areas ----
+  if (estate) areas.push({ name: 'KOMPLEK PERMATA', x: estate.cx, y: estate.cy, r: 62 });
   areas.push({ name: 'PUSAT KOTA', x: C, y: C, r: 80 * SQK });
   const names = ['BUKIT ELANG', 'BUKIT SURYA', 'BUKIT KABUT'];
   hillList.slice().sort((a, b) => b.h - a.h).slice(0, 3).forEach((h, i) => areas.push({ name: names[i], x: h.x, y: h.y, r: h.rx * 1.1 }));
@@ -91,7 +195,7 @@ function genDetails() {
             for (let u = -30; u <= 30 && !bad; u += 10) for (const fv of [-hw - 5, -hw - 11]) { if (hAt(q.x + al.x * u + nr.x * fv, q.y + al.y * u + nr.y * fv) > lim) bad = true; }   // no cliff on the far bank
             for (let u = -34; u <= 34 && !bad; u += 6) for (let v = -hw - 2; v <= hw + ext && !bad; v += 5) {
               const x = q.x + al.x * u + nr.x * v, y = q.y + al.y * u + nr.y * v;
-              if (islandD(x, y) < 9 || onRoad(x, y, 3) || insideB(x, y, 3) || railDist(x, y) < 9) bad = true;
+              if (islandD(x, y) < 9 || onRoad(x, y, 3) || insideB(x, y, 3) || railDist(x, y) < 9 || inEstate(x, y, 8)) bad = true;
               else if (v > hw + 4 && riverD(x, y) < 1.5) bad = true;       // the bank bends back into the river
             }
             if (!bad) { found = { q, hw, al, nr, i, full: ext > 14 }; break; }
@@ -145,7 +249,7 @@ function genDetails() {
           const tgt = { x: c.p.x, y: c.p.y }, mid = { x: (out0.x + tgt.x) / 2, y: (out0.y + tgt.y) / 2 };
           const pts = splinePts([start, out0, mid, tgt], false, 4);
           let ok = true;
-          for (let k = 0; k < pts.length && ok; k += 2) { const p = pts[k]; if (riverD(p.x, p.y) < (k < 12 ? 5 : 10)) { ok = false; why.river++; } else if (insideB(p.x, p.y, 4)) { ok = false; why.bld++; } else if (railDist(p.x, p.y) < 8) { ok = false; why.rail++; } else if (islandD(p.x, p.y) < 8) { ok = false; why.isl++; } else if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 14 * 14))) { ok = false; why.br++; } }
+          for (let k = 0; k < pts.length && ok; k += 2) { const p = pts[k]; if (riverD(p.x, p.y) < (k < 12 ? 5 : 10)) { ok = false; why.river++; } else if ((insideB(p.x, p.y, 4) || inEstate(p.x, p.y, 8))) { ok = false; why.bld++; } else if (railDist(p.x, p.y) < 8) { ok = false; why.rail++; } else if (islandD(p.x, p.y) < 8) { ok = false; why.isl++; } else if (bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 14 * 14))) { ok = false; why.br++; } }
           if (!ok) continue;
           const rd = finishPath({ pts, w: 8, closed: false, access: true });
           roads.push(rd); buildRoadGrid();
@@ -444,6 +548,52 @@ function buildDetailMeshes(group) {
       bx(darkM, 2.4, 1.2, 1.5, -9, 16.9, 0);
       if (c.hang) { bx(MAT.metal, 0.06, 2.4, 0.06, -9.8, 14.4, 0.5, false); bx(MAT.metal, 0.06, 2.4, 0.06, -9.8, 14.4, -0.5, false); bx(darkM, 6.2, 0.35, 2.5, -9.8, 13.1, 0); bx(std({ color: 0xb09a5e, roughness: 0.6 }), 6.1, 2.4, 2.4, -9.8, 11.7, 0); }
       group.add(g);
+    }
+  }
+  // housing estate: sidewalks, plazas, fountain, gate
+  if (typeof estate !== 'undefined' && estate) {
+    const E = estate, cy = E.cy, cx = E.cx, walkM = std({ color: 0xc9cdd0, roughness: 0.85 }), paveM = std({ color: 0xb9bfc3, roughness: 0.8 });
+    const segs = [];
+    const xs = [cx - 34, cx + 34];
+    for (const sg of [-1, 1]) {
+      const y = cy + sg * (4.5 + 1.4), cuts = [E.x0 + 2, xs[0] - 5, xs[0] + 5, xs[1] - 5, xs[1] + 5, E.x1 - 2];
+      for (let i = 0; i < cuts.length; i += 2) segs.push({ x: (cuts[i] + cuts[i + 1]) / 2, y, sx: cuts[i + 1] - cuts[i], sz: 2.2 });
+      for (const xc of xs) for (const sx of [-1, 1]) {
+        const x = xc + sx * (3.5 + 1.4);
+        segs.push({ x, y: (cy - 50 + cy - 6.8) / 2, sx: 2.2, sz: (cy - 6.8) - (cy - 50) }, { x, y: (cy + 6.8 + cy + 50) / 2, sx: 2.2, sz: (cy + 50) - (cy + 6.8) });
+      }
+    }
+    instanced(GEO.box, walkM, segs, (s, d) => { d.position.set(s.x, 0.57, s.y); d.scale.set(s.sx, 0.1, s.sz); }, false);
+    // plazas: paving with a neon edge; the southern one holds the fountain
+    for (const p of E.deco.plazas) {
+      instanced(GEO.box, paveM, [p], (q, d) => { d.position.set(q.x, 0.56, q.y); d.scale.set(q.w, 0.08, q.h); }, false);
+      const edges = [{ x: p.x, y: p.y - p.h / 2, sx: p.w, sz: 0.18 }, { x: p.x, y: p.y + p.h / 2, sx: p.w, sz: 0.18 }, { x: p.x - p.w / 2, y: p.y, sx: 0.18, sz: p.h }, { x: p.x + p.w / 2, y: p.y, sx: 0.18, sz: p.h }];
+      instanced(GEO.box, MAT.neonCyan, edges, (q, d) => { d.position.set(q.x, 0.62, q.y); d.scale.set(q.sx, 0.05, q.sz); }, false);
+      if (p.park) {
+        const lawn = [{ x: p.x, y: p.y }];
+        instanced(GEO.box, std({ color: 0x4f8a45, roughness: 1 }), lawn, (q, d) => { d.position.set(q.x, 0.6, q.y); d.scale.set(p.w - 4, 0.06, p.h - 4); }, false);
+        instanced(GEO.box, paveM, [{ x: p.x, y: p.y }, { x: p.x, y: p.y }], (q, d, i) => { d.position.set(q.x, 0.64, q.y); d.scale.set(3, 0.05, p.h - 2); }, false);
+      }
+    }
+    if (E.deco.fountain) {
+      const f = E.deco.fountain;
+      instanced(GEO.cyl, std({ color: 0xdfe4e6, roughness: 0.5 }), [f], (q, d) => { d.position.set(q.x, 0.55 + 0.45, q.y); d.scale.set(6.8, 0.9, 6.8); });
+      instanced(GEO.cyl, std({ color: 0x2a8fb0, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.85 }), [f], (q, d) => { d.position.set(q.x, 1.38, q.y); d.scale.set(6.1, 0.06, 6.1); }, false);
+      instanced(GEO.cyl, std({ color: 0xdfe4e6, roughness: 0.5 }), [f], (q, d) => { d.position.set(q.x, 1.9, q.y); d.scale.set(0.9, 1.9, 0.9); });
+      instanced(GEO.sphere, MAT.neonCyan, [f], (q, d) => { d.position.set(q.x, 3.0, q.y); d.scale.set(0.6, 0.6, 0.6); }, false);
+      instanced(GEO.cyl, MAT.neonCyan, [f], (q, d) => { d.position.set(q.x, 1.0, q.y); d.scale.set(6.9, 0.07, 6.9); }, false);
+    }
+    // entrance gate: a beam across the opening with the estate name
+    if (E.deco.gate) {
+      const g = E.deco.gate, beam = new T.Mesh(GEO.box, std({ color: 0x2b3640, roughness: 0.5, metalness: 0.4 }));
+      beam.scale.set(0.9, 0.7, g.half * 2 + 1.4); beam.position.set(g.x, 5.0, g.y); beam.castShadow = true; group.add(beam);
+      const nb = new T.Mesh(GEO.box, MAT.neonCyan); nb.scale.set(0.95, 0.07, g.half * 2 + 1.5); nb.position.set(g.x, 4.62, g.y); group.add(nb);
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 96; const gg = cv.getContext('2d');
+      gg.fillStyle = '#10202c'; gg.fillRect(0, 0, 512, 96); gg.strokeStyle = '#74d6f5'; gg.lineWidth = 5; gg.strokeRect(5, 5, 502, 86);
+      gg.fillStyle = '#e8f6fb'; gg.font = 'bold 46px sans-serif'; gg.textAlign = 'center'; gg.textBaseline = 'middle'; gg.fillText('KOMPLEK PERMATA', 256, 50);
+      const sg = new T.Mesh(new T.PlaneGeometry(g.half * 2 * 0.9, g.half * 2 * 0.9 * 96 / 512), new T.MeshBasicMaterial({ map: new T.CanvasTexture(cv), side: T.DoubleSide }));
+      sg.position.set(g.x, 5.0, g.y); sg.rotation.y = Math.PI / 2; sg.position.x += 0.47 * (g.side || 1); group.add(sg);
+      const sg2 = sg.clone(); sg2.position.x = g.x - 0.47 * (g.side || 1); sg2.rotation.y = -Math.PI / 2; group.add(sg2);
     }
   }
   // umbrellas

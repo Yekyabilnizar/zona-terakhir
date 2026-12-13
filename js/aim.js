@@ -26,6 +26,11 @@ function updateAimFeel(dt, firing) {
     pitch -= r; rcBack -= r;
   }
   if (gameTime - rcLast > 0.25) rcShots = Math.max(0, rcShots - dt * 30);
+  // scoped breathing sway (calmer when crouched or prone)
+  if (player.ads && player.scope >= 2 && !player.vehicle) {
+    const calm = player.posture === 'prone' ? 0.25 : player.posture === 'crouch' ? 0.5 : 1, amp = 0.00045 * calm * (player.scope / 4);
+    pitch = clamp(pitch + Math.sin(gameTime * 1.3) * amp, -1.3, 1.1); player.angle += Math.cos(gameTime * 0.9) * amp * 0.8;
+  }
   aimAssist(dt, firing);
 }
 

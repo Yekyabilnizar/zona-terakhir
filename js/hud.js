@@ -47,6 +47,8 @@ function drawHUD() {
 
   // scope overlay
   if (fpMode && player.alive && player.ads && player.scope >= 2) {
+    const tf = SCOPE_FOV[player.scope], sk = clamp(1 - (curFov - tf) / (72 - tf) * 1.6, 0, 1);   // the lens fades in as the view zooms
+    ctx.save(); ctx.globalAlpha = sk * sk;
     const R = Math.min(W, H) * 0.46;
     ctx.fillStyle = '#000';
     ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(W / 2, H / 2, R, 0, Math.PI * 2, true); ctx.fill('evenodd');
@@ -63,6 +65,7 @@ function drawHUD() {
     ctx.fillStyle = '#e33'; circle(W / 2, H / 2, 1.8); ctx.fill();
     ctx.fillStyle = '#ccc'; ctx.font = font(13, true); ctx.textAlign = 'center';
     ctx.fillText(`${player.scope}x`, W / 2 + R * 0.72, H / 2 + R * 0.72);
+    ctx.restore();
   } else if (fpMode && player.ads && player.scope === 1) {
     ctx.fillStyle = '#ff3030'; circle(W / 2, H / 2, 2.4); ctx.fill();
     ctx.strokeStyle = 'rgba(30,30,30,0.85)'; ctx.lineWidth = 10; circle(W / 2, H / 2, Math.min(W, H) * 0.2); ctx.stroke();

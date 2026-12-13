@@ -258,12 +258,16 @@ function poseRig(u, e, dt) {
       lerp(-0.13, -0.06, u.ads) + (pistol ? 0.06 : 0),
       lerp(0.06, 0.16, u.ads) - u.lowGun * 0.22 + (u.prone > 0.5 ? -0.02 : 0),
       (pistol ? lerp(0.38, 0.45, u.ads) : lerp(0.22, 0.12, u.ads)) - u.lowGun * 0.05);
+    // weapon kick: the gun snaps back and tips up right after a shot, then settles
+    const kt = e.kickAt !== undefined ? (gameTime - e.kickAt) : 9, kick = kt < 0.16 ? Math.pow(1 - kt / 0.16, 2) * (e.kickAmp || 0.5) : 0;
+    off.z -= kick * 0.07; off.y += kick * 0.012;
     off.applyQuaternion(aimQ);
     const gp = chest.clone().add(off);
     root.worldToLocal(gp);
     gm.position.copy(gp);
     gm.quaternion.copy(yawQ).invert().multiply(aimQ);
     if (u.lowGun > 0.01) { const lq = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), u.lowGun * 0.7); gm.quaternion.multiply(lq); const sq = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), (e.relaxed && !busy ? 0.1 : 0.4) * u.lowGun); gm.quaternion.multiply(sq); }
+    if (kick > 0.001) { const kq = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -kick * 0.09); gm.quaternion.multiply(kq); }
     if (e.reloadT > 0) { const rq = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -0.35); gm.quaternion.multiply(rq); }
     gm.updateMatrixWorld(true);
     // hand targets on the gun

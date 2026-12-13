@@ -73,7 +73,7 @@ function updateBullets(dt) {
         const hz = hitTest(e, bl.x, bl.y, bl.h);
         if (hz) {
           const dmgV = falloff(bl);
-          if (bl.owner && bl.owner.isPlayer) { hitMarker = hz === 2 ? 0.3 : 0.15; sfx('hit'); addDmgNum(bl.x, bl.y, bl.h + 0.3, dmgV * (hz === 2 ? 2 : 1), hz === 2); }
+          if (bl.owner && bl.owner.isPlayer) { hitMarker = hz === 2 ? 0.3 : 0.15; sfx('hit', undefined, undefined, hz === 2 ? 'head' : 'body'); addDmgNum(bl.x, bl.y, bl.h + 0.3, dmgV * (hz === 2 ? 2 : 1), hz === 2); }
           damage(e, dmgV, bl.owner, hz === 2);
           addSpark(bl.x, bl.y, bl.h, 0.6, 0.05, 0.05, 6, 0.4, 2);
           dead = true;
@@ -146,7 +146,9 @@ function initAudio() {
   if (actx) return;
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
-    AOUT = actx.createGain(); AOUT.gain.value = opts.vol / 100; AOUT.connect(actx.destination);
+    AOUT = actx.createGain(); AOUT.gain.value = opts.vol / 100;
+    const comp = actx.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.18;
+    AOUT.connect(comp); comp.connect(actx.destination);
     noiseBuf = actx.createBuffer(1, actx.sampleRate * 1.0, actx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -199,29 +201,109 @@ function footstep(e) {
     o.start(t); o.stop(t + 0.08);
   }
 }
+// ---- gun sounds: crack + body + low thump + a short room tail, different for every weapon ----
+let REV = null;
+function reverbIn() {
+  if (REV) return REV;
+  const len = (actx.sampleRate * 1.1) | 0, b = actx.createBuffer(2, len, actx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8); }
+  REV = actx.createConvolver(); REV.buffer = b;
+  const wg = actx.createGain(); wg.gain.value = 0.55; REV.connect(wg); wg.connect(AOUT);
+  return REV;
+}
+// crack = bright transient, body = filtered noise sweep, thump = pitch-dropping sine, tail = reverb send
+const GUNS = {
+  p9:  { crack: 2600, body: 1900, dur: 0.16, thump: [200, 75], low: 0.55, amp: 0.75, tail: 0.30 },
+  smg: { crack: 3200, body: 2300, dur: 0.12, thump: [230, 95], low: 0.40, amp: 0.62, tail: 0.22 },
+  sg:  { crack: 1500, body: 1100, dur: 0.34, thump: [130, 38], low: 1.10, amp: 1.05, tail: 0.55 },
+  ar5: { crack: 2900, body: 1800, dur: 0.20, thump: [165, 58], low: 0.75, amp: 0.85, tail: 0.38 },
+  rk7: { crack: 2200, body: 1400, dur: 0.24, thump: [140, 48], low: 0.95, amp: 0.95, tail: 0.42 },
+  dmr: { crack: 2400, body: 1250, dur: 0.30, thump: [120, 42], low: 1.00, amp: 1.0, tail: 0.50 },
+  sr:  { crack: 2000, body: 900,  dur: 0.55, thump: [95, 30],  low: 1.25, amp: 1.2, tail: 0.75 },
+};
+function noiseSrc(t, rate) { const s = actx.createBufferSource(); s.buffer = noiseBuf; s.playbackRate.value = rate || 1; s.start(t, rand(0, 0.7)); return s; }
+function gunShot(wid, vol, d, pan) {
+  const G = GUNS[wid] || GUNS.p9, t = actx.currentTime, far = clamp(d / 260, 0, 1), j = rand(0.93, 1.07);
+  const bus = actx.createGain(); bus.gain.value = vol * G.amp * 0.4;
+  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = lerp(15000, 1100, far);
+  bus.connect(lp);
+  if (pan && actx.createStereoPanner) { const pn = actx.createStereoPanner(); pn.pan.value = pan; lp.connect(pn); pn.connect(AOUT); } else lp.connect(AOUT);
+  const send = actx.createGain(); send.gain.value = G.tail * (0.45 + far * 0.9); lp.connect(send); send.connect(reverbIn());
+  // crack
+  { const s = noiseSrc(t, rand(0.9, 1.2)), f = actx.createBiquadFilter(), g = actx.createGain();
+    f.type = 'bandpass'; f.frequency.value = G.crack * j; f.Q.value = 0.8; s.connect(f); f.connect(g); g.connect(bus);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1.0, t + 0.0015); g.gain.exponentialRampToValueAtTime(0.001, t + 0.035); s.stop(t + 0.05); }
+  // body
+  { const s = noiseSrc(t, rand(0.8, 1.1)), f = actx.createBiquadFilter(), g = actx.createGain();
+    f.type = 'lowpass'; f.frequency.setValueAtTime(G.body * 1.5 * j, t); f.frequency.exponentialRampToValueAtTime(G.body * 0.3, t + G.dur); f.Q.value = 0.9;
+    s.connect(f); f.connect(g); g.connect(bus);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.9, t + 0.003); g.gain.exponentialRampToValueAtTime(0.001, t + G.dur); s.stop(t + G.dur + 0.02); }
+  // thump
+  { const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(G.thump[0] * j, t); o.frequency.exponentialRampToValueAtTime(G.thump[1], t + 0.1);
+    o.connect(g); g.connect(bus);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(G.low, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12 + G.dur * 0.5);
+    o.start(t); o.stop(t + 0.2 + G.dur * 0.5); }
+}
+// small mechanical click: bandpassed noise plus a knock
+function click(t, freq, amp, dur, knock) {
+  const s = noiseSrc(t, rand(0.9, 1.1)), f = actx.createBiquadFilter(), g = actx.createGain();
+  f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 2.2; s.connect(f); f.connect(g); g.connect(AOUT);
+  g.gain.setValueAtTime(amp, t); g.gain.exponentialRampToValueAtTime(0.001, t + (dur || 0.04)); s.stop(t + (dur || 0.04) + 0.02);
+  if (knock) { const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(knock, t); o.frequency.exponentialRampToValueAtTime(knock * 0.5, t + 0.06);
+    o.connect(og); og.connect(AOUT); og.gain.setValueAtTime(amp * 0.9, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.07); o.start(t); o.stop(t + 0.08); }
+}
+function reloadSound(wid, vol) {
+  const t = actx.currentTime, a = 0.32 * vol;
+  if (wid === 'sg') { for (let i = 0; i < 4; i++) click(t + 0.25 + i * 0.42, 1500, a * 0.9, 0.05, 220); click(t + 2.1, 900, a, 0.08, 120); return; }
+  if (wid === 'p9') { click(t, 1800, a, 0.04, 260); click(t + 0.55, 1300, a * 1.1, 0.05, 200); click(t + 1.1, 2200, a * 0.8, 0.03, 0); return; }
+  if (wid === 'sr' || wid === 'dmr') { click(t, 1700, a, 0.05, 240); click(t + 0.7, 1200, a * 1.1, 0.06, 180); click(t + 1.5, 1000, a, 0.07, 150); click(t + 1.75, 1800, a * 0.9, 0.04, 0); return; }
+  click(t, 1700, a, 0.045, 240); click(t + 0.75, 1200, a * 1.1, 0.06, 190); click(t + 1.4, 1900, a, 0.04, 0);
+}
 function sfx(type, x, y, wid) {
   if (!actx || muted || !player) return;
   if (sndBudget > 25) return;
   sndBudget++;
   const listener = player.alive ? player : (spectate && spectate.alive ? spectate : player);
-  let vol = 1;
+  let vol = 1, dist = 0;
   if (x !== undefined) {
-    const d = Math.hypot(x - listener.x, y - listener.y);
-    vol = clamp(1 - d / (wid === 'sr' || type === 'boom' ? 400 : 200), 0, 1);
-    vol *= vol;
+    const d = Math.hypot(x - listener.x, y - listener.y); dist = d;
+    vol = clamp(1 - d / (wid === 'sr' || type === 'boom' ? 450 : 260), 0, 1);
+    vol = Math.pow(vol, 1.6);
     if (vol < 0.02) return;
   }
   const t = actx.currentTime;
+  if (type === 'shot') {
+    let pan = 0;
+    if (x !== undefined && dist > 2) { const a = Math.atan2(y - camera.position.z, x - camera.position.x); pan = clamp(Math.sin(a - listener.angle), -1, 1) * 0.8; }
+    gunShot(wid, vol, dist, pan); return;
+  }
+  if (type === 'reload') { reloadSound(wid, vol); return; }
+  if (type === 'hit') {
+    // body hit: dull tick; headshot: tick plus a short bright ding
+    click(t, wid === 'head' ? 2800 : 1900, 0.34 * vol, 0.03, wid === 'head' ? 0 : 520);
+    const o = actx.createOscillator(), og = actx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(wid === 'head' ? 1500 : 640, t); o.frequency.exponentialRampToValueAtTime(wid === 'head' ? 1150 : 330, t + 0.14);
+    o.connect(og); og.connect(AOUT); og.gain.setValueAtTime(0.0001, t); og.gain.linearRampToValueAtTime((wid === 'head' ? 0.2 : 0.12) * vol, t + 0.004); og.gain.exponentialRampToValueAtTime(0.001, t + (wid === 'head' ? 0.22 : 0.09));
+    o.start(t); o.stop(t + 0.25);
+    return;
+  }
+  if (type === 'hurt') {
+    const s = noiseSrc(t, 0.8), f = actx.createBiquadFilter(), g = actx.createGain();
+    f.type = 'lowpass'; f.frequency.value = 520; s.connect(f); f.connect(g); g.connect(AOUT); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16); s.stop(t + 0.18);
+    const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.14);
+    o.connect(og); og.connect(AOUT); og.gain.setValueAtTime(0.5, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.16); o.start(t); o.stop(t + 0.18);
+    return;
+  }
   const g = actx.createGain();
   g.connect(AOUT);
-  if (type === 'shot' || type === 'death' || type === 'boom' || type === 'crash') {
+  if (type === 'death' || type === 'boom' || type === 'crash') {
     const src = actx.createBufferSource(); src.buffer = noiseBuf;
     const f = actx.createBiquadFilter(); f.type = 'lowpass';
-    const big = wid === 'sr' || wid === 'sg' || wid === 'dmr' || wid === 'rk7';
-    f.frequency.value = type === 'boom' ? 300 : type === 'crash' ? 900 : type === 'death' ? 500 : big ? 1500 : wid === 'smg' || wid === 'p9' ? 3200 : 2400;
+    f.frequency.value = type === 'boom' ? 300 : type === 'crash' ? 900 : 500;
     src.connect(f); f.connect(g);
-    const dur = type === 'boom' ? 1.2 : type === 'crash' ? 0.35 : type === 'death' ? 0.3 : big ? 0.32 : 0.12;
-    g.gain.setValueAtTime((type === 'boom' ? 0.8 : 0.32) * vol * (big ? 1.3 : 1), t);
+    const dur = type === 'boom' ? 1.2 : type === 'crash' ? 0.35 : 0.3;
+    g.gain.setValueAtTime((type === 'boom' ? 0.8 : 0.32) * vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.start(t); src.stop(t + dur);
   } else if (type === 'door') {
@@ -238,11 +320,11 @@ function sfx(type, x, y, wid) {
     o.start(t); o.stop(t + 0.22);
   } else {
     const o = actx.createOscillator();
-    o.type = type === 'hit' ? 'square' : 'triangle';
-    o.frequency.setValueAtTime(type === 'hit' ? 900 : type === 'pick' ? 660 : 300, t);
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(type === 'pick' ? 660 : 300, t);
     if (type === 'pick') o.frequency.linearRampToValueAtTime(990, t + 0.08);
     o.connect(g);
-    g.gain.setValueAtTime(type === 'hit' ? 0.05 : 0.07, t);
+    g.gain.setValueAtTime(0.07, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
     o.start(t); o.stop(t + 0.1);
   }

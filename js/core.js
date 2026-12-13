@@ -70,12 +70,12 @@ const AMMO = {
 // semua nama senjata orisinal
 const WEAPONS = {
   p9:  { name: 'Pistol P9',     kind: 'pistol',  ammo: '9mm', dmg: 22, rate: 0.22,  speed: 360, spread: 0.014, mag: 15, reload: 1.6, range: 90,  pellets: 1, tier: 1, auto: false, recoil: 0.010, slot: 2 },
-  smg: { name: 'SMG Kilat',     kind: 'smg',     ammo: '9mm', dmg: 15, rate: 0.07,  speed: 380, spread: 0.028, mag: 30, reload: 2.0, range: 110, pellets: 1, tier: 2, auto: true,  recoil: 0.005, slot: 0 },
-  sg:  { name: 'Shotgun S12',   kind: 'shotgun', ammo: '12g', dmg: 14, rate: 0.9,   speed: 330, spread: 0.07,  mag: 5,  reload: 2.8, range: 40,  pellets: 9, tier: 2, auto: false, recoil: 0.035, slot: 0 },
-  ar5: { name: 'Senapan AR-5',  kind: 'rifle',   ammo: '556', dmg: 23, rate: 0.088, speed: 880, spread: 0.014, mag: 30, reload: 2.2, range: 500, pellets: 1, tier: 3, auto: true,  recoil: 0.008, slot: 0 },
-  rk7: { name: 'Senapan RK-7',  kind: 'rifle',   ammo: '762', dmg: 31, rate: 0.1,   speed: 715, spread: 0.02,  mag: 30, reload: 2.4, range: 500, pellets: 1, tier: 3, auto: true,  recoil: 0.014, slot: 0, wood: true },
+  smg: { name: 'SMG Kilat',     kind: 'smg',     ammo: '9mm', dmg: 15, rate: 0.07,  speed: 380, spread: 0.028, mag: 30, reload: 2.0, range: 110, pellets: 1, tier: 2, auto: true,  recoil: 0.007, slot: 0 },
+  sg:  { name: 'Shotgun S12',   kind: 'shotgun', ammo: '12g', dmg: 14, rate: 0.9,   speed: 330, spread: 0.07,  mag: 5,  reload: 2.8, range: 40,  pellets: 9, tier: 2, auto: false, recoil: 0.045, slot: 0 },
+  ar5: { name: 'Senapan AR-5',  kind: 'rifle',   ammo: '556', dmg: 23, rate: 0.088, speed: 880, spread: 0.014, mag: 30, reload: 2.2, range: 500, pellets: 1, tier: 3, auto: true,  recoil: 0.011, slot: 0 },
+  rk7: { name: 'Senapan RK-7',  kind: 'rifle',   ammo: '762', dmg: 31, rate: 0.1,   speed: 715, spread: 0.02,  mag: 30, reload: 2.4, range: 500, pellets: 1, tier: 3, auto: true,  recoil: 0.017, slot: 0, wood: true },
   dmr: { name: 'DMR Garuda',    kind: 'dmr',     ammo: '556', dmg: 46, rate: 0.28,  speed: 920, spread: 0.005, mag: 10, reload: 2.6, range: 700, pellets: 1, tier: 3, auto: false, recoil: 0.02,  slot: 0 },
-  sr:  { name: 'Sniper Elang',  kind: 'sniper',  ammo: '300', dmg: 98, rate: 1.6,   speed: 900, spread: 0.0008, mag: 5, reload: 3.2, range: 1000, pellets: 1, tier: 4, auto: false, recoil: 0.04, slot: 0, wood: true },
+  sr:  { name: 'Sniper Elang',  kind: 'sniper',  ammo: '300', dmg: 98, rate: 1.6,   speed: 900, spread: 0.0008, mag: 5, reload: 3.2, range: 1000, pellets: 1, tier: 4, auto: false, recoil: 0.05, slot: 0, wood: true },
 };
 const SCOPES = { 1: 'Red Dot', 2: 'Scope 2x', 3: 'Scope 3x', 4: 'Scope 4x', 6: 'Scope 6x', 8: 'Scope 8x' };
 const SCOPE_FOV = { 0: 56, 1: 50, 2: 34, 3: 24, 4: 18, 6: 12, 8: 9 };

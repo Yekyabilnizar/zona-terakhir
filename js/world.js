@@ -33,7 +33,13 @@ function distRect(x, y, rx, ry, rw, rh) {
   const dx = Math.max(rx - x, 0, x - (rx + rw)), dy = Math.max(ry - y, 0, y - (ry + rh));
   return Math.hypot(dx, dy);
 }
-function baseHeight(x, y) { return lerp(ROAD_H, rawHeight(x, y), smooth01(1.2, 20, roadDist(x, y))); }
+let estate = null;
+function inEstate(x, y, m) { return !!estate && x > estate.x0 - m && x < estate.x1 + m && y > estate.y0 - m && y < estate.y1 + m; }
+function baseHeight(x, y) {
+  let h = lerp(ROAD_H, rawHeight(x, y), smooth01(1.2, 20, roadDist(x, y)));
+  if (estate) h = lerp(ROAD_H, h, smooth01(0, 18, distRect(x, y, estate.x0 - 4, estate.y0 - 4, estate.x1 - estate.x0 + 8, estate.y1 - estate.y0 + 8)));   // the housing estate sits on a flat pad
+  return h;
+}
 function makeHills() {
   terrPh = [rand(0, 6.3), rand(0, 6.3), rand(0, 6.3), rand(0, 6.3)];
   hillList = [];
@@ -42,6 +48,7 @@ function makeHills() {
     const x = rand(25, WORLD - 25), y = rand(25, WORLD - 25);
     if (islandD(x, y) < 30) continue;
     if (roadDist(x, y, 2) < 26 || railDist(x, y) < 34) continue;
+    if (estate && distRect(x, y, estate.x0, estate.y0, estate.x1 - estate.x0, estate.y1 - estate.y0) < 55) continue;
     if (hillList.some((k) => d2(k.x, k.y, x, y) < 55 * 55)) continue;
     const big = hillList.length < 5;
     const rx = big ? rand(40, 70) : rand(22, 42), a = rand(0, Math.PI);
@@ -317,6 +324,7 @@ function circleFree(x, y, r) {
   if (x < r || y < r || x > WORLD - r || y > WORLD - r) return false;
   if (coastTab && islandD(x, y) < r + 5) return false;
   if (river && riverD(x, y) < r + 2.5) return false;
+  if (estate && inEstate(x, y, r + 1)) return false;   // random props stay out of the estate
   for (const o of obstacles) {
     if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < (r + o.r) * (r + o.r)) return false; }
     else {
@@ -361,19 +369,21 @@ function addWallLine(x, y, len, horiz, t, ht, mat, doorAt) {
     }
   }
 }
-function addBuilding(x, y, w, h, style) {
+function addBuilding(x, y, w, h, style, opt) {
   const t = 0.3, ht = 3.2;
   const s0 = obstacles.length, w0 = buildings.windows.length;
-  const mat = style === 'station' ? 'wall' : Math.random() < 0.55 ? 'wall' : 'brick';
+  const mat = style === 'station' || (opt && opt.mat) ? (opt && opt.mat) || 'wall' : Math.random() < 0.55 ? 'wall' : 'brick';
   const nx = Math.max(1, Math.round(w / 2.6)), ny = Math.max(1, Math.round(h / 2.6));
-  addWallLine(x, y, w, true, t, ht, mat, randi(1, Math.max(1, nx - 2)));
-  addWallLine(x, y + h - t, w, true, t, ht, mat, Math.random() < 0.6 ? randi(1, Math.max(1, nx - 2)) : -1);
-  addWallLine(x, y + t, h - 2 * t, false, t, ht, mat, Math.random() < 0.5 ? randi(0, ny - 1) : -1);
-  addWallLine(x + w - t, y + t, h - 2 * t, false, t, ht, mat, -1);
+  // opt.front = 'n' | 's' | 'w' | 'e': the wall that gets the front door (estate houses face their street)
+  const fr = opt && opt.front, dx = clamp(Math.round((nx - 1) / 2), 1, Math.max(1, nx - 2)), dy = Math.floor(ny / 2);
+  addWallLine(x, y, w, true, t, ht, mat, fr ? (fr === 'n' ? dx : -1) : randi(1, Math.max(1, nx - 2)));
+  addWallLine(x, y + h - t, w, true, t, ht, mat, fr ? (fr === 's' ? dx : -1) : Math.random() < 0.6 ? randi(1, Math.max(1, nx - 2)) : -1);
+  addWallLine(x, y + t, h - 2 * t, false, t, ht, mat, fr ? (fr === 'w' ? dy : -1) : Math.random() < 0.5 ? randi(0, ny - 1) : -1);
+  addWallLine(x + w - t, y + t, h - 2 * t, false, t, ht, mat, fr ? (fr === 'e' ? dy : -1) : -1);
   // interior wall with a doorway
   if (w > 11) addWallLine(x + w * 0.5, y + t, h - 2 * t, false, 0.2, ht, 'wall', randi(0, ny - 1));
   addRect(x - 0.3, y - 0.3, w + 0.6, h + 0.6, ht, ht + 0.3, 'roof', 'roof');
-  buildings.push({ x, y, w, h, mat, station: style === 'station', neon: randi(0, 2), obs: obstacles.slice(s0), wins: buildings.windows.slice(w0) });
+  buildings.push({ x, y, w, h, mat, station: style === 'station', estate: style === 'estate', neon: opt && opt.neon !== undefined ? opt.neon : randi(0, 2), obs: obstacles.slice(s0), wins: buildings.windows.slice(w0) });
 }
 // the island is the same every round: all map generation runs on a fixed-seed random stream
 const MAP_SEED = 8;
@@ -402,6 +412,8 @@ function generateMapRaw() {
       break;
     }
   }
+  estate = null;
+  genEstate();
   // futuristic towers in the middle of the island (solid, not enterable)
   let tries = 0;
   while (buildings.filter((b) => b.tower).length < Math.round(5 * SQK) && tries++ < 600) {
@@ -425,6 +437,7 @@ function generateMapRaw() {
     if (Math.min(islandD(x, y), islandD(x + w, y), islandD(x, y + h), islandD(x + w, y + h)) < 12) continue;
     if (rectHitsRoad(x, y, w, h, 3) || rectNearRiver(x, y, w, h, 10)) continue;
     if (overlaps(x, y, w, h, 7) || nearRail(x, y, w, h, 7)) continue;
+    if (inEstate(x + w / 2, y + h / 2, Math.hypot(w, h) / 2 + 8)) continue;
     if (flyBridge && flyBridge.reserve && Math.hypot(x + w / 2 - flyBridge.reserve.x, y + h / 2 - flyBridge.reserve.y) < 55) continue;   // keep the harbour site free
     addBuilding(x, y, w, h);
   }

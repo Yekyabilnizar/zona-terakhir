@@ -137,6 +137,7 @@ function tryShoot(e, tx, ty, th) {
     bullets.push({ x: m.x, y: m.y, h: m.h, vx: Math.cos(a) * Math.cos(p) * sp, vy: Math.sin(a) * Math.cos(p) * sp, vh: Math.sin(p) * sp,
       dmg: D.dmg, owner: e, life: D.range / sp0 * 1.4, sx: m.x, sy: m.y, sh: m.h, dist: 0, range: D.range });
   }
+  e.kickAt = gameTime; e.kickAmp = D.kind === 'shotgun' || D.kind === 'sniper' ? 1.0 : D.kind === 'dmr' ? 0.8 : D.kind === 'pistol' ? 0.7 : 0.5;
   addSpark(m.x, m.y, m.h, 1, 0.85, 0.45, 3, 0.06);
   flash(m.x, m.h, m.y);
   sfx('shot', e.x, e.y, w.id);
@@ -163,7 +164,7 @@ function startReload(e) {
   const D = WEAPONS[w.id];
   if (w.mag >= D.mag || e.ammo[D.ammo] <= 0) return;
   e.reloadT = D.reload;
-  if (e.isPlayer) sfx('reload', e.x, e.y);
+  if (e.isPlayer) sfx('reload', undefined, undefined, w.id);
 }
 function canHeal(e, id) {
   const H = HEALS[id];
@@ -201,7 +202,7 @@ function damage(t, amount, src, head) {
   t.hp -= amount;
   t.hitT = 0.12;
   if (src && src !== t) { t.alert = src; t.alertT = 5; t.lastAttacker = src; }
-  if (t.isPlayer && src) { camShake = Math.min(0.08, camShake + 0.03); dmgFlash = 0.4; dmgDir = Math.atan2(src.y - t.y, src.x - t.x); }
+  if (t.isPlayer && src) { sfx('hurt'); camShake = Math.min(0.08, camShake + 0.03); dmgFlash = 0.4; dmgDir = Math.atan2(src.y - t.y, src.x - t.x); }
   if (t.healT > 0 && src) { t.healT = 0; }
   if (t.hp <= 0) kill(t, src, head);
 }
