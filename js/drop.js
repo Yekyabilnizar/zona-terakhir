@@ -4,18 +4,51 @@
 const PLANE_ALT = 150, PLANE_SPD = 42, FALL_VZ = 42, CHUTE_VZ = 5.5, CHUTE_AT = 55;
 let drop = null, planeMesh = null;
 const chutePool = [];
-function chuteMesh() {
-  const g = new T.Group();
-  const cols = [0xc9a45a, 0x8a9a6a, 0xd8d2c0];
-  const can = new T.Mesh(new T.SphereGeometry(2.6, 16, 6, 0, Math.PI * 2, 0, Math.PI * 0.42),
-    new T.MeshStandardMaterial({ color: pick(cols), roughness: 0.9, side: T.DoubleSide }));
-  can.scale.set(1.25, 0.55, 0.9); can.position.y = 4.2; can.castShadow = true; g.add(can);
+// modern ram-air canopy: a curved wing of airfoil cells in two colours with a neon leading edge, lines down to the risers.
+// The group's origin is at the riser (shoulder height) so the deploy animation grows the canopy out of the pack.
+const CHUTE_SCHEMES = [[0x1f2a36, 0xe8ecef, 0x35d6ff], [0x23303b, 0xff8a2a, 0xffd23a], [0x2a2f38, 0x3fbf9a, 0x9ff7e0], [0x1d2733, 0xd23c4c, 0xff8a96]];
+const CHUTE_RISE = 1.45, CHUTE_H = 5.4, CHUTE_CELLS = 9, CHUTE_SPAN = 7.6, CHUTE_CHORD = 2.7;
+let chuteGeoCache = null;
+function chuteGeos() {
+  if (chuteGeoCache) return chuteGeoCache;
+  // airfoil profile in the (chord, thickness) plane, nose at +z
+  const sh = new T.Shape(), C = CHUTE_CHORD, th = 0.36, N = 14;
+  const top = [], bot = [];
+  for (let i = 0; i <= N; i++) { const t = i / N, z = C / 2 - t * C, yt = th * (1.6 * Math.sqrt(t) * (1 - t)) * 1.0; top.push([z, yt]); bot.push([z, -th * 0.18 * Math.sin(Math.PI * t)]); }
+  sh.moveTo(top[0][0], top[0][1]); for (const [z, y] of top.slice(1)) sh.lineTo(z, y); for (const [z, y] of bot.reverse()) sh.lineTo(z, y);
+  const cw = CHUTE_SPAN / CHUTE_CELLS, R = 6.2, geoA = [], geoB = [], geoE = [];
+  for (let c = 0; c < CHUTE_CELLS; c++) {
+    const a = ((c + 0.5) / CHUTE_CELLS - 0.5) * (CHUTE_SPAN / R);
+    const g = new T.ExtrudeGeometry(sh, { depth: cw * 0.97, bevelEnabled: false, curveSegments: 1 });
+    // extrusion runs along local z: turn it so the span runs along x and the chord along z
+    g.rotateY(Math.PI / 2); g.translate(-cw * 0.485, 0, 0);
+    g.rotateZ(-a); g.translate(Math.sin(a) * R, Math.cos(a) * R - R + CHUTE_H, 0);
+    (c % 2 ? geoB : geoA).push(g);
+    const e = new T.BoxGeometry(cw * 0.97, 0.05, 0.06); e.translate(0, 0.07, C / 2 - 0.02); e.rotateZ(-a); e.translate(Math.sin(a) * R, Math.cos(a) * R - R + CHUTE_H, 0); geoE.push(e);
+  }
+  const merge = (list) => { const out = mergeByMaterial((() => { const gg = new T.Group(); for (const q of list) gg.add(new T.Mesh(q, GM.metal)); return gg; })()); return out.children[0].geometry; };
+  // suspension lines: from the lower surface of each cell edge down to the left / right riser
   const pts = [];
-  for (const [x, z] of [[-2.6, -1.6], [2.6, -1.6], [-2.6, 1.6], [2.6, 1.6], [0, -2.1], [0, 2.1]]) { pts.push(new T.Vector3(x * 1.05, 4.4, z * 0.85), new T.Vector3(x > 0 ? 0.25 : x < 0 ? -0.25 : 0, 1.5, 0)); }
-  g.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: 0x2a2a2a })));
+  for (let c = 0; c <= CHUTE_CELLS; c += 1) {
+    const a = (c / CHUTE_CELLS - 0.5) * (CHUTE_SPAN / R), x = Math.sin(a) * R, y = Math.cos(a) * R - R + CHUTE_H - 0.05, rx = x < 0 ? -0.2 : 0.2;
+    for (const z of [C * 0.35, -C * 0.05, -C * 0.4]) pts.push(new T.Vector3(x, y, z), new T.Vector3(rx, 0, 0));
+  }
+  chuteGeoCache = { a: merge(geoA), b: merge(geoB), e: merge(geoE), lines: new T.BufferGeometry().setFromPoints(pts) };
+  return chuteGeoCache;
+}
+function chuteMesh() {
+  const G = chuteGeos(), sc = pick(CHUTE_SCHEMES);
+  const g = new T.Group(), inner = new T.Group(); g.add(inner);
+  const mA = new T.MeshStandardMaterial({ color: sc[0], roughness: 0.75, side: T.DoubleSide });
+  const mB = new T.MeshStandardMaterial({ color: sc[1], roughness: 0.75, side: T.DoubleSide });
+  const mE = new T.MeshBasicMaterial({ color: sc[2] });
+  for (const [geo, m] of [[G.a, mA], [G.b, mB], [G.e, mE]]) { const me = new T.Mesh(geo, m); me.castShadow = true; inner.add(me); }
+  inner.add(new T.LineSegments(G.lines, new T.LineBasicMaterial({ color: 0x20252b, transparent: true, opacity: 0.8 })));
+  g.userData.inner = inner;
   scene.add(g);
   return g;
 }
+function releaseChute(e) { if (e.chute) { e.chute.visible = false; chutePool.push(e.chute); e.chute = null; } }
 function startDrop() {
   if (!planeMesh) { planeMesh = buildPlane(); scene.add(planeMesh); }
   const a = rand(0, Math.PI * 2);
@@ -59,7 +92,7 @@ function dropJump(e) {
 }
 function openChute(e) {
   if (e.drop !== 'fall') return;
-  e.drop = 'chute';
+  e.drop = 'chute'; e.chuteT = 0;
   if (e.isPlayer) sfx('door');
 }
 const dropping = (e) => !!(e && e.drop);
@@ -91,6 +124,7 @@ function updateDrop(dt) {
     planeMesh.position.set(p.x, PLANE_ALT + 1.5, p.y);
     planeMesh.rotation.set(Math.sin(gameTime * 0.7) * 0.02, -Math.atan2(drop.dy, drop.dx), 0);
     for (const pr of planeMesh.userData.props) pr.rotation.x += dt * 40;
+    if (planeMesh.userData.beacon) planeMesh.userData.beacon.visible = (gameTime % 1.2) < 0.15;
   }
   let airborne = 0;
   for (const e of entities) {
@@ -125,6 +159,7 @@ function updateDrop(dt) {
   updateDropAudio();
 }
 function land(e) {
+  releaseChute(e);   // the canopy is packed away the moment the feet touch the ground
   e.drop = null; e.jv = 0; e.vx = 0; e.vy = 0; e.dropTarget = null; e.landT = gameTime; e.mesh.rotation.x = 0; e.dropTilt = 0; e.air = 0;
   // landed on a roof, tower, rail deck...: stay there; only move out if stuck inside something solid
   { const j0 = e.jy, g1 = hAt(e.x, e.y); collide(e); e.jy = j0 + g1 - hAt(e.x, e.y); }
@@ -147,21 +182,35 @@ const dropBusy = () => !!(drop && !drop.done && (drop.active || entities.some((e
 // visuals: freefall body tilt + parachute canopies near the camera
 function syncDropVisuals(e, dt) {
   if (e.drop === 'plane') { e.mesh.visible = false; return; }
-  const tilt = e.drop === 'fall' ? 1.15 : 0;
-  e.dropTilt = (e.dropTilt || 0) + (tilt - (e.dropTilt || 0)) * Math.min(1, dt * 4);
+  // freefall: face down in a stable arch; under the canopy: upright, swinging gently
+  const tilt = e.drop === 'fall' ? 1.38 : 0;
+  e.dropTilt = (e.dropTilt || 0) + (tilt - (e.dropTilt || 0)) * Math.min(1, dt * (e.drop === 'fall' ? 3 : 5));
+  if (!e.drop && Math.abs(e.dropTilt) < 0.01) e.dropTilt = 0;
   e.mesh.rotation.x = e.dropTilt;
+  if (e.drop === 'fall') e.mesh.rotation.z = Math.sin(gameTime * 1.7 + e.x) * 0.05 + clamp((e.vx * Math.sin(e.angle) - e.vy * Math.cos(e.angle)) * -0.02, -0.3, 0.3);
+  else e.mesh.rotation.z = 0;
   if (e.drop === 'chute' && e.mesh.visible) {
     if (!e.chute) e.chute = chutePool.pop() || chuteMesh();
-    e.chute.visible = true;
-    e.chute.position.set(e.x, gH(e), e.y);
-    e.chute.rotation.y = Math.PI / 2 - e.angle;
-    e.chute.rotation.z = clamp(-(e.vx * Math.sin(e.angle) - e.vy * Math.cos(e.angle)) * 0.03, -0.25, 0.25);
-  } else if (e.chute) { e.chute.visible = false; chutePool.push(e.chute); e.chute = null; }
+    e.chuteT = (e.chuteT || 0) + dt;
+    const c = e.chute, t = e.chuteT;
+    c.visible = true;
+    c.position.set(e.x, gH(e) + CHUTE_RISE, e.y);
+    c.rotation.order = 'YXZ';
+    c.rotation.y = Math.PI / 2 - e.angle;
+    // deploy: the slider comes down and the cells inflate (a quick overshoot, then a settle)
+    const k = clamp(t / 0.9, 0, 1), ease = 1 - Math.pow(1 - k, 3), over = Math.sin(k * Math.PI) * 0.12;
+    c.userData.inner.scale.set(0.12 + 0.88 * ease + over * 0.5, 0.35 + 0.65 * ease, 0.4 + 0.6 * ease + over * 0.3);
+    // swing: banks into turns, a slow pendulum, and a little pitch when braking
+    const side = -(e.vx * Math.sin(e.angle) - e.vy * Math.cos(e.angle)), fwdV = e.vx * Math.cos(e.angle) + e.vy * Math.sin(e.angle);
+    c.rotation.z = clamp(side * 0.035, -0.3, 0.3) + Math.sin(gameTime * 1.3 + e.y) * 0.04;
+    c.rotation.x = clamp(-fwdV * 0.012, -0.12, 0.12) + Math.sin(gameTime * 0.9 + e.x) * 0.03;
+    e.mesh.rotation.z = -c.rotation.z * 0.6;
+  } else releaseChute(e);
 }
 function endDrop() {
   if (planeMesh) planeMesh.visible = false;
   for (const c of scene.children.filter((o) => o.isGroup && chutePool.includes(o))) c.visible = false;
-  if (entities) for (const e of entities) { if (e.chute) { e.chute.visible = false; chutePool.push(e.chute); e.chute = null; } e.drop = null; }
+  if (entities) for (const e of entities) { releaseChute(e); e.drop = null; }
   drop = null;
   stopDropAudio();
 }

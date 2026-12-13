@@ -6,7 +6,7 @@
 
 let RIG = null;           // { scene, clips }
 const RED_TINTS = [0xd24b3e, 0xc23b30, 0xd85a46, 0xb9473a, 0xe0604c].map((c) => new T.Color(c));
-const RIG_TINTS = [0xffffff, 0xd8e0c8, 0xe0d4bc, 0xc4ccd8, 0xc8d0b0, 0xe8dcc8, 0xb8c0a8].map((c) => new T.Color(c));
+const RIG_TINTS = [0x8e9aa8, 0x9aa6b2, 0xa8b09c, 0xbab0a0, 0x8f9aa8, 0xa4aab0, 0x9ca692].map((c) => new T.Color(c));   // graphite, urban blue-grey, sage, sand...
 const _buildHumanProc = buildHuman, _poseHumanProc = poseHuman;
 
 function loadRig(done) {
@@ -32,6 +32,58 @@ function setupRig(g) {
   }
 }
 
+// ---------- modern tactical gear on the bones: helmet with a lit visor band, plate carrier, slim pack, knee pads ----------
+// Built once per slot in bone space (metres; x = the character's left, y = up the bone, z = forward) and shared.
+let GEAR = null;
+const GEAR_ACC = { player: new T.MeshBasicMaterial({ color: 0x35d6ff }), bot: new T.MeshBasicMaterial({ color: 0xff5a3c }) };
+function gearSlots() {
+  if (GEAR) return GEAR;
+  const shell = std({ color: 0x2c3238, roughness: 0.45, metalness: 0.35 }), soft = std({ color: 0x3a4148, roughness: 0.85 }), plate = std({ color: 0x4a525b, roughness: 0.55, metalness: 0.25 });
+  const lens = new T.MeshStandardMaterial({ color: 0x0b1118, roughness: 0.05, metalness: 0.9, envMap: ENV });
+  const ACC = GEAR_ACC.player;
+  const dome = new T.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  const slot = (build) => { const g = new T.Group(); build(g); return mergeByMaterial(g); };
+  GEAR = {
+    head: slot((g) => {
+      g.add(part(dome, shell, 0.132, 0.125, 0.145, 0, 0.1, -0.006));                       // ballistic shell
+      for (const sd of [-1, 1]) {
+        g.add(part(GEO.box, shell, 0.018, 0.03, 0.13, sd * 0.13, 0.1, -0.005));            // side rails
+        g.add(part(GEO.cyl, soft, 0.05, 0.035, 0.05, sd * 0.118, 0.055, 0.0, 0, 0, Math.PI / 2));   // ear cups
+        g.add(part(GEO.box, ACC, 0.006, 0.012, 0.05, sd * 0.14, 0.1, -0.02));              // side lights
+      }
+      g.add(part(GEO.box, ACC, 0.13, 0.012, 0.008, 0, 0.13, -0.148));                        // rear light band
+      g.add(part(GEO.box, shell, 0.06, 0.035, 0.03, 0, 0.17, 0.13));                         // front mount
+      g.add(part(GEO.box, lens, 0.17, 0.045, 0.03, 0, 0.115, 0.14, -0.15, 0, 0));           // smoked visor band
+      g.add(part(GEO.box, ACC, 0.16, 0.006, 0.004, 0, 0.093, 0.153, -0.15, 0, 0));          // lit visor edge
+    }),
+    chest: slot((g) => {
+      g.add(part(GEO.box, plate, 0.31, 0.3, 0.05, 0, -0.03, 0.135));                        // front plate
+      g.add(part(GEO.box, plate, 0.31, 0.32, 0.05, 0, -0.03, -0.13));                       // back plate
+      for (const sd of [-1, 1]) {
+        g.add(part(GEO.box, soft, 0.04, 0.16, 0.25, sd * 0.165, -0.1, 0.0));                // side cummerbund
+        g.add(part(GEO.box, soft, 0.065, 0.025, 0.27, sd * 0.1, 0.135, 0.0));               // shoulder straps
+      }
+      for (const x of [-0.095, 0, 0.095]) g.add(part(GEO.box, soft, 0.085, 0.1, 0.045, x, -0.1, 0.18));   // magazine pouches
+      g.add(part(GEO.box, ACC, 0.27, 0.01, 0.005, 0, 0.1, 0.161));                          // lit strip across the chest
+      g.add(part(GEO.box, ACC, 0.012, 0.012, 0.005, 0.1, 0.05, 0.161));                     // status light
+      // slim pack on the back with two lit seams
+      g.add(part(GEO.box, shell, 0.26, 0.34, 0.12, 0, -0.06, -0.215));
+      for (const sd of [-1, 1]) g.add(part(GEO.box, ACC, 0.01, 0.28, 0.005, sd * 0.1, -0.06, -0.277));
+    }),
+    knee: slot((g) => {
+      g.add(part(GEO.box, shell, 0.1, 0.11, 0.04, 0, 0.03, -0.075));
+      g.add(part(GEO.box, ACC, 0.06, 0.008, 0.004, 0, 0.0, -0.097));
+    }),
+  };
+  return GEAR;
+}
+function attachGear(bone, proto, acc, ws) {
+  const g = new T.Group();
+  for (const m of proto.children) { const c = new T.Mesh(m.geometry, m.material === GEAR_ACC.player ? acc : m.material); c.castShadow = true; g.add(c); }
+  g.scale.setScalar(1 / ws);
+  bone.add(g);
+  return g;
+}
 buildHuman = function (opts) {
   if (!RIG) return _buildHumanProc(opts);
   const root = new T.Group();
@@ -62,6 +114,11 @@ buildHuman = function (opts) {
     act[n].play(); act[n].setEffectiveWeight(n === 'idle' ? 1 : 0);
     act[n].time = Math.random() * RIG.clips[n].duration;
   }
+  // gear on the bones (the bones carry the model's centimetre scale)
+  const GS = gearSlots(), acc = opts.red ? GEAR_ACC.bot : GEAR_ACC.player;
+  model.updateMatrixWorld(true);
+  const ws = bones.head.getWorldScale(new T.Vector3()).x / sc;
+  const gear = [attachGear(bones.head, GS.head, acc, ws), attachGear(bones.spine2, GS.chest, acc, ws), attachGear(bones.lLeg, GS.knee, acc, ws), attachGear(bones.rLeg, GS.knee, acc, ws)];
   const gunMount = new T.Group(); root.add(gunMount);
   const headProxy = { visible: true };
   root.userData = {
@@ -69,7 +126,7 @@ buildHuman = function (opts) {
     mats: { shirt: bodyMat || new T.MeshStandardMaterial() },
     head: headProxy, helmet: visor || { visible: true }, hair: { visible: true }, vest: { visible: true }, pack: { visible: true },
     w: { idle: 1, walk: 0, run: 0 }, crouch: 0, prone: 0, sit: 0, dead: 0, pitch: 0, legYaw: 0, ads: 0, lowGun: 0, frameSkip: 0,
-    lens: null,
+    lens: null, gear,
   };
   root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return root;
@@ -122,6 +179,48 @@ function ik2(upper, mid, end, target, pole) {
   pointBone(upper, mid, el);
   pointBone(mid, end, tg);
 }
+// freefall arch and canopy flight, in the body's own frame (the whole mesh is tilted face-down in freefall)
+function poseSkydive(u, e, root) {
+  const B = u.bones, q = root.getWorldQuaternion(new T.Quaternion());
+  const bUp = new T.Vector3(0, 1, 0).applyQuaternion(q), bFwd = new T.Vector3(0, 0, 1).applyQuaternion(q), bRight = new T.Vector3().crossVectors(bFwd, bUp).normalize();
+  const t = gameTime + (e.x % 7), fall = e.drop === 'fall';
+  const flut = fall ? Math.sin(t * 9) * 0.025 : 0;
+  // body: arch the back in freefall, a slight forward slump in the harness
+  _q1.setFromAxisAngle(bRight, fall ? 0.22 : -0.08); rotBoneWorld(B.spine1, _q1);
+  _q1.setFromAxisAngle(bRight, fall ? 0.35 : 0.1); rotBoneWorld(B.neck, _q1);
+  for (const sd of [-1, 1]) {
+    const arm = sd > 0 ? B.rArm : B.lArm, fore = sd > 0 ? B.rFore : B.lFore, hand = sd > 0 ? B.rHand : B.lHand;
+    const sh = arm.getWorldPosition(new T.Vector3());
+    let tgt, pole;
+    if (fall) {
+      // the classic box position: upper arms out, forearms up beside the head
+      tgt = sh.clone().addScaledVector(bRight, sd * (0.4 + flut)).addScaledVector(bUp, 0.24).addScaledVector(bFwd, 0.1);
+      pole = sh.clone().addScaledVector(bRight, sd * 0.6).addScaledVector(bUp, -0.35).addScaledVector(bFwd, 0.1);
+    } else {
+      // hands up on the steering toggles, pulling a little on the side of the turn
+      const turn = clamp(-(e.vx * Math.sin(e.angle) - e.vy * Math.cos(e.angle)) * 0.03, -0.2, 0.2) * sd;
+      tgt = sh.clone().addScaledVector(bRight, sd * 0.2).addScaledVector(bUp, 0.5 - Math.max(0, turn)).addScaledVector(bFwd, 0.06);
+      pole = sh.clone().addScaledVector(bRight, sd * 0.6).addScaledVector(bFwd, -0.15);
+    }
+    ik2(arm, fore, hand, tgt, pole);
+  }
+  for (const sd of [-1, 1]) {
+    const up = sd > 0 ? B.rUp : B.lUp, lg = sd > 0 ? B.rLeg : B.lLeg, ft = sd > 0 ? B.rFoot : B.lFoot;
+    const hip = up.getWorldPosition(new T.Vector3());
+    let tgt, pole;
+    if (fall) {
+      // knees apart and bent, shins up behind
+      tgt = hip.clone().addScaledVector(bRight, sd * (0.26 + flut)).addScaledVector(bUp, -0.5).addScaledVector(bFwd, -0.5);
+      pole = hip.clone().addScaledVector(bRight, sd * 0.25).addScaledVector(bUp, -0.6).addScaledVector(bFwd, 0.5);
+    } else {
+      // legs hang loose, swinging a little, ready to flare
+      const sw = Math.sin(t * 1.6 + sd) * 0.06;
+      tgt = hip.clone().addScaledVector(bRight, sd * 0.11).addScaledVector(bUp, -0.84).addScaledVector(bFwd, 0.14 + sw);
+      pole = hip.clone().addScaledVector(bUp, -0.4).addScaledVector(bFwd, 1);
+    }
+    ik2(up, lg, ft, tgt, pole);
+  }
+}
 // left-hand position on each gun (gun space, metres from the grip)
 const GUN_FORE = { p9: 0.02, smg: 0.17, sg: 0.42, ar5: 0.33, rk7: 0.33, dmr: 0.4, sr: 0.38 };
 
@@ -132,6 +231,9 @@ function poseRig(u, e, dt) {
   const moving = spd > 0.4 && posture !== 'sit' && !dead;
   // distance LOD: far characters animate at a lower rate
   const dCam = Math.hypot(e.x - camera.position.x, e.y - camera.position.z);
+  // the gear is small detail: drawn only for characters near the camera (saves draw calls on phones)
+  const gearOn = dCam < 50;
+  if (u.gear && u.gearOn !== gearOn) { u.gearOn = gearOn; for (const g of u.gear) g.visible = gearOn; }
   u.frameSkip = (u.frameSkip + 1) % (dCam > 90 ? 4 : dCam > 45 ? 2 : 1);
   if (u.frameSkip !== 0 && u.lastPosed) return;
   const adt = dt * (dCam > 90 ? 4 : dCam > 45 ? 2 : 1);
@@ -229,7 +331,7 @@ function poseRig(u, e, dt) {
   }
   // --- aim: bend the spine toward the view pitch ---
   const w = curWeapon(e);
-  const armed = !!w && posture !== 'sit';
+  const armed = !!w && posture !== 'sit' && !e.drop;
   const pit = u.pitch * (u.prone > 0.5 ? 0.4 : 1);
   if (u.prone < 0.5) {
     _q1.setFromAxisAngle(right, pit * 0.3); rotBoneWorld(B.spine1, _q1);
@@ -290,6 +392,8 @@ function poseRig(u, e, dt) {
     pointBone(B.rHand, B.rHand.children[0] || B.rHand, B.rHand.getWorldPosition(new T.Vector3()).addScaledVector(rDir, 0.1));
     const lDir = right.clone().multiplyScalar(-1).addScaledVector(gunFwd, 0.6).addScaledVector(down, 0.2).normalize();
     pointBone(B.lHand, B.lHand.children[0] || B.lHand, B.lHand.getWorldPosition(new T.Vector3()).addScaledVector(lDir, 0.1));
+  } else if (e.drop === 'fall' || e.drop === 'chute') {
+    poseSkydive(u, e, root);
   } else if (posture === 'sit') {
     // hands on the steering wheel
     const wheel = chest.clone().addScaledVector(fwd, 0.45).addScaledVector(UP, -0.1);

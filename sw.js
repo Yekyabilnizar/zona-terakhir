@@ -1,5 +1,5 @@
 // Service worker: simpan file game di HP agar cepat dibuka dan tetap jalan tanpa internet.
-const CACHE = 'zt-v26';
+const CACHE = 'zt-v27';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'vendor/three.min.js', 'vendor/gltf-bundle.js', 'assets/soldier.json',

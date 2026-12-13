@@ -148,7 +148,7 @@ function syncScene(dt) {
     const far = d2(e.x, e.y, cx, cy) > 260 * 260;
     if (!e.alive) { e.deadT += dt; if (e.deadT > 12) { e.mesh.visible = false; continue; } }
     e.mesh.visible = !far;
-    if (far) { if (e.chute) e.chute.visible = false; continue; }
+    if (far) { releaseChute(e); continue; }
     e.mesh.position.set(e.x, gH(e), e.y);
     // bots turn their body smoothly; the player follows the camera directly
     if (e.visYaw === undefined) e.visYaw = e.angle;
@@ -158,7 +158,7 @@ function syncScene(dt) {
     syncGunModel(u, e);
     poseHuman(u, e, dt);
     u.head.visible = !(e === player && fpMode);
-    if (e.drop || e.dropTilt) syncDropVisuals(e, dt);
+    if (e.drop || e.dropTilt || e.chute) syncDropVisuals(e, dt);
     if (e === player && fpMode && player.ads && player.scope >= 2) e.mesh.visible = false;
   }
   for (const l of loot) l.mesh.visible = d2(l.x, l.y, cx, cy) < 75 * 75;

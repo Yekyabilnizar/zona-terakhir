@@ -10,6 +10,12 @@ const GM = {
   lens: std({ color: 0x223a55, metalness: 0.8, roughness: 0.15 }),
   red: new T.MeshBasicMaterial({ color: 0xff3030 }),
   brass: std({ color: 0xb8913a, metalness: 0.7, roughness: 0.35 }),
+  // modern two-tone furniture per weapon and a small lit accent
+  furn: {
+    p9: std({ color: 0x5a6470, roughness: 0.6 }), smg: std({ color: 0x3d4652, roughness: 0.6 }), sg: std({ color: 0x8c7a5c, roughness: 0.65 }),
+    ar5: std({ color: 0xa08c68, roughness: 0.65 }), dmr: std({ color: 0x5c6650, roughness: 0.65 }), rk7: std({ color: 0x4a5058, roughness: 0.6 }), sr: std({ color: 0x6a7480, roughness: 0.6 }),
+  },
+  acc: new T.MeshBasicMaterial({ color: 0x35d6ff }),
 };
 function part(geo, mat, sx, sy, sz, x, y, z, rx, ry, rz) {
   const m = new T.Mesh(geo, mat);
@@ -152,7 +158,7 @@ function buildGun(id, scope) {
 }
 function makeGun(id, scope) {
   const g = new T.Group();
-  const M = GM.metal, P = GM.polymer, DM = GM.darkMetal;
+  const M = GM.metal, P = GM.furn[id] || GM.polymer, DM = GM.darkMetal;
   let muzzleZ = 0.5, topY = 0.09, railZ = 0.0;
   if (id === 'p9') {
     // slide with serrations, frame, slanted grip
@@ -294,6 +300,9 @@ function makeGun(id, scope) {
       for (const zz of [z0 + 0.07, z1 - 0.08]) g.add(prof([[zz - 0.012, y], [zz + 0.012, y], [zz + 0.01, cy], [zz - 0.01, cy]], 0.026, M, null, 0.002));
     }
   }
+  // lit accent lines on both sides of the receiver
+  { const hw = id === 'p9' ? 0.0145 : id === 'sr' ? 0.022 : 0.026, z0 = id === 'p9' ? 0.0 : 0.02, z1 = id === 'p9' ? 0.12 : 0.16, y = id === 'p9' ? 0.062 : 0.05;
+    for (const sd of [-1, 1]) g.add(part(GEO.box, GM.acc, 0.002, 0.005, z1 - z0, sd * hw, y, (z0 + z1) / 2)); }
   const merged = mergeByMaterial(g);
   merged.userData.muzzleZ = muzzleZ;
   return merged;
@@ -633,28 +642,69 @@ function contactShadowTex() {
   return _csTex;
 }
 // transport plane (original design): high wing, 4 propeller engines, T-tail. Nose points to local +X.
+// modern twin-jet transport (original design): lathed fuselage, wraparound cockpit glass, high swept wing,
+// two turbofans with glowing exhausts, T-tail, open rear ramp, light livery with a neon stripe and nav lights
 function buildPlane() {
   const g = new T.Group(); g.rotation.order = 'YXZ';
-  const body = std({ color: 0x7f857c, roughness: 0.55, metalness: 0.35 }), dark = std({ color: 0x4a4f4a, roughness: 0.6, metalness: 0.3 });
-  const glass = new T.MeshStandardMaterial({ color: 0x1c2630, roughness: 0.1, metalness: 0.6, envMap: ENV });
-  const fus = new T.Mesh(new T.CylinderGeometry(1.6, 1.6, 20, 20), body); fus.rotation.z = Math.PI / 2; g.add(fus);
-  const nose = new T.Mesh(new T.SphereGeometry(1.6, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), body); nose.rotation.z = -Math.PI / 2; nose.scale.set(1, 1.5, 1); nose.position.x = 10; g.add(nose);
-  const tail = new T.Mesh(new T.CylinderGeometry(1.6, 0.35, 9, 20), body); tail.rotation.z = -Math.PI / 2 - 0.12; tail.position.set(-14.4, 0.55, 0); g.add(tail);
-  const cockpit = new T.Mesh(new T.BoxGeometry(1.4, 0.5, 2.2), glass); cockpit.position.set(11.2, 0.9, 0); cockpit.rotation.z = -0.5; g.add(cockpit);
-  const belly = new T.Mesh(new T.BoxGeometry(18, 0.6, 2.6), dark); belly.position.set(-1, -1.45, 0); g.add(belly);
-  const wing = new T.Mesh(new T.BoxGeometry(3.2, 0.35, 30), body); wing.position.set(1.5, 1.55, 0); g.add(wing);
-  const fin = new T.Mesh(new T.BoxGeometry(3.2, 5.5, 0.3), body); fin.position.set(-17.5, 3.6, 0); fin.rotation.z = 0.35; g.add(fin);
-  const stab = new T.Mesh(new T.BoxGeometry(2.2, 0.25, 10), body); stab.position.set(-18.6, 6.1, 0); g.add(stab);
+  const body = std({ color: 0xe4e8ec, roughness: 0.35, metalness: 0.4 }), belly = std({ color: 0x3b434c, roughness: 0.5, metalness: 0.4 });
+  const dark = std({ color: 0x23282e, roughness: 0.45, metalness: 0.6 }), metal = std({ color: 0xaab2ba, roughness: 0.3, metalness: 0.85 });
+  const glass = new T.MeshStandardMaterial({ color: 0x0d1620, roughness: 0.05, metalness: 0.9, envMap: ENV, envMapIntensity: 1.4 });
+  const neon = new T.MeshBasicMaterial({ color: 0x35d6ff }), glow = new T.MeshBasicMaterial({ color: 0xffb066, transparent: true, opacity: 0.85 });
+  const add = (geo, mat, x, y, z, rx, ry, rz, sx, sy, sz) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0); if (sx) m.scale.set(sx, sy, sz); m.castShadow = true; g.add(m); return m; };
+  // fuselage: a lathe profile along +x (nose) to -x (tail upsweep)
+  const prof = [[-17, 0.25], [-15.5, 0.75], [-13, 1.35], [-10, 1.85], [-6, 2.05], [4, 2.05], [7.5, 1.95], [9.5, 1.65], [11, 1.2], [12, 0.7], [12.6, 0.2], [12.7, 0]];
+  const lathe = new T.LatheGeometry(prof.map(([x, r]) => new T.Vector2(r, x)).reverse(), 28);
+  const fus = new T.Mesh(lathe, body); fus.rotation.z = -Math.PI / 2; fus.scale.set(1, 1, 0.92); fus.castShadow = true; g.add(fus);
+  // the tail upsweeps: lift the rear part with a second short cone
+  add(new T.CylinderGeometry(0.9, 1.8, 6, 24, 1, true), body, -14.2, 0.75, 0, 0, 0, Math.PI / 2 + 0.16, 1, 1, 0.92);
+  // belly fairing and dark lower stripe
+  add(new T.BoxGeometry(18, 0.3, 2.0), belly, -2, -1.8, 0);
+  for (const sd of [-1, 1]) add(new T.BoxGeometry(23, 0.09, 0.05), neon, -1.5, -0.55, sd * 1.89);   // neon stripe along each side
+  for (const sd of [-1, 1]) add(new T.BoxGeometry(23, 0.32, 0.04), belly, -1.5, -0.8, sd * 1.88);
+  // wraparound cockpit glass
+  add(new T.SphereGeometry(1, 20, 10, -Math.PI / 2, Math.PI, 0, Math.PI / 2.4), glass, 10.3, 0.55, 0, 0, Math.PI / 2, -0.45, 1.65, 0.75, 1.35);
+  // cabin window band
+  for (let i = 0; i < 9; i++) for (const sd of [-1, 1]) add(new T.BoxGeometry(0.55, 0.42, 0.04), glass, 6.5 - i * 1.6, 0.55, sd * 1.92);
+  // high swept wing with winglets
+  const wingShape = new T.Shape(); wingShape.moveTo(0, 0); wingShape.lineTo(-5.5, 16); wingShape.lineTo(-7.4, 16); wingShape.lineTo(-4.6, 0); wingShape.lineTo(0, 0);
+  for (const sd of [-1, 1]) {
+    const wg = new T.ExtrudeGeometry(wingShape, { depth: 0.32, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 1 });
+    // the extrusion depth points down for the right wing and up for the left one: shift so both sit between y 1.63 and 1.95
+    const w = add(wg, body, 2.6, sd > 0 ? 1.95 : 1.63, 0, sd * Math.PI / 2, 0, 0);
+    add(new T.BoxGeometry(1.6, 1.8, 0.14), body, -4.4, 2.8, sd * 16.1, 0, 0, 0.35);   // winglet
+    add(new T.BoxGeometry(0.3, 0.12, 0.12), sd > 0 ? new T.MeshBasicMaterial({ color: 0x33ff66 }) : new T.MeshBasicMaterial({ color: 0xff3344 }), -4.6, 2.1, sd * 16.15);
+    add(new T.BoxGeometry(6.6, 0.07, 0.06), neon, -2.9, 2.05, sd * 8.2, 0, -sd * 0.33, 0);   // neon line on the wing
+  }
+  add(new T.BoxGeometry(6, 0.7, 3.6), body, 0.5, 1.9, 0);   // wing root fairing
+  // turbofans under the wing, fan discs spin (props), warm exhaust glow
   g.userData.props = [];
-  for (const z of [-10, -5, 5, 10]) {
-    const nac = new T.Mesh(new T.CylinderGeometry(0.55, 0.45, 3.6, 12), dark); nac.rotation.z = Math.PI / 2; nac.position.set(2.6, 1.2, z); g.add(nac);
-    const hub = new T.Group(); hub.position.set(4.5, 1.2, z);
-    const disc = new T.Mesh(new T.CircleGeometry(1.7, 24), new T.MeshBasicMaterial({ color: 0x222222, transparent: true, opacity: 0.18, side: T.DoubleSide, depthWrite: false }));
-    disc.rotation.y = Math.PI / 2; hub.add(disc);
-    for (let k = 0; k < 4; k++) { const b = new T.Mesh(new T.BoxGeometry(0.08, 3.2, 0.22), dark); b.rotation.x = k * Math.PI / 4; hub.add(b); }
+  for (const sd of [-1, 1]) {
+    const z = sd * 6.2, x = 2.4 - 6.2 * 0.34;
+    add(new T.BoxGeometry(2.2, 1.1, 0.35), dark, x - 0.4, 1.35, z);   // pylon
+    const nac = add(new T.CylinderGeometry(0.95, 0.78, 4.2, 24, 1, true), body, x + 0.4, 0.65, z, 0, 0, Math.PI / 2);
+    nac.material = body;
+    add(new T.TorusGeometry(0.93, 0.1, 8, 24), metal, x + 2.5, 0.65, z, 0, Math.PI / 2, 0);    // intake lip
+    add(new T.CylinderGeometry(0.62, 0.42, 1.0, 20), dark, x - 2.1, 0.65, z, 0, 0, Math.PI / 2);   // exhaust cone
+    add(new T.CircleGeometry(0.55, 20), glow, x - 2.62, 0.65, z, 0, -Math.PI / 2, 0);
+    const hub = new T.Group(); hub.position.set(x + 2.2, 0.65, z);
+    hub.add(new T.Mesh(new T.ConeGeometry(0.3, 0.5, 16), metal)); hub.children[0].rotation.z = -Math.PI / 2;
+    for (let k = 0; k < 14; k++) { const bl = new T.Mesh(new T.BoxGeometry(0.05, 0.82, 0.16), dark); bl.position.y = 0.42; const arm = new T.Group(); arm.rotation.x = k / 14 * Math.PI * 2; bl.rotation.y = 0.5; arm.add(bl); hub.add(arm); }
     g.add(hub); g.userData.props.push(hub);
   }
-  for (let i = 0; i < 7; i++) { const w = new T.Mesh(new T.BoxGeometry(0.5, 0.4, 0.05), glass); w.position.set(6 - i * 2.4, 0.4, 1.6); g.add(w); const w2 = w.clone(); w2.position.z = -1.6; g.add(w2); }
+  // T-tail: swept fin with the stabiliser on top, neon on the leading edge
+  const finS = new T.Shape(); finS.moveTo(0, 0); finS.lineTo(-3.2, 6.2); finS.lineTo(-5.2, 6.2); finS.lineTo(-4.6, 0); finS.lineTo(0, 0);
+  const fin = add(new T.ExtrudeGeometry(finS, { depth: 0.3, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 }), body, -12.8, 1.4, -0.15);
+  add(new T.BoxGeometry(0.08, 6.6, 0.08), neon, -14.45, 4.5, 0, 0, 0, 0.47);
+  const stS = new T.Shape(); stS.moveTo(0, 0); stS.lineTo(-1.8, 5.4); stS.lineTo(-3.0, 5.4); stS.lineTo(-2.6, 0); stS.lineTo(0, 0);
+  for (const sd of [-1, 1]) { const st = add(new T.ExtrudeGeometry(stS, { depth: 0.18, bevelEnabled: false }), body, -16.2, 7.55, 0, sd > 0 ? Math.PI / 2 : -Math.PI / 2, 0, 0); if (sd < 0) st.position.y = 7.73; }
+  add(new T.SphereGeometry(0.12, 8, 6), new T.MeshBasicMaterial({ color: 0xffffff }), -17.3, 7.7, 0);   // tail light
+  // open rear ramp (people jump from here) with a lit cargo bay
+  const ramp = add(new T.BoxGeometry(4.2, 0.14, 2.4), belly, -15.4, -1.0, 0, 0, 0, 0.32);
+  add(new T.BoxGeometry(0.1, 1.9, 2.2), new T.MeshBasicMaterial({ color: 0x9ad8ff }), -13.5, -0.05, 0);   // the lit bay seen through the ramp
+  // landing-gear pods and an anti-collision beacon on the spine
+  for (const sd of [-1, 1]) add(new T.CapsuleGeometry(0.42, 3.2, 4, 12), body, -1.5, -1.55, sd * 1.75, 0, 0, Math.PI / 2);
+  const beacon = add(new T.SphereGeometry(0.16, 10, 8), new T.MeshBasicMaterial({ color: 0xff2a2a }), -3, 2.45, 0);
+  g.userData.beacon = beacon;
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
 }
