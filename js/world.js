@@ -1065,6 +1065,7 @@ function buildWorldMeshes() {
     }
     instanced(WG.flower, std({ color: 0xffffff, roughness: 0.8 }), flowers, (f, d) => { d.position.set(f.x, hAt(f.x, f.y) + 0.3, f.y); return f.c; }, false);
   }
+  buildStreetProps(worldGroup);
   optimiseWorld();
 }
 // ---------- draw-call and distance optimisation for the static world ----------
@@ -1096,7 +1097,7 @@ function optimiseWorld() {
       piece = o.geometry.boundingSphere.radius * sc / n;
     }
     if (sph.radius > INST_TILE * 0.9 && !o.isInstancedMesh) piece = Math.max(piece, 30);   // long ribbons (roads) stay
-    const maxD = piece < 0.4 ? 110 : piece < 1.2 ? 200 : piece < 3 ? 340 : piece < 8 ? 560 : 1e9;
+    const maxD = o.userData.maxD || (piece < 0.4 ? 110 : piece < 1.2 ? 200 : piece < 3 ? 340 : piece < 8 ? 560 : 1e9);
     const e = { o, c: sph.center, r: sph.radius, maxD };
     if (o.isInstancedMesh && (o.geometry === GEO.crown || o.geometry === GEO.pine)) { e.hi = o.geometry; e.lo = o.geometry === GEO.crown ? GEO.crownLo : GEO.pineLo; }
     if (maxD < 1e9 || e.hi) worldCull.push(e);

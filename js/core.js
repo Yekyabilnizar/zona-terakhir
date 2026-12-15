@@ -10,7 +10,9 @@ const hudCanvas = $('#hud');
 const ctx = hudCanvas.getContext('2d');
 const MOBILE = ('ontouchstart' in window) && matchMedia('(pointer: coarse)').matches;
 
-const renderer = new T.WebGLRenderer({ canvas: glCanvas, antialias: true, powerPreference: 'high-performance' });
+// sharp phone screens (2x and up) are rendered at 1.5-3x already, so multisampling there costs a lot of GPU for little gain
+const renderer = new T.WebGLRenderer({ canvas: glCanvas, antialias: !(MOBILE && (window.devicePixelRatio || 1) >= 2), powerPreference: 'high-performance' });
+if (MOBILE) renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;

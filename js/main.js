@@ -113,6 +113,15 @@ function updateCamera(dt) {
     if (f.vehicle) { const c = f.vehicle; headX = c.x; headY = c.y; headH = hC(c, c.x, c.y) + 1.8; dist = 7.5; sideOff = 0; up = 1.4; }
     if (f.drop === 'plane' && drop) { const p = planePos(); headX = p.x; headY = p.y; headH = PLANE_ALT + 2; dist = 34; sideOff = 0; up = 7; }
     else if (f.drop) { dist = 6.5; sideOff = 0; up = 1.6; }
+    // on foot: smooth only the point the camera orbits (body bob, steps, landings) and the zoom distance;
+    // turning is applied at once, so aiming answers the finger/mouse with no trailing lag
+    if (!f.vehicle && camSmooth.ai && !(f.drop === 'plane')) {
+      const riding = f.zip || (train && f.alive && trainRiding(f));
+      const ka = 1 - Math.exp(-dt * (riding ? 60 : 30)), kd = 1 - Math.exp(-dt * 12);
+      headX = lerp(camSmooth.ax, headX, ka); headY = lerp(camSmooth.ay, headY, ka); headH = lerp(camSmooth.ah, headH, ka);
+      dist = lerp(camSmooth.d, dist, kd); sideOff = lerp(camSmooth.so, sideOff, kd); up = lerp(camSmooth.up, up, kd);
+    }
+    camSmooth.ax = headX; camSmooth.ay = headY; camSmooth.ah = headH; camSmooth.d = dist; camSmooth.so = sideOff; camSmooth.up = up; camSmooth.ai = !f.vehicle;
     let t = 1;
     const steps = 14;
     for (let i = 1; i <= steps; i++) {
@@ -120,14 +129,17 @@ function updateCamera(dt) {
       const x = headX + (-fx * dist + rx * sideOff) * k, y = headY + (-fy * dist + ry * sideOff) * k, h = headH + (-fh * dist + up) * k;
       if (blocked3(x, y, h) || h < hAt(x, y) + 0.25) { t = Math.max(0.12, (i - 1.5) / steps); break; }
     }
+    // a wall in the way pulls the camera in at once; it eases back out when the view is clear again
+    if (camSmooth.ai && camSmooth.t !== undefined && t > camSmooth.t) t = lerp(camSmooth.t, t, 1 - Math.exp(-dt * 8));
+    camSmooth.t = t;
     px = headX + (-fx * dist + rx * sideOff) * t;
     py = headY + (-fy * dist + ry * sideOff) * t;
     ph = Math.max(hAt(px, py) + 0.3, headH + (-fh * dist + up) * t);
   }
   // smooth camera position (third person only) so movement doesn't feel rigid
-  if (!fpMode && camSmooth.init) {
-    const riding = f.zip || (train && f.alive && trainRiding(f));
-    const k = 1 - Math.exp(-dt * (f.vehicle ? 10 : riding ? 45 : 22));
+  if (fpMode) camSmooth.ai = false;
+  if (!fpMode && camSmooth.init && f.vehicle) {
+    const k = 1 - Math.exp(-dt * 10);
     px = lerp(camSmooth.x, px, k); py = lerp(camSmooth.y, py, k); ph = lerp(camSmooth.h, ph, k);
   }
   camSmooth.x = px; camSmooth.y = py; camSmooth.h = ph; camSmooth.init = true;
@@ -223,7 +235,7 @@ function startGame() {
   startDrop();
   resetAimFeel();
   gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.06; recoilKick = 0; dmgFlash = 0;
-  adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false;
+  adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false; camSmooth.ai = false;
   touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null;
   document.querySelectorAll('#touchUI .t').forEach((x) => x.classList.remove('on'));
   state = 'play';
@@ -290,15 +302,15 @@ function update(dt) {
 let last = performance.now();
 let menuT = 0;
 // adaptive resolution: if the phone can't hold ~40 fps, lower the render scale a little (and raise it again when it's easy)
-let perfAcc = 0, perfN = 0;
+let perfAcc = 0, perfN = 0, shadowTick = 0;
 function adaptPerf(raw) {
   if (state !== 'play' || raw > 0.25) return;
   perfAcc += raw; perfN++;
-  if (perfN < (MOBILE ? 60 : 90)) return;
+  if (perfN < (MOBILE ? 40 : 90)) return;
   const avg = perfAcc / perfN; perfAcc = 0; perfN = 0;
   // never drop far (it turns the picture soft), and climb back as soon as the frame rate is fine again
   // (a 60 Hz phone never gets under 16.7 ms, so the old 16 ms test meant it never recovered)
-  const floor = opts.gfx === 'low' || MOBILE ? 0.75 : 0.85;
+  const floor = MOBILE ? 0.65 : opts.gfx === 'low' ? 0.75 : 0.85;
   let ns = autoScale;
   if (avg > 0.030 && autoScale > floor) ns = Math.max(floor, autoScale - (avg > 0.042 ? 0.1 : 0.05));
   else if (avg < 0.022 && autoScale < 1) ns = Math.min(1, autoScale + 0.05);
@@ -309,6 +321,8 @@ function loop(now) {
   const dt = Math.min(0.05, raw);
   last = now;
   adaptPerf(raw);
+  // phones: redraw the sun's shadow map every other frame (static world shadows stay exact, moving ones trail by one frame)
+  if (MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0 || state !== 'play';
   try {
     for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > WORLD + 600) c.position.x = -600; }
     TEX.waves.offset.x = (TEX.waves.offset.x + dt * 0.012) % 1; TEX.waves.offset.y = Math.sin(now / 4000) * 0.02;
