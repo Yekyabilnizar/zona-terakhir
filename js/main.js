@@ -212,7 +212,7 @@ function startGame() {
   initAudio();
   if (actx && actx.state === 'suspended') actx.resume();
   if (isTouch) goLandscape();
-  diff = DIFFS[selectedDiff];
+  diff = Object.assign({}, DIFFS[selectedDiff]); diff.bots = Math.round(diff.bots * MODE.botMul);
   const name = ($('#nameInput').value || 'Pemain').trim().slice(0, 14) || 'Pemain';
   try { localStorage.setItem('zt_name', name); } catch (e) {}
   stopEngine();
@@ -240,6 +240,7 @@ function showEnd(win) {
   state = win ? 'won' : 'lost';
   const rank = win ? 1 : playerRank;
   const xp = recordMatch(win, rank, player.kills);
+  profileAfterMatch({ win, rank, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, time: gameTime - (player.landT || 0) });
   const fin = missionsAfterMatch({ win, rank, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, loot: player.lootCount, time: gameTime - (player.landT || 0) });
   const mins = Math.floor(gameTime / 60), secs = Math.floor(gameTime % 60).toString().padStart(2, '0');
   $('#endTitle').textContent = win ? 'JUARA #1!' : `PERINGKAT #${playerRank}`;
@@ -258,7 +259,7 @@ function showEnd(win) {
 function update(dt) {
   gameTime += dt;
   sndBudget = Math.max(0, sndBudget - dt * 40);
-  if (!dropBusy()) updateZone(dt);
+  if (!dropBusy()) updateZone(dt * MODE.zoneSpeed);
   updateDrop(dt);
   updateTrain(dt);
   syncZipTrolley();
@@ -317,6 +318,7 @@ function loop(now) {
       update(dt);
       updateCamera(dt);
       syncScene(dt);
+      updateViewModel(dt);
     } else {
       menuT += dt * 0.04;
       camera.fov = 60; camera.updateProjectionMatrix();
@@ -562,9 +564,9 @@ function interactCar() {
 if (MOBILE) enableTouch();
 
 // ---------- menu ----------
-for (const b of document.querySelectorAll('.diff button')) {
+for (const b of document.querySelectorAll('.diff:not(.modeSeg) button')) {
   b.addEventListener('click', () => {
-    document.querySelectorAll('.diff button').forEach((x) => x.classList.remove('active'));
+    document.querySelectorAll('.diff:not(.modeSeg) button').forEach((x) => x.classList.remove('active'));
     b.classList.add('active');
     selectedDiff = b.dataset.diff;
   });

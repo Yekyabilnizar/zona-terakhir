@@ -271,32 +271,60 @@ function bulletHitsCar(x, y, h, owner) {
 }
 
 // ---------- engine + tyre sound (player's car) ----------
-let eng = null;
+let eng = null, ENG_BUF = null;
+// one second of a 4-cylinder idling at 1200 rpm (40 firing pulses): each pulse is an exhaust thump (damped
+// low resonance + filtered noise burst), with a small per-cylinder imbalance so it burbles instead of buzzing.
+// Played as a loop with playbackRate following rpm, so pitch and pulse rate rise together like a real engine.
+function engineBuf() {
+  if (ENG_BUF) return ENG_BUF;
+  const sr = actx.sampleRate, len = sr, buf = actx.createBuffer(2, len, sr);
+  const pulses = 40, per = len / pulses, cyl = [1, 0.82, 0.93, 0.76];
+  for (let c = 0; c < 2; c++) {
+    const D = buf.getChannelData(c);
+    let lp = 0, lp2 = 0;
+    const a = 1 - Math.exp(-2 * Math.PI * 900 / sr), a2 = 1 - Math.exp(-2 * Math.PI * 260 / sr);
+    for (let i = 0; i < len; i++) {
+      const k = Math.floor(i / per), tp = (i - k * per) / sr, amp = cyl[k % 4] * (c ? 0.97 : 1);
+      const n = Math.random() * 2 - 1;
+      lp += a * (n - lp); lp2 += a2 * (lp - lp2);
+      const env = Math.exp(-tp / 0.0065);
+      let x = Math.sin(2 * Math.PI * 95 * tp) * env * 0.9 + Math.sin(2 * Math.PI * 190 * tp + 0.6) * env * 0.35;
+      x += lp2 * 3.2 * Math.exp(-tp / 0.012) + lp * 0.5 * env;
+      D[i] = Math.tanh(x * amp * 1.6) * 0.8;
+    }
+    // crossfade the loop seam
+    const fade = 256; for (let i = 0; i < fade; i++) { const w = i / fade; D[i] = D[i] * w + D[len - fade + i] * (1 - w); }
+  }
+  return ENG_BUF = buf;
+}
 function startEngine() {
   if (!actx || muted || eng) return;
   const t = actx.currentTime;
   const out = actx.createGain(); out.gain.value = 0; out.connect(AOUT);
-  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500; lp.Q.value = 2; lp.connect(out);
-  const o1 = actx.createOscillator(); o1.type = 'sawtooth';
-  const o2 = actx.createOscillator(); o2.type = 'square';
-  const o2g = actx.createGain(); o2g.gain.value = 0.35;
-  o1.connect(lp); o2.connect(o2g); o2g.connect(lp);
-  // low rumble from filtered noise
-  const nz = actx.createBufferSource(); nz.buffer = noiseBuf; nz.loop = true;
-  const nlp = actx.createBiquadFilter(); nlp.type = 'lowpass'; nlp.frequency.value = 180;
-  const ng = actx.createGain(); ng.gain.value = 0.5;
-  nz.connect(nlp); nlp.connect(ng); ng.connect(out);
+  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.8; lp.connect(out);
+  const src = actx.createBufferSource(); src.buffer = engineBuf(); src.loop = true; src.playbackRate.value = 0.5;
+  src.connect(lp);
+  // intake / drivetrain whine under load
+  const wh = actx.createBufferSource(); wh.buffer = noiseBuf; wh.loop = true;
+  const whf = actx.createBiquadFilter(); whf.type = 'bandpass'; whf.frequency.value = 700; whf.Q.value = 3;
+  const whg = actx.createGain(); whg.gain.value = 0;
+  wh.connect(whf); whf.connect(whg); whg.connect(out);
+  // tyre roll on asphalt / grass
+  const rl = actx.createBufferSource(); rl.buffer = noiseBuf; rl.loop = true;
+  const rlf = actx.createBiquadFilter(); rlf.type = 'lowpass'; rlf.frequency.value = 400;
+  const rlg = actx.createGain(); rlg.gain.value = 0;
+  rl.connect(rlf); rlf.connect(rlg); rlg.connect(AOUT);
   // tyre screech
   const sk = actx.createBufferSource(); sk.buffer = noiseBuf; sk.loop = true;
-  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 6;
+  const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 7;
   const skg = actx.createGain(); skg.gain.value = 0;
   sk.connect(bp); bp.connect(skg); skg.connect(AOUT);
-  o1.frequency.value = 30; o2.frequency.value = 15;
-  for (const n of [o1, o2, nz, sk]) n.start(t);
-  // starter crank then idle
-  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(0.07, t + 0.25);
-  o1.frequency.setValueAtTime(18, t); o1.frequency.linearRampToValueAtTime(70, t + 0.3); o1.frequency.linearRampToValueAtTime(34, t + 0.8);
-  eng = { out, lp, o1, o2, nz, sk, skg, rpm: 0.2, gear: 1 };
+  for (const n of [src, wh, rl, sk]) n.start(t);
+  // starter: a few slow cranks, catch, rev flare, settle to idle
+  out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(0.16, t + 0.15);
+  src.playbackRate.setValueAtTime(0.18, t); src.playbackRate.linearRampToValueAtTime(0.3, t + 0.35);
+  src.playbackRate.linearRampToValueAtTime(1.6, t + 0.6); src.playbackRate.linearRampToValueAtTime(0.75, t + 1.1);
+  eng = { out, lp, src, wh, whg, whf, rl, rlg, rlf, sk, skg, rpm: 0.2, gear: 1, t0: t };
 }
 function stopEngine() {
   if (!eng) return;
@@ -304,7 +332,8 @@ function stopEngine() {
   const t = actx.currentTime;
   e.out.gain.cancelScheduledValues(t); e.out.gain.setValueAtTime(e.out.gain.value, t); e.out.gain.linearRampToValueAtTime(0, t + 0.4);
   e.skg.gain.value = 0;
-  for (const n of [e.o1, e.o2, e.nz, e.sk]) { try { n.stop(t + 0.45); } catch (er) {} }
+  for (const n of [e.src, e.wh, e.rl, e.sk]) { try { n.stop(t + 0.45); } catch (er) {} }
+  e.rlg.gain.value = 0;
 }
 const GEARS = [0, 7, 13, 19, 25, 40];
 function updateEngine(dt) {
@@ -318,11 +347,16 @@ function updateEngine(dt) {
   if (g === 1) target = 0.18 + 0.7 * clamp(s / hi, 0, 1) + throttle * 0.12;
   eng.rpm += (target - eng.rpm) * Math.min(1, (dt || 0.016) * 6);
   const t = actx.currentTime;
-  const f = 32 + eng.rpm * 95;
-  eng.o1.frequency.setTargetAtTime(f, t, 0.05);
-  eng.o2.frequency.setTargetAtTime(f * 0.5, t, 0.05);
-  eng.lp.frequency.setTargetAtTime(350 + eng.rpm * 1300 + throttle * 300, t, 0.05);
-  eng.out.gain.setTargetAtTime(0.05 + eng.rpm * 0.04 + throttle * 0.02, t, 0.08);
+  if (t - eng.t0 < 1.1) return;   // let the start-up flare play out
+  // idle 0.75x (900 rpm) up to ~3.6x (4300 rpm)
+  eng.src.playbackRate.setTargetAtTime(0.75 + eng.rpm * 2.85, t, 0.06);
+  eng.lp.frequency.setTargetAtTime(700 + eng.rpm * 1800 + throttle * 900, t, 0.05);
+  eng.out.gain.setTargetAtTime(0.13 + eng.rpm * 0.07 + throttle * 0.06, t, 0.08);
+  eng.whf.frequency.setTargetAtTime(500 + eng.rpm * 1600, t, 0.06);
+  eng.whg.gain.setTargetAtTime(throttle * (0.02 + eng.rpm * 0.05), t, 0.08);
+  const onRd = onRoad(c.x, c.y, 0);
+  eng.rlf.frequency.setTargetAtTime(onRd ? 380 + s * 18 : 900 + s * 25, t, 0.1);
+  eng.rlg.gain.setTargetAtTime(clamp(s / 25, 0, 1) * (onRd ? 0.07 : 0.11), t, 0.1);
   const skid = c.slip > 2.5 && s > 6 ? clamp((c.slip - 2.5) / 6, 0, 1) * 0.12 : 0;
   eng.skg.gain.setTargetAtTime(skid, t, 0.05);
 }

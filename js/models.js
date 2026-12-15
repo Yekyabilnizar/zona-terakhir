@@ -147,13 +147,64 @@ GM.wood2 = std({ color: 0x6b3e1f, roughness: 0.55 });
 GM.darkMetal = std({ color: 0x1c1d20, metalness: 0.7, roughness: 0.4 });
 GM.akMag = std({ color: 0x5a3320, roughness: 0.6 });
 GM.rubber = std({ color: 0x141414, roughness: 0.95 });
+// surface detail: fine parkerised grain on metal, stipple on polymer, grain on wood; metal reflects the sky
+{
+  const grain = (base, lo, hi, n, streak) => canvasTex(256, (g, sz) => {
+    g.fillStyle = base; g.fillRect(0, 0, sz, sz);
+    for (let i = 0; i < n; i++) { const v = (lo + Math.random() * (hi - lo)) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.random() * sz, Math.random() * sz, streak ? 6 + Math.random() * 18 : 1.5, streak ? 1 : 1.5); }
+  }, 1);
+  const metalT = grain('#e6e6e6', 190, 255, 9000, true), polyT = grain('#e8e8e8', 175, 255, 14000, false);
+  const woodT = canvasTex(256, (g, sz) => {
+    g.fillStyle = '#d8d0c8'; g.fillRect(0, 0, sz, sz);
+    for (let y = 0; y < sz; y += 2) { const v = 170 + Math.sin(y * 0.21 + Math.sin(y * 0.05) * 3) * 30 + Math.random() * 25; g.fillStyle = `rgb(${v | 0},${(v * 0.95) | 0},${(v * 0.9) | 0})`; g.fillRect(0, y, sz, 1 + Math.random() * 2); }
+  }, 1);
+  for (const t of [metalT, polyT, woodT]) t.repeat.set(9, 9);
+  const rough = (t) => { const r = t.clone(); r.colorSpace = T.NoColorSpace; r.needsUpdate = true; return r; };
+  const metalR = rough(metalT), polyR = rough(polyT);
+  for (const m of [GM.metal, GM.darkMetal]) { m.map = metalT; m.roughnessMap = metalR; m.envMap = ENV; m.envMapIntensity = 0.9; m.roughness = 0.5; }
+  for (const m of [GM.polymer, GM.tan, GM.olive, GM.rubber, GM.akMag, ...Object.values(GM.furn)]) { m.map = polyT; m.roughnessMap = polyR; m.envMap = ENV; m.envMapIntensity = 0.35; }
+  for (const m of [GM.wood, GM.wood2]) { m.map = woodT; m.envMap = ENV; m.envMapIntensity = 0.4; m.roughness = 0.5; }
+  GM.lens.envMap = ENV; GM.lens.envMapIntensity = 1.6; GM.polyT = polyT; GM.polyR = polyR;
+  GM.brass.envMap = ENV;
+}
 const gunCache = {};
 // gun model: muzzle points to +Z, origin at the grip
-function buildGun(id, scope) {
+// cosmetic finishes for the player's guns: replaces the furniture (stock, grip, handguard, wood) material
+const GUN_SKINS = [
+  { name: 'Standar', lvl: 1 },
+  { name: 'Gurun', lvl: 1, c: 0xc4a676, r: 0.75 },
+  { name: 'Hutan', lvl: 2, c: 0x55663e, r: 0.8 },
+  { name: 'Arktik', lvl: 4, c: 0xdfe4e8, r: 0.6 },
+  { name: 'Karbon', lvl: 6, c: 0x26292e, r: 0.35, m: 0.3 },
+  { name: 'Merah Senja', lvl: 8, c: 0x8e2a22, r: 0.45, m: 0.2 },
+  { name: 'Neon', lvl: 10, c: 0x14202a, r: 0.3, m: 0.4, e: 0x1fa8c8 },
+  { name: 'Emas', lvl: 15, c: 0xd4af37, r: 0.25, m: 0.95 },
+];
+const skinMats = {};
+function gunSkinMat(k) {
+  if (skinMats[k]) return skinMats[k];
+  const S = GUN_SKINS[k];
+  const m = std({ color: S.c, roughness: S.r, metalness: S.m || 0, map: GM.polyT, roughnessMap: GM.polyR, envMap: ENV, envMapIntensity: S.m > 0.5 ? 1.2 : 0.4 });
+  if (S.e) { m.emissive = new T.Color(S.e); m.emissiveIntensity = 0.35; }
+  return skinMats[k] = m;
+}
+function buildGun(id, scope, skin) {
   const key = id + ':' + (scope || 0);
   if (!gunCache[key]) gunCache[key] = makeGun(id, scope);
-  const c = gunCache[key].clone();
-  c.userData = { muzzleZ: gunCache[key].userData.muzzleZ };
+  let src = gunCache[key];
+  if (skin > 0 && GUN_SKINS[skin]) {
+    const sk = key + ':' + skin;
+    if (!gunCache[sk]) {
+      const furn = new Set([GM.furn[id], GM.polymer, GM.tan, GM.olive, GM.wood, GM.wood2, GM.akMag].filter(Boolean));
+      const c = src.clone(); c.userData = src.userData;
+      const mat = gunSkinMat(skin);
+      c.traverse((o) => { if (o.isMesh && furn.has(o.material)) o.material = mat; });
+      gunCache[sk] = c;
+    }
+    src = gunCache[sk];
+  }
+  const c = src.clone();
+  c.userData = { muzzleZ: src.userData.muzzleZ };
   return c;
 }
 function makeGun(id, scope) {
@@ -588,11 +639,12 @@ function poseHuman(u, e, dt) {
 }
 function syncGunModel(u, e) {
   const w = curWeapon(e);
-  const key = w ? w.id + ':' + (e.scope || 0) : '';
+  const skin = (e.isPlayer || e.lobby) && typeof profile !== 'undefined' ? profile.gunSkin || 0 : 0;
+  const key = w ? w.id + ':' + (e.scope || 0) + ':' + skin : '';
   if (key === u.gunKey) return;
   u.gunKey = key;
   if (u.gun) { u.gunMount.remove(u.gun); u.gun = null; }
-  if (w) { u.gun = buildGun(w.id, e.scope); u.gunMount.add(u.gun); }
+  if (w) { u.gun = buildGun(w.id, e.scope, skin); u.gunMount.add(u.gun); }
 }
 
 // ---------- vehicles ----------
@@ -715,7 +767,7 @@ function buildCar(kind, color) {
   const body = new T.Group(); g.add(body);
   // clear-coated paint that reflects the sky
   const paint = kind === 'jeep'
-    ? new T.MeshPhysicalMaterial({ color, metalness: 0.1, roughness: 0.6, clearcoat: 0.3, clearcoatRoughness: 0.4, envMap: ENV, envMapIntensity: 0.6 })
+    ? new T.MeshPhysicalMaterial({ color, metalness: 0.15, roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.3, envMap: ENV, envMapIntensity: 0.75 })
     : new T.MeshPhysicalMaterial({ color, metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, envMap: ENV, envMapIntensity: 1.1 });
   const dark = std({ color: 0x18181a, roughness: 0.8 });
   const trim = std({ color: 0x232325, roughness: 0.55, metalness: 0.3, envMap: ENV, envMapIntensity: 0.4 });
@@ -749,16 +801,24 @@ function buildCar(kind, color) {
     }
     B(paint, Wd - 0.3, 0.04, 0.16, 0, 1.04, -2.14, 0.25, 0, 0);
   } else if (kind === 'pickup') {
-    const gh = [[-0.35, 1.08], [-0.28, 1.6], [0.45, 1.62], [1.1, 1.08]];
+    // modern double-cab: four-door cabin, short bed with a sports bar and bed rails
+    const gh = [[-0.98, 1.1], [-0.92, 1.62], [0.42, 1.66], [1.12, 1.1]];
     body.add(extrudeSide(gh, Wd - 0.2, glass, 0.03));
-    body.add(extrudeSide([[-0.33, 1.58], [0.5, 1.6], [0.5, 1.66], [-0.33, 1.64]], Wd - 0.18, paint, 0.03));
+    body.add(extrudeSide([[-0.95, 1.6], [0.46, 1.64], [0.46, 1.7], [-0.95, 1.66]], Wd - 0.18, paint, 0.03));
     const xs = [-(Wd - 0.2) / 2, (Wd - 0.2) / 2];
-    strut(paint, gh[0], gh[1], xs, 0.09); strut(paint, gh[2], gh[3], xs, 0.07);
+    strut(paint, gh[0], gh[1], xs, 0.1); strut(paint, gh[2], gh[3], xs, 0.07);
+    for (const x of xs) { B(dark, 0.06, 0.5, 0.08, x, 1.36, -0.22); }                        // B-pillars
+    for (const sx of [-1, 1]) { const x = sx * (Wd / 2 + 0.006); B(dark, 0.01, 0.5, 0.012, x, 0.75, 0.42); B(dark, 0.01, 0.5, 0.012, x, 0.75, -0.24); B(dark, 0.01, 0.5, 0.012, x, 0.75, -0.95); }
+    B(interior, Wd - 0.3, 0.42, 0.14, 0, 1.08, -0.85, -0.15, 0, 0); B(interior, Wd - 0.3, 0.12, 0.45, 0, 0.88, -0.6);   // rear bench
     // bed
-    B(dark, Wd - 0.2, 0.04, 1.85, 0, 0.98, -1.3);
-    B(paint, 0.08, 0.45, 1.95, -Wd / 2 + 0.04, 1.3, -1.3); B(paint, 0.08, 0.45, 1.95, Wd / 2 - 0.04, 1.3, -1.3);
-    B(paint, Wd, 0.45, 0.08, 0, 1.3, -2.28); B(trim, Wd - 0.1, 0.06, 0.06, 0, 1.54, -0.4);
-    rear = -2.33; front = 2.3;
+    B(dark, Wd - 0.2, 0.04, 1.3, 0, 0.98, -1.65);
+    B(paint, 0.08, 0.45, 1.36, -Wd / 2 + 0.04, 1.3, -1.65); B(paint, 0.08, 0.45, 1.36, Wd / 2 - 0.04, 1.3, -1.65);
+    B(paint, Wd, 0.45, 0.08, 0, 1.3, -2.3);
+    for (const x of xs) B(trim, 0.05, 0.04, 1.3, x * 1.02, 1.545, -1.65);                     // bed rails
+    // sports bar behind the cab
+    for (const x of [-(Wd - 0.35) / 2, (Wd - 0.35) / 2]) B(trim, 0.07, 0.5, 0.07, x, 1.75, -1.08);
+    B(trim, Wd - 0.3, 0.07, 0.07, 0, 2.0, -1.08); B(trim, Wd - 0.3, 0.05, 0.05, 0, 1.6, -1.08);
+    rear = -2.35; front = 2.3;
   } else {
     // open-top jeep: windscreen frame + roll bar + spare wheel
     B(trim, Wd - 0.1, 0.05, 0.05, 0, 1.58, 0.92); B(trim, 0.05, 0.5, 0.05, -(Wd - 0.15) / 2, 1.33, 0.95); B(trim, 0.05, 0.5, 0.05, (Wd - 0.15) / 2, 1.33, 0.95);
@@ -842,7 +902,8 @@ function buildCar(kind, color) {
   const rim = std({ color: kind === 'jeep' ? 0x2a2a2a : kind === 'sedan' ? 0x8d9196 : 0xa8abb0, metalness: 0.85, roughness: 0.3 });
   const spokeM = kind === 'sedan' ? std({ color: 0xc9ccd0, metalness: 0.95, roughness: 0.18, envMap: ENV }) : trim;
   const R = kind === 'jeep' ? 0.42 : kind === 'sedan' ? 0.36 : 0.37;
-  const tyreGeo = new T.CylinderGeometry(R, R, 0.27, 24);
+  // rounded sidewall profile (revolved), so tyres read as rubber instead of flat discs
+  const tyreGeo = new T.LatheGeometry([[R * 0.6, -0.135], [R * 0.9, -0.138], [R * 0.985, -0.115], [R, -0.08], [R, 0.08], [R * 0.985, 0.115], [R * 0.9, 0.138], [R * 0.6, 0.135]].map(([x, y]) => new T.Vector2(x, y)), 28);
   const rimGeo = new T.CylinderGeometry(R * (kind === 'sedan' ? 0.74 : 0.6), R * (kind === 'sedan' ? 0.74 : 0.6), 0.285, 22);
   const wheels = [];
   const wz = kind === 'pickup' ? 1.45 : kind === 'jeep' ? 1.3 : 1.39;

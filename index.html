@@ -92,10 +92,19 @@
   </div>
   <div class="lbTip"><span>TIPS</span><b id="lbTip"></b></div>
   <div class="lbRight">
-    <button id="lbLook" class="lookBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg><span>Ganti seragam</span></button>
+    <div class="lbNav">
+      <button id="lbLocker" class="lookBtn" title="Loker: seragam dan skin senjata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg><span>Loker</span></button>
+      <button id="lbArsenal" class="lookBtn" title="Gudang senjata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10h15l3-2h2v4h-3l-1 2h-5l-1 4H8l1-4H4l-2-2z"/></svg><span>Senjata</span></button>
+      <button id="lbCareer" class="lookBtn" title="Karier: riwayat dan pencapaian"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span>Karier</span></button>
+    </div>
     <div class="card">
       <div class="cardT">Mode</div>
-      <div class="mode">Solo <i>·</i> Pulau Berbukit <i>·</i> Terjun dari pesawat</div>
+      <div class="diff modeSeg" id="lbMode">
+        <button data-mode="klasik" class="active">Klasik</button>
+        <button data-mode="cepat">Cepat</button>
+        <button data-mode="sniper">Sniper</button>
+      </div>
+      <div class="mode" id="lbModeTxt">Solo · Pulau Berbukit · Terjun dari pesawat</div>
       <div class="diff">
         <button data-diff="easy">Mudah</button>
         <button data-diff="normal" class="active">Normal</button>
@@ -104,6 +113,28 @@
       <div class="tiny" id="lbBots">48 bot</div>
     </div>
     <button id="startBtn" class="big play"><span>MULAI</span></button>
+  </div>
+</div>
+
+<div id="locker" class="overlay hidden">
+  <div class="panel wide2">
+    <div class="pHead"><h2>Loker</h2><button class="pClose" data-close="locker" aria-label="Tutup">✕</button></div>
+    <div class="tabs" id="lkTabs"><button data-tab="uni" class="active">Seragam</button><button data-tab="skin">Skin senjata</button></div>
+    <div class="grid" id="lkGrid"></div>
+    <div class="tiny" id="lkNote">Buka seragam dan skin baru dengan naik level.</div>
+  </div>
+</div>
+<div id="arsenal" class="overlay hidden">
+  <div class="panel wide2">
+    <div class="pHead"><h2>Gudang senjata</h2><button class="pClose" data-close="arsenal" aria-label="Tutup">✕</button></div>
+    <div class="arsList" id="arsList"></div>
+  </div>
+</div>
+<div id="career" class="overlay hidden">
+  <div class="panel wide2">
+    <div class="pHead"><h2>Karier</h2><button class="pClose" data-close="career" aria-label="Tutup">✕</button></div>
+    <div class="tabs" id="crTabs"><button data-tab="ach" class="active">Pencapaian</button><button data-tab="hist">Riwayat</button></div>
+    <div id="crBody"></div>
   </div>
 </div>
 
@@ -190,7 +221,9 @@
 <script src="js/vehicles.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/lobby.js"></script>
+<script src="js/profile.js"></script>
 <script src="js/missions.js"></script>
+<script src="js/viewmodel.js"></script>
 <script src="js/music.js"></script>
 <script src="js/drop.js"></script>
 <script src="js/aim.js"></script>

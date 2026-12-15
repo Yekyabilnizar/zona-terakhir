@@ -138,8 +138,8 @@ function tryShoot(e, tx, ty, th) {
       dmg: D.dmg, owner: e, life: D.range / sp0 * 1.4, sx: m.x, sy: m.y, sh: m.h, dist: 0, range: D.range });
   }
   e.kickAt = gameTime; e.kickAmp = D.kind === 'shotgun' || D.kind === 'sniper' ? 1.0 : D.kind === 'dmr' ? 0.8 : D.kind === 'pistol' ? 0.7 : 0.5;
-  addSpark(m.x, m.y, m.h, 1, 0.85, 0.45, 3, 0.06);
-  flash(m.x, m.h, m.y);
+  if (!(e.isPlayer && fpMode)) { addSpark(m.x, m.y, m.h, 1, 0.85, 0.45, 3, 0.06); flash(m.x, m.h, m.y); }
+  ejectShell(e, D);
   sfx('shot', e.x, e.y, w.id);
   addShotPing(e, w.id);
   if (e.isPlayer) {

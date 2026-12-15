@@ -360,3 +360,54 @@ body.driving #touchUI #tCar { right: 24px; bottom: auto; top: 150px; }
 #tOpt { display: flex; align-items: center; justify-content: center; left: 188px; top: 52px; width: 36px; height: 36px; border-radius: 50%; background: rgba(8, 14, 22, .55); border: 1.5px solid rgba(95, 228, 255, .42); color: #e9fbff; }
 #tOpt.hidden { display: none; }
 #tOpt svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- lobby v4: nav buttons, mode picker, locker / arsenal / career panels ---------- */
+.lbNav { display: flex; gap: 6px; justify-content: flex-end; }
+.lbNav .lookBtn { flex: 1; justify-content: center; padding: 0 8px; }
+.modeSeg { margin-bottom: 6px; }
+.panel.wide2 { max-width: 760px; text-align: left; padding: 16px 18px; background: linear-gradient(180deg, rgba(20,28,40,.96), rgba(10,14,22,.96)); border: 1px solid rgba(95,228,255,.22); border-radius: 16px; }
+.pHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.pHead h2 { margin: 0; font-size: 20px; letter-spacing: 1px; color: #e9fbff; }
+.pClose { width: 36px; height: 36px; border-radius: 50%; padding: 0; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); color: #dfe8f0; font-size: 15px; }
+.tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+.tabs button { padding: 7px 14px; border-radius: 999px; font-size: 13px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); color: #c6d3df; }
+.tabs button.active { background: linear-gradient(180deg, #8ff0ff, #2bb3e8); color: #05202c; border-color: transparent; font-weight: 800; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.lkItem { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; border-radius: 12px; text-align: left; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); color: #e8f1f8; font-weight: 600; }
+.lkItem:hover { border-color: rgba(95,228,255,.5); }
+.lkItem.sel { border-color: #5fe4ff; box-shadow: 0 0 0 1px #5fe4ff inset, 0 0 16px rgba(95,228,255,.25); }
+.lkItem.locked { opacity: .5; cursor: not-allowed; }
+.lkItem small { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #8fb3c8; font-weight: 500; }
+.lkItem small svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; }
+.lkItem .sw { display: flex; width: 100%; height: 34px; border-radius: 8px; overflow: hidden; }
+.lkItem .sw i { flex: 3; } .lkItem .sw i:last-child { flex: 1; }
+.lkItem.gun img { width: 100%; height: 52px; object-fit: contain; background: radial-gradient(circle at 50% 60%, rgba(95,228,255,.12), transparent 70%); border-radius: 8px; }
+.arsList { display: grid; gap: 8px; }
+.arsItem { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.arsItem img { width: 170px; height: 66px; object-fit: contain; flex: 0 0 auto; background: radial-gradient(circle at 50% 60%, rgba(95,228,255,.12), transparent 70%); border-radius: 8px; }
+.arsInfo { flex: 1; min-width: 0; }
+.arsInfo b { font-size: 15px; } .arsInfo small { display: block; color: #8fb3c8; font-size: 11px; margin: 2px 0 5px; }
+.arsStats { display: grid; grid-template-columns: auto 1fr auto auto 1fr auto; gap: 3px 8px; align-items: center; font-size: 11px; color: #b8c8d6; }
+.arsStats em { font-style: normal; color: #e9fbff; min-width: 38px; text-align: right; }
+.bar { display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, #2bb3e8, #8ff0ff); border-radius: 3px; }
+.achList { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 8px; }
+.ach { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.ach > div { flex: 1; min-width: 0; } .ach b { font-size: 13px; } .ach small { display: block; font-size: 11px; color: #8fb3c8; margin: 1px 0 5px; }
+.ach em { font-style: normal; font-size: 11px; color: #b8c8d6; }
+.ach .medal { font-size: 22px; color: #5d6b78; }
+.ach.ok { border-color: rgba(255,207,110,.45); } .ach.ok .medal { color: #ffcf6e; text-shadow: 0 0 10px rgba(255,207,110,.6); }
+.ach.ok .bar i { background: linear-gradient(90deg, #e5952f, #ffcf6e); }
+.hist { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hist th { text-align: left; color: #8fb3c8; font-weight: 600; font-size: 11px; padding: 6px; border-bottom: 1px solid rgba(255,255,255,.1); }
+.hist td { padding: 7px 6px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.hist tr.win td { color: #ffcf6e; font-weight: 700; }
+@media (max-height: 460px) {
+  .panel.wide2 { padding: 10px 12px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .lkItem .sw { height: 24px; } .lkItem.gun img { height: 40px; }
+  .arsItem img { width: 120px; height: 46px; }
+  .arsStats { grid-template-columns: auto 1fr auto auto 1fr auto; }
+  .lbNav .lookBtn { height: 32px; font-size: 12px; }
+  .modeSeg button { padding: 6px 2px; }
+}

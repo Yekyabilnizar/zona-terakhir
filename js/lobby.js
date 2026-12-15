@@ -173,6 +173,7 @@ $('#oQuit').addEventListener('click', () => {
   if (state === 'play') {
     const alive = entities.filter((e) => e.alive).length;
     recordMatch(false, alive, player.kills);
+    profileAfterMatch({ win: false, rank: alive, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, time: gameTime - (player.landT || 0) });
     stopEngine();
     enterLobby();
   }
@@ -180,7 +181,7 @@ $('#oQuit').addEventListener('click', () => {
 
 // ---------- player profile & stats ----------
 const DEFAULT_LOOK = { skin: 0xd8a47c, shirt: 0x5a6a48, pants: 0x4a4f5a, hair: 0x1a1410, hairStyle: 'short', gloves: true };
-function playerLook() { return Object.assign({}, store.get('zt_look', DEFAULT_LOOK), { isPlayerLook: true }); }
+function playerLook() { return Object.assign({}, store.get('zt_look', DEFAULT_LOOK), { isPlayerLook: true, uniform: typeof profile !== 'undefined' ? profile.uniform : 0 }); }
 let stats = Object.assign({ games: 0, wins: 0, kills: 0, best: 0, xp: 0 }, store.get('zt_stats', {}));
 const XP_LVL = 150;
 function recordMatch(win, rank, kills) {
@@ -203,7 +204,7 @@ function refreshLobbyUI() {
   $('#stWins').textContent = stats.wins;
   $('#stKills').textContent = stats.kills;
   $('#stBest').textContent = stats.best ? '#' + stats.best : '-';
-  $('#lbBots').textContent = `${DIFFS[selectedDiff].bots} bot + kamu`;
+  $('#lbBots').textContent = `${Math.round(DIFFS[selectedDiff].bots * MODE.botMul)} bot + kamu`;
   if (typeof renderMissions === 'function') renderMissions();
   $('#lbMusic').classList.toggle('off', !opts.musicOn);
 }
@@ -309,7 +310,7 @@ function buildLobbyChar() {
   lobbyEnt = makeEntity(0, 0, playerName(), playerLook(), true);
   scene.remove(lobbyEnt.mesh);
   lobbyScene.add(lobbyEnt.mesh);
-  lobbyEnt.mesh.position.y = 0.165;
+  lobbyEnt.mesh.position.y = 0.165; lobbyEnt.lobby = true;
   lobbyEnt.weapons[0] = { id: 'ar5', mag: 30, auto: true }; lobbyEnt.scope = 1;
   lobbyEnt.slot = 0; lobbyEnt.vest = 1; lobbyEnt.helmet = 0; lobbyEnt.angle = 0; lobbyEnt.pitch = -0.1; lobbyEnt.relaxed = true;
 }
@@ -398,8 +399,7 @@ const LB_TIPS = [
 let tipI = Math.floor(Math.random() * LB_TIPS.length);
 function nextTip() { const el = $('#lbTip'); el.classList.remove('in'); void el.offsetWidth; el.textContent = LB_TIPS[tipI++ % LB_TIPS.length]; el.classList.add('in'); }
 nextTip(); setInterval(() => { if (state === 'lobby') nextTip(); }, 7000);
-$('#lbLook').addEventListener('click', () => { store.set('zt_look', randomLook()); buildLobbyChar(); });
-document.querySelectorAll('.diff button').forEach((b) => b.addEventListener('click', () => setTimeout(refreshLobbyUI, 0)));
+document.querySelectorAll('.diff:not(.modeSeg) button').forEach((b) => b.addEventListener('click', () => setTimeout(refreshLobbyUI, 0)));
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && editing) { closeLayoutEditor(false); return; }
   if (e.code === 'Escape' && !$('#options').classList.contains('hidden')) { closeOptions(); return; }

@@ -751,17 +751,18 @@ function spawnRandomLoot(x, y, rich) {
   const type = weighted(rich ? { weapon: 32, ammo: 20, heal: 20, helmet: 8, vest: 8, scope: 12 } : { weapon: 26, ammo: 28, heal: 22, helmet: 8, vest: 8, scope: 8 });
   const lvl = () => +weighted({ 1: 55, 2: 35, 3: 10 });
   if (type === 'weapon') {
-    const id = weighted(rich ? { p9: 8, smg: 18, sg: 14, ar5: 20, rk7: 16, dmr: 9, sr: 5 } : { p9: 18, smg: 22, sg: 16, ar5: 16, rk7: 14, dmr: 6, sr: 3 });
+    const id = MODE.id === 'sniper' ? weighted({ p9: 22, dmr: 44, sr: 34 })
+      : weighted(rich ? { p9: 8, smg: 18, sg: 14, ar5: 20, rk7: 16, dmr: 9, sr: 5 } : { p9: 18, smg: 22, sg: 16, ar5: 16, rk7: 14, dmr: 6, sr: 3 });
     const D = WEAPONS[id];
     addLoot({ x, y, type, id, mag: 0 });
     addLoot({ x: x + rand(-0.8, 0.8), y: y + rand(-0.8, 0.8), type: 'ammo', ammo: D.ammo, amount: AMMO[D.ammo].box * randi(1, 2) });
   } else if (type === 'ammo') {
-    const a = weighted({ '9mm': 30, '556': 28, '762': 24, '12g': 12, '300': 6 });
+    const a = MODE.id === 'sniper' ? weighted({ '9mm': 25, '556': 45, '300': 30 }) : weighted({ '9mm': 30, '556': 28, '762': 24, '12g': 12, '300': 6 });
     addLoot({ x, y, type, ammo: a, amount: AMMO[a].box * randi(1, 2) });
   } else if (type === 'heal') addLoot({ x, y, type, id: weighted({ bandage: 45, fak: 25, medkit: 8, drink: 22 }), amount: 1 });
   else if (type === 'helmet') addLoot({ x, y, type, level: lvl() });
   else if (type === 'vest') addLoot({ x, y, type, level: lvl() });
-  else addLoot({ x, y, type, level: +weighted({ 1: 30, 2: 22, 3: 15, 4: 18, 6: 9, 8: 6 }) });
+  else addLoot({ x, y, type, level: +weighted(MODE.id === 'sniper' ? { 2: 10, 3: 15, 4: 30, 6: 25, 8: 20 } : { 1: 30, 2: 22, 3: 15, 4: 18, 6: 9, 8: 6 }) });
 }
 
 // ---------- loot ----------

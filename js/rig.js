@@ -8,6 +8,48 @@ let RIG = null;           // { scene, clips }
 const RED_TINTS = [0xd24b3e, 0xc23b30, 0xd85a46, 0xb9473a, 0xe0604c].map((c) => new T.Color(c));
 const RIG_TINTS = [0x8e9aa8, 0x9aa6b2, 0xa8b09c, 0xbab0a0, 0x8f9aa8, 0xa4aab0, 0x9ca692].map((c) => new T.Color(c));   // graphite, urban blue-grey, sage, sand...
 const _buildHumanProc = buildHuman, _poseHumanProc = poseHuman;
+// uniform schemes: the soldier texture's armour plates, cloth and stripe colours are repainted per scheme
+// (plate, cloth, accent, unlock level). The black undersuit and metal fittings are kept.
+const UNIFORMS = [
+  { name: 'Urban',   plate: 0x8a919a, cloth: 0x3d434c, acc: 0x35d6ff, lvl: 1 },
+  { name: 'Hutan',   plate: 0x707c55, cloth: 0x3a4630, acc: 0xd8b040, lvl: 1 },
+  { name: 'Gurun',   plate: 0xb09c7a, cloth: 0x6e6248, acc: 0xb8402e, lvl: 2 },
+  { name: 'Malam',   plate: 0x343c4a, cloth: 0x20252d, acc: 0x5fe4ff, lvl: 3 },
+  { name: 'Arktik',  plate: 0xdde3e8, cloth: 0x8a95a2, acc: 0x2e6fd8, lvl: 5 },
+  { name: 'Rimba',   plate: 0x4f6a48, cloth: 0x2c3a26, acc: 0xff8a2a, lvl: 7 },
+  { name: 'Baja',    plate: 0x5d646d, cloth: 0x2a2d32, acc: 0xff3b3b, lvl: 9 },
+  { name: 'Emas',    plate: 0xc9a24a, cloth: 0x2a2620, acc: 0xffe08a, lvl: 12 },
+];
+const BOT_UNIFORMS = [0, 1, 2, 3, 5, 6];
+const uniTex = {};
+function uniformTex(map, k) {
+  if (uniTex[k]) return uniTex[k];
+  const img = map.image, w = img.width, h = img.height;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const c2 = cv.getContext('2d', { willReadFrequently: true }); c2.drawImage(img, 0, 0);
+  const id = c2.getImageData(0, 0, w, h), d = id.data, U = UNIFORMS[k];
+  const P = new T.Color(U.plate), C = new T.Color(U.cloth), A = new T.Color(U.acc);
+  // work in sRGB bytes; reference brightness of the original plate / cloth / stripe paint
+  const pr = [P.r * 255, P.g * 255, P.b * 255].map((v) => v), cr = [C.r * 255, C.g * 255, C.b * 255], ar = [A.r * 255, A.g * 255, A.b * 255];
+  const lin = (v) => v; // colours above were given in sRGB hex: T.Color keeps them as-is in r158 legacy mode
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2], L = 0.3 * r + 0.59 * g + 0.11 * b;
+    let tgt = null, ref = 1, wgt = 0;
+    if (r > 110 && g < r * 0.55 && b < r * 0.55) { tgt = ar; ref = 150; wgt = Math.min(1, (r - g) / 80); }              // red stripe
+    else if (r > 70 && r > b + 25 && g > b && r >= g) { tgt = pr; ref = 205; wgt = Math.min(1, (r - b - 25) / 30); }   // tan armour
+    else if (g >= r * 0.92 && g > b + 8 && L > 35 && L < 140) { tgt = cr; ref = 85; wgt = Math.min(1, (g - b - 8) / 18); } // olive cloth
+    if (!tgt) continue;
+    const s2 = L / ref;
+    d[i] = lin(r + (Math.min(255, tgt[0] * s2) - r) * wgt);
+    d[i + 1] = lin(g + (Math.min(255, tgt[1] * s2) - g) * wgt);
+    d[i + 2] = lin(b + (Math.min(255, tgt[2] * s2) - b) * wgt);
+  }
+  c2.putImageData(id, 0, 0);
+  const t = new T.CanvasTexture(cv);
+  t.flipY = map.flipY; t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.anisotropy = map.anisotropy;
+  if (map.colorSpace !== undefined) t.colorSpace = map.colorSpace; if (map.encoding !== undefined) t.encoding = map.encoding;
+  return uniTex[k] = t;
+}
 
 function loadRig(done) {
   if (!window.GLTFNS || !window.SkeletonUtils) { console.error('rig: loader missing', !!window.GLTFNS, !!window.SkeletonUtils); done(false); return; }
@@ -102,7 +144,14 @@ buildHuman = function (opts) {
     if (!o.isMesh) return;
     o.material = o.material.clone();
     if (/visor/i.test(o.name)) { visor = o; o.material.envMap = ENV; o.material.envMapIntensity = 1.2; o.material.roughness = 0.2; }
-    else { bodyMat = o.material; bodyMat.color.copy(tint); bodyMat.emissive = new T.Color(0xff2200); bodyMat.emissiveIntensity = 0; }
+    else {
+      bodyMat = o.material; bodyMat.emissive = new T.Color(0xff2200); bodyMat.emissiveIntensity = 0;
+      if (bodyMat.map && !opts.red) {
+        const k = opts.uniform !== undefined ? opts.uniform : opts.isPlayerLook ? 0 : pick(BOT_UNIFORMS);
+        try { bodyMat.map = uniformTex(bodyMat.map, k % UNIFORMS.length); bodyMat.color.setRGB(1, 1, 1).multiplyScalar(opts.isPlayerLook ? 1 : rand(0.9, 1)); }
+        catch (er) { bodyMat.color.copy(tint); }
+      } else bodyMat.color.copy(tint);
+    }
   });
   const sc = opts.isPlayerLook ? 1 : rand(0.96, 1.04);
   model.scale.setScalar(sc);

@@ -99,7 +99,7 @@ function drawHUD() {
     ctx.restore();
   } else if (fpMode && player.ads && player.scope === 1) {
     ctx.fillStyle = '#ff3030'; circle(W / 2, H / 2, 2.4); ctx.fill();
-    ctx.strokeStyle = 'rgba(30,30,30,0.85)'; ctx.lineWidth = 10; circle(W / 2, H / 2, Math.min(W, H) * 0.2); ctx.stroke();
+    if (!VM.group.visible) { ctx.strokeStyle = 'rgba(30,30,30,0.85)'; ctx.lineWidth = 10; circle(W / 2, H / 2, Math.min(W, H) * 0.2); ctx.stroke(); }
   }
   if (f.alive && outsideZone(f)) { ctx.fillStyle = 'rgba(90,50,220,0.16)'; ctx.fillRect(0, 0, W, H); }
   if (dmgFlash > 0 && player.alive) {

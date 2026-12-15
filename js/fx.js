@@ -13,7 +13,9 @@ const spCol = new Float32Array(MAX_SP * 3);
 const spGeo = new T.BufferGeometry();
 spGeo.setAttribute('position', new T.BufferAttribute(spPos, 3));
 spGeo.setAttribute('color', new T.BufferAttribute(spCol, 3));
-const sparks = new T.Points(spGeo, new T.PointsMaterial({ size: 0.1, vertexColors: true }));
+// round soft dots instead of hard squares (they used to fill the screen as white blocks right in front of the camera)
+const dotTex = canvasTex(32, (g, s) => { const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.5, 'rgba(255,255,255,0.9)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, s, s); });
+const sparks = new T.Points(spGeo, new T.PointsMaterial({ size: 0.06, vertexColors: true, map: dotTex, transparent: true, alphaTest: 0.05, depthWrite: false }));
 sparks.frustumCulled = false;
 scene.add(sparks);
 const smokePos = new Float32Array(200 * 3);
@@ -30,6 +32,15 @@ let flashIdx = 0;
 function flash(x, h, y) {
   const f = flashes[flashIdx++ % flashes.length];
   f.s.position.set(x, h, y); f.s.visible = true; f.t = 0.05;
+}
+// spent brass flicked out to the right of the gun
+function ejectShell(e, D) {
+  if (D.kind === 'shotgun' && Math.random() < 0.5) return;
+  if (d2(e.x, e.y, camera.position.x, camera.position.z) > 40 * 40) return;
+  const fx = Math.cos(e.angle), fy = Math.sin(e.angle), rx = -fy, ry = fx;
+  const h = gH(e) + (e.posture === 'prone' ? 0.3 : e.posture === 'crouch' ? 0.95 : 1.33);
+  const sp = rand(1.6, 2.6);
+  particles.push({ x: e.x + fx * 0.25 + rx * 0.12, y: e.y + fy * 0.25 + ry * 0.12, h, vx: rx * sp - fx * 0.4 + rand(-0.3, 0.3), vy: ry * sp - fy * 0.4 + rand(-0.3, 0.3), vh: rand(1.2, 2.2), life: 0.9, r: 0.95, g: 0.72, b: 0.3 });
 }
 function addSpark(x, y, h, r, g, b, n, life, spd) {
   spd = spd || 3;
@@ -152,6 +163,7 @@ function initAudio() {
     noiseBuf = actx.createBuffer(1, actx.sampleRate * 1.0, actx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    warmGuns();
   } catch (e) { actx = null; }
 }
 // stereo pan + distance volume relative to the camera
@@ -211,39 +223,98 @@ function reverbIn() {
   const wg = actx.createGain(); wg.gain.value = 0.55; REV.connect(wg); wg.connect(AOUT);
   return REV;
 }
-// crack = bright transient, body = filtered noise sweep, thump = pitch-dropping sine, tail = reverb send
+// ---- gunshots: each weapon is synthesised once into a stereo sample (near and far versions) ----
+// near: hard muzzle blast (saturated), chest-thump boom, action clack, then an outdoor rolling echo with
+// slapbacks off hills and buildings. far: the high end is gone, supersonic rifles keep a sharp crack that
+// arrives before the dull boom, and the echo dominates.
 const GUNS = {
-  p9:  { crack: 2600, body: 1900, dur: 0.16, thump: [200, 75], low: 0.55, amp: 0.75, tail: 0.30 },
-  smg: { crack: 3200, body: 2300, dur: 0.12, thump: [230, 95], low: 0.40, amp: 0.62, tail: 0.22 },
-  sg:  { crack: 1500, body: 1100, dur: 0.34, thump: [130, 38], low: 1.10, amp: 1.05, tail: 0.55 },
-  ar5: { crack: 2900, body: 1800, dur: 0.20, thump: [165, 58], low: 0.75, amp: 0.85, tail: 0.38 },
-  rk7: { crack: 2200, body: 1400, dur: 0.24, thump: [140, 48], low: 0.95, amp: 0.95, tail: 0.42 },
-  dmr: { crack: 2400, body: 1250, dur: 0.30, thump: [120, 42], low: 1.00, amp: 1.0, tail: 0.50 },
-  sr:  { crack: 2000, body: 900,  dur: 0.55, thump: [95, 30],  low: 1.25, amp: 1.2, tail: 0.75 },
+  //       blast decay s, brightness Hz, boom Hz, boom decay, drive, mech clack, tail s, echo amount, supersonic, loud
+  p9:  { bd: 0.010, br: 5200, bh: 95,  bdc: 0.060, dr: 2.2, mech: 0.22, tail: 1.0, echo: 0.42, sup: 0,   amp: 0.78 },
+  smg: { bd: 0.008, br: 6000, bh: 110, bdc: 0.045, dr: 2.0, mech: 0.28, tail: 0.9, echo: 0.36, sup: 0,   amp: 0.70 },
+  sg:  { bd: 0.020, br: 3000, bh: 62,  bdc: 0.140, dr: 3.0, mech: 0.18, tail: 1.8, echo: 0.62, sup: 0,   amp: 1.05 },
+  ar5: { bd: 0.011, br: 6800, bh: 82,  bdc: 0.080, dr: 2.8, mech: 0.26, tail: 1.6, echo: 0.55, sup: 1,   amp: 0.92 },
+  rk7: { bd: 0.014, br: 4800, bh: 70,  bdc: 0.100, dr: 3.2, mech: 0.24, tail: 1.8, echo: 0.60, sup: 1,   amp: 1.0 },
+  dmr: { bd: 0.015, br: 5600, bh: 66,  bdc: 0.120, dr: 3.0, mech: 0.20, tail: 2.1, echo: 0.68, sup: 1,   amp: 1.02 },
+  sr:  { bd: 0.022, br: 4600, bh: 52,  bdc: 0.180, dr: 3.6, mech: 0.16, tail: 2.6, echo: 0.80, sup: 1.3, amp: 1.15 },
 };
+const GUN_BUF = {};
+function synthGun(G, far) {
+  const sr = actx.sampleRate, len = Math.floor((G.tail + 0.25) * sr);
+  const buf = actx.createBuffer(2, len, sr);
+  const L = buf.getChannelData(0), R = buf.getChannelData(1);
+  const dry = new Float32Array(Math.floor(0.35 * sr));
+  const op = (fc) => 1 - Math.exp(-2 * Math.PI * fc / sr);
+  // dry shot (mono)
+  let lp1 = 0, lp2 = 0, ph = 0, hp = 0, hpx = 0;
+  const aB = op(far ? 900 : G.br), aB2 = op(far ? 500 : G.br * 0.35);
+  const delay = far ? Math.floor(rand(0.05, 0.12) * sr * (G.sup ? 1 : 0)) : 0;   // supersonic crack outruns the boom
+  for (let i = 0; i < dry.length; i++) {
+    const t = i / sr, tb = (i - delay) / sr;
+    let x = 0, y0 = 0;
+    if (tb >= 0) {
+      const n = Math.random() * 2 - 1;
+      const env = tb < 0.0004 ? tb / 0.0004 : Math.exp(-(tb - 0.0004) / G.bd) + 0.22 * Math.exp(-tb / (G.bd * 5));
+      lp1 += aB * (n - lp1); lp2 += aB2 * (lp1 - lp2);
+      x += (lp1 * 0.75 + lp2 * 0.9) * env * 1.6;
+      const f = G.bh * (1 + 1.8 * Math.exp(-tb / 0.008));
+      ph += 2 * Math.PI * f / sr;
+      const benv = (tb < 0.0015 ? tb / 0.0015 : 1) * Math.exp(-tb / G.bdc);
+      y0 += Math.sin(ph) * benv * (far ? 0.75 : 0.42);
+      // action: bolt/slide clack ~25-60 ms after the shot (only audible close)
+      if (!far && G.mech) {
+        const tm = tb - 0.028 - G.bd;
+        if (tm > 0 && tm < 0.06) { const e2 = Math.exp(-tm / 0.006); y0 += (Math.sin(tm * 2 * Math.PI * 2900) * 0.6 + Math.sin(tm * 2 * Math.PI * 4700) * 0.4 + n * 0.5) * e2 * G.mech * 0.5; }
+      }
+    }
+    if (far && G.sup) {   // sharp N-wave crack
+      const n = Math.random() * 2 - 1; hp = 0.85 * (hp + n - hpx); hpx = n;
+      if (t < 0.004) x += hp * (t < 0.0003 ? t / 0.0003 : Math.exp(-(t - 0.0003) / 0.0012)) * 1.4 * G.sup;
+    }
+    dry[i] = Math.tanh(x * G.dr) / Math.tanh(G.dr) + y0;
+  }
+  // place dry + echoes; tail noise decorrelated per side
+  const echoes = far ? [[0.11, 0.5], [0.24, 0.42], [0.42, 0.33], [0.7, 0.24], [1.05, 0.15]] : [[0.085, 0.32], [0.19, 0.28], [0.36, 0.22], [0.62, 0.16], [0.95, 0.1]];
+  for (let c = 0; c < 2; c++) {
+    const D = c ? R : L;
+    for (let i = 0; i < dry.length; i++) D[i] += dry[i] * (far ? 0.75 : 1);
+    for (const [dt0, g0] of echoes) {
+      const off = Math.floor((dt0 + rand(-0.02, 0.03)) * sr), g = g0 * G.echo * rand(0.7, 1.15) * (far ? 1.6 : 1.3);
+      const ae = op(lerp(1800, 600, dt0));
+      let y = 0;
+      for (let i = 0; i < dry.length && off + i < len; i++) { y += ae * (dry[i] - y); D[off + i] += y * g; }
+    }
+    // diffuse roll: lowpassed noise, cutoff sliding down as it dies away
+    let y = 0, y2 = 0;
+    const amt = G.echo * (far ? 0.8 : 0.5), td = G.tail * 0.36;
+    for (let i = Math.floor(0.01 * sr); i < len; i++) {
+      const t = i / sr, env = (t < 0.05 ? t / 0.05 : 1) * Math.exp(-t / td);
+      const a1 = op(lerp(1400, 250, Math.min(1, t / G.tail)));
+      y += a1 * ((Math.random() * 2 - 1) - y); y2 += a1 * (y - y2);
+      D[i] += y2 * env * amt * 2.2;
+    }
+  }
+  let pk = 0; for (let i = 0; i < len; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
+  const k = 0.95 / (pk || 1); for (let i = 0; i < len; i++) { L[i] *= k; R[i] *= k; }
+  return buf;
+}
+function gunBuf(wid, far) {
+  const k = wid + (far ? '_f' : '_n');
+  if (!GUN_BUF[k]) GUN_BUF[k] = [synthGun(GUNS[wid] || GUNS.p9, far), synthGun(GUNS[wid] || GUNS.p9, far)];   // two takes so repeats don't sound identical
+  const arr = GUN_BUF[k]; return arr[(Math.random() * arr.length) | 0];
+}
+// build the samples a few at a time after audio starts, so the first shot doesn't stall the frame
+function warmGuns() { const ids = Object.keys(GUNS); let i = 0; const step = () => { if (i >= ids.length * 2) return; gunBuf(ids[i >> 1], i & 1); i++; setTimeout(step, 60); }; setTimeout(step, 400); }
 function noiseSrc(t, rate) { const s = actx.createBufferSource(); s.buffer = noiseBuf; s.playbackRate.value = rate || 1; s.start(t, rand(0, 0.7)); return s; }
-function gunShot(wid, vol, d, pan) {
-  const G = GUNS[wid] || GUNS.p9, t = actx.currentTime, far = clamp(d / 260, 0, 1), j = rand(0.93, 1.07);
-  const bus = actx.createGain(); bus.gain.value = vol * G.amp * 0.4;
-  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = lerp(15000, 1100, far);
-  bus.connect(lp);
-  if (pan && actx.createStereoPanner) { const pn = actx.createStereoPanner(); pn.pan.value = pan; lp.connect(pn); pn.connect(AOUT); } else lp.connect(AOUT);
-  const send = actx.createGain(); send.gain.value = G.tail * (0.45 + far * 0.9); lp.connect(send); send.connect(reverbIn());
-  // crack
-  { const s = noiseSrc(t, rand(0.9, 1.2)), f = actx.createBiquadFilter(), g = actx.createGain();
-    f.type = 'bandpass'; f.frequency.value = G.crack * j; f.Q.value = 0.8; s.connect(f); f.connect(g); g.connect(bus);
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1.0, t + 0.0015); g.gain.exponentialRampToValueAtTime(0.001, t + 0.035); s.stop(t + 0.05); }
-  // body
-  { const s = noiseSrc(t, rand(0.8, 1.1)), f = actx.createBiquadFilter(), g = actx.createGain();
-    f.type = 'lowpass'; f.frequency.setValueAtTime(G.body * 1.5 * j, t); f.frequency.exponentialRampToValueAtTime(G.body * 0.3, t + G.dur); f.Q.value = 0.9;
-    s.connect(f); f.connect(g); g.connect(bus);
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.9, t + 0.003); g.gain.exponentialRampToValueAtTime(0.001, t + G.dur); s.stop(t + G.dur + 0.02); }
-  // thump
-  { const o = actx.createOscillator(), g = actx.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(G.thump[0] * j, t); o.frequency.exponentialRampToValueAtTime(G.thump[1], t + 0.1);
-    o.connect(g); g.connect(bus);
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(G.low, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12 + G.dur * 0.5);
-    o.start(t); o.stop(t + 0.2 + G.dur * 0.5); }
+function gunShot(wid, vol, d, pan, own) {
+  const G = GUNS[wid] || GUNS.p9, t = actx.currentTime, far = clamp((d - 25) / 220, 0, 1);
+  const out = actx.createGain(); out.gain.value = 1;
+  const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = lerp(16000, 2500, far); lp.connect(out);
+  if (pan && actx.createStereoPanner) { const pn = actx.createStereoPanner(); pn.pan.value = pan; out.connect(pn); pn.connect(AOUT); } else out.connect(AOUT);
+  const rate = rand(0.96, 1.04);
+  const play = (b, g) => { if (g < 0.01) return; const s = actx.createBufferSource(); s.buffer = b; s.playbackRate.value = rate; const gg = actx.createGain(); gg.gain.value = g; s.connect(gg); gg.connect(lp); s.start(t); };
+  const base = vol * G.amp * (own ? 0.62 : 0.55);
+  play(gunBuf(wid, false), base * (1 - far));
+  play(gunBuf(wid, true), base * far * 1.15);
 }
 // small mechanical click: bandpassed noise plus a knock
 function click(t, freq, amp, dur, knock) {
@@ -276,7 +347,7 @@ function sfx(type, x, y, wid) {
   if (type === 'shot') {
     let pan = 0;
     if (x !== undefined && dist > 2) { const a = Math.atan2(y - camera.position.z, x - camera.position.x); pan = clamp(Math.sin(a - listener.angle), -1, 1) * 0.8; }
-    gunShot(wid, vol, dist, pan); return;
+    gunShot(wid, vol, dist, pan, dist < 2); return;
   }
   if (type === 'reload') { reloadSound(wid, vol); return; }
   if (type === 'hit') {

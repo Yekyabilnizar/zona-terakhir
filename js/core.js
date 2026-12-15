@@ -89,6 +89,13 @@ const HEALS = {
 };
 const ARMOR_RED = { 1: 0.3, 2: 0.4, 3: 0.55 };
 const ARMOR_DUR = { 1: 80, 2: 150, 3: 230 };
+// match modes: bot count multiplier and zone speed (time runs this many times faster)
+const MODES = {
+  klasik: { id: 'klasik', name: 'Klasik', botMul: 1, zoneSpeed: 1, txt: 'Solo · Pulau Berbukit · semua senjata' },
+  cepat:  { id: 'cepat', name: 'Cepat', botMul: 0.5, zoneSpeed: 1.8, txt: 'Separuh bot · zona menyusut hampir 2x lebih cepat' },
+  sniper: { id: 'sniper', name: 'Sniper', botMul: 0.7, zoneSpeed: 1.15, txt: 'Hanya pistol, DMR dan sniper · banyak scope jauh' },
+};
+let MODE = MODES.klasik;
 const DIFFS = {
   easy:   { bots: 34, aimErr: 0.10,  react: 1.25, detect: 42, turn: 3.5, dmgMul: 0.55, name: 'Mudah' },
   normal: { bots: 48, aimErr: 0.07,  react: 0.9,  detect: 58, turn: 5,   dmgMul: 0.7,  name: 'Normal' },
