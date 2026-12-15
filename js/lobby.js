@@ -17,12 +17,30 @@ function applyGfx() {
   gfxDpr = q === 'low' ? 1 : q === 'mid' ? 1.5 : q === 'high' ? 2 : 3;
   autoScale = 1;
   resize();
+  loadHDTextures();
   const sh = q !== 'low';
   if (renderer.shadowMap.enabled !== sh) {
     renderer.shadowMap.enabled = sh;
     const upd = (o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); };
     scene.traverse(upd); lobbyScene.traverse(upd);
   }
+}
+// ---------- HD surface textures (assets/tex): 1024 px on phones, 2048 px on PC or Ultra; normal maps where the GPU allows ----------
+let hdSet = null;
+function loadHDTextures() {
+  const set = !MOBILE || opts.gfx === 'ultra' ? 'hd/' : '';
+  if (hdSet === set) return;
+  hdSet = set;
+  const load = (name, apply) => { const img = new Image(); img.onload = () => apply(img); img.src = 'assets/tex/' + set + name + '.jpg'; };
+  const swap = (tex) => (img) => { tex.image = img; tex.needsUpdate = true; };
+  for (const k of ['grass', 'asphalt', 'wall', 'brick', 'floor', 'roof', 'crate', 'leaves']) load(k, swap(TEX[k]));
+  const useNormals = opts.gfx !== 'low' && (!MOBILE || opts.gfx === 'ultra');
+  const nmap = (name, from, mats, k) => load(name, (img) => {
+    const t = new T.Texture(img); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.copy(from.repeat); t.anisotropy = from.anisotropy; t.needsUpdate = true;
+    for (const m of mats) { m.normalMap = useNormals ? t : null; m.normalScale.set(k, k); m.needsUpdate = true; }
+  });
+  nmap('grass_n', TEX.grass, [ground.material], 0.6);
+  nmap('asphalt_n', TEX.asphalt, [MAT.road], 0.5);
 }
 function applyVolume() { if (typeof AOUT !== 'undefined' && AOUT) AOUT.gain.value = opts.vol / 100; }
 

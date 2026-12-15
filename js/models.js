@@ -86,15 +86,15 @@ function mergeByMaterial(g) {
 }
 // bake the static meshes of a model into one mesh per material, in place (far fewer draw calls).
 // Subtrees for which isDynamic(node) is true keep moving on their own and are baked separately.
-function bakeStatic(root, isDynamic) {
+function bakeStatic(root, isDynamic, tileFn) {
   root.updateMatrixWorld(true);
   const inv = new T.Matrix4().copy(root.matrixWorld).invert(), mtx = new T.Matrix4();
   const buckets = new Map(), done = [];  // done = meshes that were baked and must go
   const visit = (o) => {
     for (const c of o.children) {
-      if (isDynamic && isDynamic(c)) { bakeStatic(c, isDynamic); continue; }
+      if (isDynamic && isDynamic(c)) { bakeStatic(c, isDynamic, tileFn); continue; }
       if (c.isMesh && !c.isSkinnedMesh && !c.isInstancedMesh && !Array.isArray(c.material) && c.visible && !c.children.length && !c.geometry.attributes.color && !c.userData.keep) {
-        const key = c.material.uuid + (c.castShadow ? '1' : '0') + (c.renderOrder || 0);
+        const key = c.material.uuid + (c.castShadow ? '1' : '0') + (c.renderOrder || 0) + (tileFn ? tileFn(c) : '');
         if (!buckets.has(key)) buckets.set(key, { mat: c.material, cast: c.castShadow, recv: c.receiveShadow, order: c.renderOrder, list: [], meshes: [] });
         mtx.multiplyMatrices(inv, c.matrixWorld);
         buckets.get(key).list.push({ geo: c.geometry, m: mtx.clone() });

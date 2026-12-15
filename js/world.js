@@ -1065,4 +1065,55 @@ function buildWorldMeshes() {
     }
     instanced(WG.flower, std({ color: 0xffffff, roughness: 0.8 }), flowers, (f, d) => { d.position.set(f.x, hAt(f.x, f.y) + 0.3, f.y); return f.c; }, false);
   }
+  optimiseWorld();
 }
+// ---------- draw-call and distance optimisation for the static world ----------
+// 1) loose static meshes (station parts, rails, signs, kerbs...) are merged per material per map tile
+// 2) every world mesh gets a draw distance from its size, so small things stop drawing where they'd be specks
+// 3) tree crowns switch to a low-poly version in distant tiles
+const _ws = new T.Sphere(), _wsv = new T.Vector3();
+let worldCull = [];
+function optimiseWorld() {
+  const dyn = new Set([...(typeof turbines !== 'undefined' ? turbines : []), zipTrolley].filter(Boolean));
+  bakeStatic(worldGroup, (c) => dyn.has(c), (c) => {
+    if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere();
+    _wsv.copy(c.geometry.boundingSphere.center).applyMatrix4(c.matrixWorld);
+    return ':' + Math.floor(_wsv.x / INST_TILE) + ',' + Math.floor(_wsv.z / INST_TILE);
+  });
+  worldGroup.updateMatrixWorld(true);
+  worldCull = [];
+  worldGroup.traverse((o) => {
+    if (!o.isMesh || dyn.has(o) || (o.parent && dyn.has(o.parent))) return;
+    let sph;
+    if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); sph = o.boundingSphere.clone(); }
+    else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); sph = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld); }
+    // size of one piece: instance scale x geometry radius, or the whole mesh for merged ones
+    let piece = sph.radius;
+    if (o.isInstancedMesh) {
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      let sc = 0; const m = new T.Matrix4(), v = new T.Vector3();
+      const n = Math.min(o.count, 16); for (let i = 0; i < n; i++) { o.getMatrixAt(i, m); v.setFromMatrixScale(m); sc += Math.max(v.x, v.y, v.z); }
+      piece = o.geometry.boundingSphere.radius * sc / n;
+    }
+    if (sph.radius > INST_TILE * 0.9 && !o.isInstancedMesh) piece = Math.max(piece, 30);   // long ribbons (roads) stay
+    const maxD = piece < 0.4 ? 110 : piece < 1.2 ? 200 : piece < 3 ? 340 : piece < 8 ? 560 : 1e9;
+    const e = { o, c: sph.center, r: sph.radius, maxD };
+    if (o.isInstancedMesh && (o.geometry === GEO.crown || o.geometry === GEO.pine)) { e.hi = o.geometry; e.lo = o.geometry === GEO.crown ? GEO.crownLo : GEO.pineLo; }
+    if (maxD < 1e9 || e.hi) worldCull.push(e);
+  });
+}
+let worldCullI = 0;
+function updateWorldCull(force) {
+  if (!worldCull.length) return;
+  const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+  // a slice per frame; zoomed scopes see further
+  const zoom = 72 / Math.max(10, camera.fov);
+  const n = force ? worldCull.length : Math.min(worldCull.length, 160);
+  for (let k = 0; k < n; k++) {
+    const e = worldCull[worldCullI++ % worldCull.length];
+    const d = Math.max(0, Math.hypot(e.c.x - cx, e.c.y - cy, e.c.z - cz) - e.r);
+    e.o.visible = d < e.maxD * (MOBILE ? 0.85 : 1) * zoom;
+    if (e.hi) { const g = d > (MOBILE ? 150 : 230) * zoom ? e.lo : e.hi; if (e.o.geometry !== g) e.o.geometry = g; }
+  }
+}
+

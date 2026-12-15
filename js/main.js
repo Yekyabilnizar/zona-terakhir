@@ -317,6 +317,7 @@ function loop(now) {
     } else if (state !== 'menu' && entities) {
       update(dt);
       updateCamera(dt);
+      updateWorldCull();
       syncScene(dt);
       updateViewModel(dt);
     } else {
