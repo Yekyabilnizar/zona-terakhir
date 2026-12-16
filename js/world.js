@@ -37,6 +37,10 @@ let estate = null;
 function inEstate(x, y, m) { return !!estate && x > estate.x0 - m && x < estate.x1 + m && y > estate.y0 - m && y < estate.y1 + m; }
 function baseHeight(x, y) {
   let h = lerp(ROAD_H, rawHeight(x, y), smooth01(1.2, 20, roadDist(x, y)));
+  // the central district (inside and around the inner ring boulevard) is built on level ground, so the ring and the
+  // streets around the towers stay flat instead of riding over every hill and building pad
+  const tr = 62 * SQK + 28;
+  h = lerp(ROAD_H, h, smooth01(tr, tr + 45, Math.hypot(x - WORLD / 2, y - WORLD / 2)));
   if (estate) h = lerp(ROAD_H, h, smooth01(0, 18, distRect(x, y, estate.x0 - 4, estate.y0 - 4, estate.x1 - estate.x0 + 8, estate.y1 - estate.y0 + 8)));   // the housing estate sits on a flat pad
   return h;
 }
