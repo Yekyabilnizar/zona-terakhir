@@ -65,7 +65,7 @@
 
 <div id="lobby" class="hidden">
   <div class="lbTop">
-    <div class="lbName"><span class="lvl" id="lbLvl">1</span><div><b id="lbPlayer">Pemain</b><small id="lbXp">0 / 100 XP</small><div class="xpbar"><i id="lbXpBar"></i></div></div></div>
+    <div class="lbName"><span class="lvl" id="lbLvl">1</span><div><b id="lbPlayer">Pemain</b><small id="lbXp">0 / 100 XP</small><div class="xpbar"><i id="lbXpBar"></i></div></div><div class="lbCoins" id="lbCoins" title="Koin: dapat dari pertandingan, misi, latihan dan hadiah login"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1.2 1.1-2 2.5-2s2.5.8 2.5 2-1.1 1.8-2.5 2.2-2.5 1-2.5 2.3 1.1 2 2.5 2 2.5-.8 2.5-2"/></svg><b id="lbCoinN">0</b></div></div>
     <div class="lbLogo"><div class="logoT">ZONA TERAKHIR</div><div class="logoS">Bertahan sampai yang terakhir</div></div>
     <div class="lbBtns">
       <button id="lbMusic" class="icoBtn" title="Musik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
@@ -95,6 +95,7 @@
     <div class="lbNav">
       <button id="lbLocker" class="lookBtn" title="Loker: seragam dan skin senjata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg><span>Loker</span></button>
       <button id="lbArsenal" class="lookBtn" title="Gudang senjata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10h15l3-2h2v4h-3l-1 2h-5l-1 4H8l1-4H4l-2-2z"/></svg><span>Senjata</span></button>
+      <button id="lbTrain" class="lookBtn" title="Latihan menembak"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg><span>Latihan</span></button>
       <button id="lbCareer" class="lookBtn" title="Karier: riwayat dan pencapaian"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span>Karier</span></button>
     </div>
     <div class="card">
@@ -121,7 +122,7 @@
     <div class="pHead"><h2>Loker</h2><button class="pClose" data-close="locker" aria-label="Tutup">✕</button></div>
     <div class="tabs" id="lkTabs"><button data-tab="uni" class="active">Seragam</button><button data-tab="skin">Skin senjata</button></div>
     <div class="grid" id="lkGrid"></div>
-    <div class="tiny" id="lkNote">Buka seragam dan skin baru dengan naik level.</div>
+    <div class="tiny" id="lkNote">Buka seragam dan skin baru dengan naik level, atau beli langsung dengan koin.</div>
   </div>
 </div>
 <div id="arsenal" class="overlay hidden">
@@ -166,6 +167,9 @@
     <div class="row"><span>Kualitas grafis</span>
       <div class="seg" id="oGfx"><button data-v="low">Rendah</button><button data-v="mid">Sedang</button><button data-v="high">Tinggi</button><button data-v="ultra">Ultra</button></div>
     </div>
+    <div class="row"><span>Tampilkan FPS</span>
+      <div class="seg" id="oFps"><button data-v="0">Mati</button><button data-v="1">Nyala</button></div>
+    </div>
     <div class="row"><span>Tombol HP</span><button id="oLayout">Atur posisi tombol</button></div>
     <div class="row"><span>Ukuran semua tombol</span><input type="range" id="oBtnSize" min="0.7" max="1.4" step="0.05"><em id="oBtnSizeV"></em></div>
     <div class="row"><span>Transparansi tombol</span><input type="range" id="oBtnAlpha" min="0.3" max="1" step="0.05"><em id="oBtnAlphaV"></em></div>
@@ -189,6 +193,9 @@
 </div>
 
 <button id="tOpt" class="hidden" title="Opsi (O)" aria-label="Opsi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+
+<div id="fpsBox" class="hidden"></div>
+<div id="trainBox" class="hidden"><div><span>WAKTU</span><b id="trTime">1:30</b></div><div><span>SKOR</span><b id="trScore">0</b></div><div><span>KENA</span><b id="trHits">0</b></div><div><span>AKURASI</span><b id="trAcc">-</b></div></div>
 
 <div id="end" class="overlay hidden">
   <div class="panel">
@@ -229,6 +236,7 @@
 <script src="js/drop.js"></script>
 <script src="js/aim.js"></script>
 <script src="js/main.js"></script>
+<script src="js/training.js"></script>
 <script src="js/pwa.js"></script>
 </body>
 </html>

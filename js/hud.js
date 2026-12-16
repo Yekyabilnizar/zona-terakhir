@@ -119,14 +119,15 @@ function drawHUD() {
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
   roundRect(10, 10, 132, 46, 6); ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = font(15, true);
-  ctx.fillText(`${alive} hidup`, 20, 24);
+  ctx.fillText(training ? 'Latihan' : `${alive} hidup`, 20, 24);
   ctx.font = font(12);
   ctx.fillStyle = '#f2c14e';
-  ctx.fillText(`${player.kills} eliminasi`, 20, 43);
+  ctx.fillText(training ? `${training.kills} sasaran jatuh` : `${player.kills} eliminasi`, 20, 43);
   let zt;
   if (zone.stage === 'wait') zt = `Zona menyusut ${Math.floor(zone.t / 60)}:${String(Math.ceil(zone.t) % 60).padStart(2, '0')}`;
   else if (zone.stage === 'shrink') zt = `Zona menyusut... ${Math.ceil(zone.t)} d`;
   else zt = 'Zona terakhir';
+  if (training) zt = `Rekor: ${profile.trainBest}`;
   ctx.fillStyle = 'rgba(0,0,0,0.4)'; roundRect(10, 60, 170, 22, 6); ctx.fill();
   ctx.fillStyle = zone.stage === 'shrink' ? '#c9b8ff' : '#fff'; ctx.font = font(12);
   ctx.fillText(zt, 20, 71);

@@ -220,6 +220,7 @@ function newWorld() {
   initTrain();
 }
 function startGame() {
+  lastTraining = false; training = null; $('#trainBox').classList.add('hidden'); $('#againBtn').textContent = 'MAIN LAGI';
   MUSIC.stop();
   initAudio();
   if (actx && actx.state === 'suspended') actx.resume();
@@ -252,14 +253,14 @@ function showEnd(win) {
   state = win ? 'won' : 'lost';
   const rank = win ? 1 : playerRank;
   const xp = recordMatch(win, rank, player.kills);
-  profileAfterMatch({ win, rank, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, time: gameTime - (player.landT || 0) });
+  const coins = profileAfterMatch({ win, rank, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, time: gameTime - (player.landT || 0) });
   const fin = missionsAfterMatch({ win, rank, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, loot: player.lootCount, time: gameTime - (player.landT || 0) });
   const mins = Math.floor(gameTime / 60), secs = Math.floor(gameTime % 60).toString().padStart(2, '0');
   $('#endTitle').textContent = win ? 'JUARA #1!' : `PERINGKAT #${playerRank}`;
   $('#endTitle').style.color = win ? '#f2c14e' : '#ff7a6b';
   $('#endStats').innerHTML = (win ? 'Kamu yang terakhir bertahan di pulau.' : 'Kamu tersingkir. Coba lagi!') +
     `<div class="endGrid"><div><b>#${rank}</b><span>Peringkat</span></div><div><b>${player.kills}</b><span>Eliminasi</span></div><div><b>${player.heads}</b><span>Headshot</span></div><div><b>${mins}:${secs}</b><span>Waktu</span></div></div>` +
-    `<div class="endXp">+${xp + fin.reduce((a, q) => a + q.xp, 0)} XP</div>` +
+    `<div class="endXp">+${xp + fin.reduce((a, q) => a + q.xp, 0)} XP · +${coins + fin.reduce((a, q) => a + q.coins, 0)} koin</div>` +
     (fin.length ? `<div class="endMs">${fin.map((q) => `<div>✔ Misi selesai: ${q.text} <em>+${q.xp} XP</em></div>`).join('')}</div>` : '');
   $('#end').classList.remove('hidden');
   $('#touchUI').classList.add('hidden');
@@ -271,7 +272,8 @@ function showEnd(win) {
 function update(dt) {
   gameTime += dt;
   sndBudget = Math.max(0, sndBudget - dt * 40);
-  if (!dropBusy()) updateZone(dt * MODE.zoneSpeed);
+  if (!dropBusy() && !training) updateZone(dt * MODE.zoneSpeed);
+  updateTraining(dt);
   updateDrop(dt);
   updateTrain(dt);
   syncZipTrolley();
@@ -280,8 +282,9 @@ function update(dt) {
   for (const l of loot) if (l.cool > 0) l.cool -= dt;
   if (player.alive && state === 'play' && !player.drop) updatePlayer(dt);
   for (const e of entities) {
+    if (e.dummy) continue;
     if (!e.alive && !e.drop && !e.vehicle) { verticalMove(e, dt); continue; }   // bodies fall to the ground / stay on their floor
-    if (!e.alive || e.drop) continue;
+    if (!e.alive || e.drop || e.dummy) continue;
     if (!e.isPlayer) updateBot(e, dt);
     updateEntity(e, dt);
   }
@@ -316,11 +319,24 @@ function adaptPerf(raw) {
   else if (avg < 0.022 && autoScale < 1) ns = Math.min(1, autoScale + 0.05);
   if (ns !== autoScale) { autoScale = ns; resize(); }
 }
+// on-screen FPS meter (Options > Tampilkan FPS): frames per second, slowest frame, render scale and draw calls
+const fpsM = { t: 0, n: 0, worst: 0 };
+function fpsMeter(raw) {
+  const box = $('#fpsBox'), on = opts.fps && (state === 'play' || state === 'lobby');
+  if (box.classList.contains('hidden') === on) box.classList.toggle('hidden', !on);
+  if (!on || raw > 1) return;
+  fpsM.t += raw; fpsM.n++; fpsM.worst = Math.max(fpsM.worst, raw);
+  if (fpsM.t < 0.5) return;
+  const fps = Math.round(fpsM.n / fpsM.t), c = fps >= 50 ? '#7fd36a' : fps >= 30 ? '#f2c14e' : '#e64a3a';
+  box.innerHTML = `<b style="color:${c}">${fps} FPS</b> · ${Math.round(fpsM.worst * 1000)} ms · ${renderer.getPixelRatio().toFixed(2)}× · ${renderer.info.render.calls} dc`;
+  fpsM.t = 0; fpsM.n = 0; fpsM.worst = 0;
+}
 function loop(now) {
   const raw = (now - last) / 1000;
   const dt = Math.min(0.05, raw);
   last = now;
   adaptPerf(raw);
+  fpsMeter(raw);
   // phones: redraw the sun's shadow map every other frame (static world shadows stay exact, moving ones trail by one frame)
   if (MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0 || state !== 'play';
   try {
@@ -590,7 +606,7 @@ for (const b of document.querySelectorAll('.diff:not(.modeSeg) button')) {
 }
 try { $('#nameInput').value = localStorage.getItem('zt_name') || 'Pemain'; } catch (e) {}
 $('#startBtn').addEventListener('click', () => { if (!opts.tutSeen) openTutorial(startGame); else startGame(); });
-$('#againBtn').addEventListener('click', startGame);
+$('#againBtn').addEventListener('click', () => (lastTraining ? startTraining() : startGame()));
 $('#menuBtn').addEventListener('click', enterLobby);
 
 // world behind the menu

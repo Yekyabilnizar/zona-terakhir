@@ -411,3 +411,21 @@ body.driving #touchUI #tCar { right: 24px; bottom: auto; top: 150px; }
   .lbNav .lookBtn { height: 32px; font-size: 12px; }
   .modeSeg button { padding: 6px 2px; }
 }
+
+/* FPS meter */
+#fpsBox { position: fixed; left: 10px; top: 88px; z-index: 6; font: 600 11px/1 system-ui, sans-serif; color: #e8ece6; background: rgba(10,14,12,0.6); padding: 5px 8px; border-radius: 6px; pointer-events: none; white-space: nowrap; }
+
+/* coins */
+.lbCoins { display: flex; align-items: center; gap: 6px; background: rgba(12,18,15,0.72); border: 1px solid rgba(242,193,78,0.45); border-radius: 999px; padding: 5px 12px 5px 7px; color: #f2c14e; font-weight: 800; font-size: 15px; align-self: center; }
+.lbCoins svg { width: 20px; height: 20px; fill: rgba(242,193,78,0.25); stroke: #f2c14e; stroke-width: 1.8; stroke-linecap: round; }
+.lkItem .buy { color: #f2c14e; font-weight: 700; }
+.streak { display: flex; gap: 4px; margin: 6px 0 2px; }
+.streak i { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); }
+.streak i.on { background: #f2c14e; }
+.streak i.next { background: rgba(242,193,78,0.5); }
+/* training HUD */
+#trainBox { position: fixed; top: 44px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; pointer-events: none; }
+#trainBox > div { background: rgba(10,14,12,0.68); border-radius: 8px; padding: 5px 12px; text-align: center; min-width: 64px; }
+#trainBox span { display: block; font: 700 9px/1.2 system-ui, sans-serif; letter-spacing: 0.08em; color: #aab4aa; }
+#trainBox b { font: 800 17px/1.2 system-ui, sans-serif; color: #f4f2ea; }
+@media (max-height: 460px) { #trainBox { top: 40px; } #trainBox > div { padding: 3px 8px; min-width: 50px; } #trainBox b { font-size: 14px; } .lbCoins { font-size: 13px; padding: 3px 9px 3px 5px; } }

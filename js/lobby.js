@@ -6,7 +6,7 @@ const store = {
 };
 
 // ---------- options ----------
-const OPT_DEF = { aim: MOBILE ? 'high' : 'low', sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: 'high', btnSize: 1, btnAlpha: 0.9, layout: {} };
+const OPT_DEF = { aim: MOBILE ? 'high' : 'low', sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: 'high', btnSize: 1, btnAlpha: 0.9, layout: {}, fps: false };
 let opts = Object.assign({}, OPT_DEF, store.get('zt_opts', {}));
 // one-time move to the sharper phone default (older builds saved 'mid', which rendered at about 40% of the screen's pixels)
 if (opts.gfxV !== 2) { if (MOBILE && opts.gfx === 'mid') opts.gfx = 'high'; opts.gfxV = 2; }
@@ -160,6 +160,7 @@ function syncOptUI() {
   set('oBtnAlpha', opts.btnAlpha, Math.round(opts.btnAlpha * 100) + '%');
   document.querySelectorAll('#oGfx button').forEach((b) => b.classList.toggle('active', b.dataset.v === opts.gfx));
   document.querySelectorAll('#oAim button').forEach((b) => b.classList.toggle('active', b.dataset.v === opts.aim));
+  document.querySelectorAll('#oFps button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === !!opts.fps));
 }
 function openOptions() {
   syncOptUI();
@@ -182,6 +183,7 @@ for (const [id, key] of [['oSens', 'sens'], ['oAds', 'ads'], ['oVol', 'vol'], ['
 }
 document.querySelectorAll('#oGfx button').forEach((b) => b.addEventListener('click', () => { opts.gfx = b.dataset.v; applyGfx(); syncOptUI(); saveOpts(); }));
 document.querySelectorAll('#oAim button').forEach((b) => b.addEventListener('click', () => { opts.aim = b.dataset.v; syncOptUI(); saveOpts(); }));
+document.querySelectorAll('#oFps button').forEach((b) => b.addEventListener('click', () => { opts.fps = b.dataset.v === '1'; syncOptUI(); saveOpts(); }));
 $('#oLayout').addEventListener('click', openLayoutEditor);
 $('#oClose').addEventListener('click', closeOptions);
 $('#tOpt').addEventListener('click', openOptions);
@@ -192,6 +194,7 @@ $('#oQuit').addEventListener('click', () => {
   if (state === 'play') {
     const alive = entities.filter((e) => e.alive).length;
     recordMatch(false, alive, player.kills);
+    if (typeof training !== 'undefined' && training) { endTraining(true); return; }
     profileAfterMatch({ win: false, rank: alive, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, time: gameTime - (player.landT || 0) });
     stopEngine();
     enterLobby();
@@ -226,6 +229,7 @@ function refreshLobbyUI() {
   $('#lbBots').textContent = `${Math.round(DIFFS[selectedDiff].bots * MODE.botMul)} bot + kamu`;
   if (typeof renderMissions === 'function') renderMissions();
   $('#lbMusic').classList.toggle('off', !opts.musicOn);
+  if (typeof profile !== 'undefined') $('#lbCoinN').textContent = profile.coins.toLocaleString('id-ID');
 }
 function playerName() { return ($('#nameInput').value || 'Pemain').trim().slice(0, 14) || 'Pemain'; }
 

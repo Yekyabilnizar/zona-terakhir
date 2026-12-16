@@ -41,7 +41,7 @@ function missionsAfterMatch(r) {
     const def = MISSION_POOL.find((d) => d.id === q.id);
     const v = vals[def.key] || 0;
     q.prog = def.sum ? q.prog + v : Math.max(q.prog, v);
-    if (q.prog >= q.goal) { q.prog = q.goal; q.done = true; finished.push({ text: def.txt(q.goal), xp: q.xp }); stats.xp += q.xp; }
+    if (q.prog >= q.goal) { q.prog = q.goal; q.done = true; finished.push({ text: def.txt(q.goal), xp: q.xp, coins: Math.round(q.xp / 2) }); stats.xp += q.xp; if (typeof addCoins === 'function') addCoins(q.xp / 2); }
   }
   store.set('zt_missions', missions); store.set('zt_stats', stats);
   return finished;
@@ -54,16 +54,28 @@ function renderMissions() {
     const def = MISSION_POOL.find((d) => d.id === q.id);
     const pct = Math.min(100, q.prog / q.goal * 100);
     const shown = def.key === 'time' ? `${Math.floor(q.prog / 60)}/${q.goal / 60} mnt` : `${q.prog}/${q.goal}`;
-    return `<div class="ms${q.done ? ' done' : ''}"><div class="msT"><span>${def.txt(q.goal)}</span><em>${q.done ? 'Selesai' : '+' + q.xp + ' XP'}</em></div><div class="msBar"><i style="width:${pct}%"></i></div><small>${shown}</small></div>`;
+    return `<div class="ms${q.done ? ' done' : ''}"><div class="msT"><span>${def.txt(q.goal)}</span><em>${q.done ? 'Selesai' : '+' + q.xp + ' XP · ' + Math.round(q.xp / 2) + ' koin'}</em></div><div class="msBar"><i style="width:${pct}%"></i></div><small>${shown}</small></div>`;
   }).join('');
-  const b = $('#lbBonus');
-  b.disabled = missions.bonus;
-  b.querySelector('span').textContent = missions.bonus ? 'Hadiah harian sudah diambil' : 'Ambil hadiah harian (+50 XP)';
+  const b = $('#lbBonus'), st = streakState();
+  b.disabled = st.claimed;
+  b.querySelector('span').innerHTML = (st.claimed ? `Hadiah hari ke-${st.n} sudah diambil` : `Ambil hadiah hari ke-${st.n}: +${STREAK_COINS[st.n - 1]} koin`) +
+    `<div class="streak">${STREAK_COINS.map((c, i) => `<i class="${i < st.n - (st.claimed ? 0 : 1) ? 'on' : i === st.n - 1 ? 'next' : ''}"></i>`).join('')}</div>`;
+}
+// 7-day login streak: coins grow each day in a row (missing a day starts again at day 1), plus 50 XP
+const STREAK_COINS = [50, 75, 100, 125, 150, 200, 400];
+function dayBefore(key) { const [y, m, d] = key.split('-').map(Number); const t = new Date(y, m - 1, d - 1); return `${t.getFullYear()}-${t.getMonth() + 1}-${t.getDate()}`; }
+function streakState() {
+  const today = todayKey(), sk = profile.streak || { day: '', n: 0 };
+  if (sk.day === today) return { n: sk.n, claimed: true };
+  return { n: sk.day === dayBefore(today) ? sk.n % 7 + 1 : 1, claimed: false };
 }
 function claimDailyBonus() {
   missions = loadMissions();
-  if (missions.bonus) return;
+  const st = streakState();
+  if (st.claimed) return;
+  profile.streak = { day: todayKey(), n: st.n };
   missions.bonus = true; stats.xp += 50;
+  addCoins(STREAK_COINS[st.n - 1]);
   store.set('zt_missions', missions); store.set('zt_stats', stats);
   if (typeof sfx === 'function' && actx) sfx('pick');
   renderMissions(); refreshLobbyUI();

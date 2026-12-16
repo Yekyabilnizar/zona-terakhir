@@ -1,6 +1,11 @@
 'use strict';
 // ---------- profile: locker (uniform + gun skin), arsenal, career (achievements + match history), modes ----------
-const profile = Object.assign({ uniform: 0, gunSkin: 0, history: [], heads: 0, drive: 0, heals: 0, maxKills: 0, mode: 'klasik' }, store.get('zt_prof', {}));
+const profile = Object.assign({ uniform: 0, gunSkin: 0, history: [], heads: 0, drive: 0, heals: 0, maxKills: 0, mode: 'klasik',
+  coins: 0, owned: { u: [], s: [] }, streak: { day: '', n: 0 }, trainBest: 0, trainRuns: 0 }, store.get('zt_prof', {}));
+// ---------- coins: earned in matches, missions, training and the daily login reward; spent in the locker ----------
+function addCoins(n) { n = Math.max(0, Math.round(n)); profile.coins += n; saveProfile(); return n; }
+function matchCoins(m) { return (m.kills || 0) * 12 + Math.max(0, 30 - (m.rank || 99)) * 3 + (m.win ? 150 : 0) + 10; }
+const itemPrice = (lvl) => Math.max(1, lvl - 1) * 180;
 function saveProfile() { store.set('zt_prof', profile); }
 function playerLevel() { return 1 + Math.floor(stats.xp / XP_LVL); }
 if (MODES[profile.mode]) MODE = MODES[profile.mode];
@@ -14,6 +19,7 @@ function profileAfterMatch(m) {
   profile.history.unshift({ t: Date.now(), rank: m.rank, kills: m.kills || 0, win: !!m.win, mode: MODE.id, diff: selectedDiff, time: Math.round(m.time || 0) });
   profile.history.length = Math.min(profile.history.length, 20);
   saveProfile();
+  return addCoins(matchCoins(m));
 }
 
 const ACHS = [
@@ -75,26 +81,35 @@ const lockSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" 
 
 // ---------- locker ----------
 let lockerTab = 'uni';
+const lockTxt = (lvl) => `${lockSvg}Level ${lvl} · <span class="buy">${itemPrice(lvl)} koin</span>`;
 function renderLocker() {
   setTabs($('#lkTabs'), lockerTab);
   const lvl = playerLevel(), g = $('#lkGrid');
   if (lockerTab === 'uni') {
     g.innerHTML = UNIFORMS.map((u, i) => {
-      const lock = lvl < u.lvl;
+      const lock = lvl < u.lvl && !profile.owned.u.includes(i);
       return `<button class="lkItem${profile.uniform === i ? ' sel' : ''}${lock ? ' locked' : ''}" data-i="${i}">
         <span class="sw"><i style="background:${hex(u.plate)}"></i><i style="background:${hex(u.cloth)}"></i><i style="background:${hex(u.acc)}"></i></span>
-        <b>${u.name}</b><small>${lock ? lockSvg + 'Level ' + u.lvl : profile.uniform === i ? 'Dipakai' : 'Pakai'}</small></button>`;
+        <b>${u.name}</b><small>${lock ? lockTxt(u.lvl) : profile.uniform === i ? 'Dipakai' : 'Pakai'}</small></button>`;
     }).join('');
   } else {
     g.innerHTML = GUN_SKINS.map((s, i) => {
-      const lock = lvl < s.lvl;
+      const lock = lvl < s.lvl && !profile.owned.s.includes(i);
       return `<button class="lkItem gun${profile.gunSkin === i ? ' sel' : ''}${lock ? ' locked' : ''}" data-i="${i}">
-        <img alt="" src="${gunThumb('ar5', i)}"><b>${s.name}</b><small>${lock ? lockSvg + 'Level ' + s.lvl : profile.gunSkin === i ? 'Dipakai' : 'Pakai'}</small></button>`;
+        <img alt="" src="${gunThumb('ar5', i)}"><b>${s.name}</b><small>${lock ? lockTxt(s.lvl) : profile.gunSkin === i ? 'Dipakai' : 'Pakai'}</small></button>`;
     }).join('');
   }
   g.querySelectorAll('.lkItem').forEach((b) => b.addEventListener('click', () => {
-    if (b.classList.contains('locked')) return;
     const i = +b.dataset.i;
+    if (b.classList.contains('locked')) {
+      // buy it now with coins (tap once to see the price, the button shows "Beli")
+      const it = lockerTab === 'uni' ? UNIFORMS[i] : GUN_SKINS[i], price = itemPrice(it.lvl);
+      if (profile.coins < price) { b.querySelector('small').innerHTML = `Kurang ${price - profile.coins} koin`; return; }
+      if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.querySelector('small').innerHTML = `<span class="buy">Ketuk lagi: beli ${price}</span>`; return; }
+      profile.coins -= price; profile.owned[lockerTab === 'uni' ? 'u' : 's'].push(i); saveProfile();
+      if (typeof sfx === 'function' && actx) sfx('pick');
+      refreshLobbyUI();
+    }
     if (lockerTab === 'uni') { profile.uniform = i; saveProfile(); buildLobbyChar(); }
     else { profile.gunSkin = i; saveProfile(); if (lobbyEnt) lobbyEnt.mesh.userData.gunKey = null; }
     renderLocker();

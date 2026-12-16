@@ -192,6 +192,7 @@ function switchSlot(e, s) {
 }
 function damage(t, amount, src, head) {
   if (!t.alive) return;
+  if (t.dummy) { trainingHit(t, amount, src, head); return; }
   if (t.isPlayer && src && !src.isPlayer && diff) amount *= diff.dmgMul || 1;
   if (head) {
     amount *= 2.0;
