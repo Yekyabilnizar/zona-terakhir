@@ -328,6 +328,8 @@ function loop(now) {
     TEX.waves.offset.x = (TEX.waves.offset.x + dt * 0.012) % 1; TEX.waves.offset.y = Math.sin(now / 4000) * 0.02;
     if (state === 'lobby') {
       updateLobby(dt);
+    } else if (state !== 'menu' && entities && matchPaused()) {
+      updateCamera(0); syncScene(0);   // paused: keep drawing the frozen match behind the menu
     } else if (state !== 'menu' && entities) {
       update(dt);
       updateCamera(dt);

@@ -164,6 +164,7 @@ function syncOptUI() {
 function openOptions() {
   syncOptUI();
   $('#oQuit').classList.toggle('hidden', state !== 'play');
+  $('#optTitle').textContent = state === 'play' ? 'Jeda' : 'Opsi';
   $('#options').classList.remove('hidden');
   if (document.exitPointerLock && document.pointerLockElement) document.exitPointerLock();
   mouse.down = false; adsHold = false;

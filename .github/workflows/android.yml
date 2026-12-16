@@ -1,4 +1,4 @@
-# Build aplikasi Android (APK) dari versi web memakai Capacitor. Tanpa Unity, tanpa secret.
+# Build aplikasi Android (APK, dan AAB bertanda tangan untuk Play Store bila secret ZT_KEYSTORE + ZT_KEY_PASS diisi) dari versi web memakai Capacitor.
 # Hasil: halaman Releases, rilis "android-terbaru" (file ZonaTerakhir.apk).
 name: Build APK Android
 
@@ -56,17 +56,48 @@ jobs:
           npm install --no-audit --no-fund @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9
           npx cap add android
           npx cap sync android
-      - name: Landscape, layar penuh, ikon
+      - name: Landscape, layar penuh, ikon, layar pembuka, versi
         run: |
           cd app/android/app/src/main
           sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' AndroidManifest.xml
           grep -n screenOrientation AndroidManifest.xml
           cp "$GITHUB_WORKSPACE/.github/android/MainActivity.java" java/id/zonaterakhir/game/MainActivity.java
-          rm -rf res/mipmap-anydpi-v26
-          for d in res/mipmap-*dpi; do
-            cp "$GITHUB_WORKSPACE/icons/icon-192.png" "$d/ic_launcher.png"
-            cp "$GITHUB_WORKSPACE/icons/icon-192.png" "$d/ic_launcher_round.png"
+          # ikon: biasa, bulat, dan adaptif (lapisan depan + latar gelap)
+          cp -r "$GITHUB_WORKSPACE/.github/android/res/." res/
+          mkdir -p res/values res/mipmap-anydpi-v26
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources><color name="ic_launcher_background">#141A16</color></resources>\n' > res/values/ic_launcher_background.xml
+          for n in ic_launcher ic_launcher_round; do
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@mipmap/ic_launcher_foreground"/></adaptive-icon>\n' > res/mipmap-anydpi-v26/$n.xml
           done
+          # layar pembuka Zona Terakhir
+          for f in $(find res -name 'splash.png'); do cp "$GITHUB_WORKSPACE/.github/android/splash.png" "$f"; done
+          # nomor versi naik tiap build (Play Store menolak versionCode yang sama)
+          cd ../..
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" build.gradle
+          grep -n "versionCode\|versionName" build.gradle
+      - name: Kunci tanda tangan rilis (dari secret ZT_KEYSTORE dan ZT_KEY_PASS)
+        env:
+          ZT_KEYSTORE: ${{ secrets.ZT_KEYSTORE }}
+          ZT_KEY_PASS: ${{ secrets.ZT_KEY_PASS }}
+        run: |
+          if [ -z "$ZT_KEYSTORE" ] || [ -z "$ZT_KEY_PASS" ]; then echo "Secret belum diisi: hanya APK debug yang dibuat."; exit 0; fi
+          echo "$ZT_KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload-key.jks"
+          echo "ZT_KS=$RUNNER_TEMP/upload-key.jks" >> "$GITHUB_ENV"
+          echo "ZT_SIGN=1" >> "$GITHUB_ENV"
+          cat >> app/android/app/build.gradle <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  ztUpload {
+                      storeFile file(System.getenv("ZT_KS"))
+                      storePassword System.getenv("ZT_KEY_PASS")
+                      keyAlias "zonaterakhir"
+                      keyPassword System.getenv("ZT_KEY_PASS")
+                  }
+              }
+              buildTypes { release { signingConfig signingConfigs.ztUpload; minifyEnabled false } }
+          }
+          GRADLE
       - uses: actions/cache@v4
         with:
           path: |
@@ -80,18 +111,29 @@ jobs:
           cp "$GITHUB_WORKSPACE/.github/android/mirror.gradle" ~/.gradle/init.d/
           cd app/android
           chmod +x gradlew
-          for i in 1 2 3; do ./gradlew assembleDebug --no-daemon && break; [ $i = 3 ] && exit 1; echo "Coba lagi ($i)..."; sleep 30; done
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/ZonaTerakhir.apk"
+          if [ "$ZT_SIGN" = "1" ]; then
+            for i in 1 2 3; do ./gradlew assembleRelease bundleRelease --no-daemon && break; [ $i = 3 ] && exit 1; echo "Coba lagi ($i)..."; sleep 30; done
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ZonaTerakhir.apk"
+            cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/ZonaTerakhir.aab"
+          else
+            for i in 1 2 3; do ./gradlew assembleDebug --no-daemon && break; [ $i = 3 ] && exit 1; echo "Coba lagi ($i)..."; sleep 30; done
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/ZonaTerakhir.apk"
+          fi
+        env:
+          ZT_KEY_PASS: ${{ secrets.ZT_KEY_PASS }}
       - uses: actions/upload-artifact@v4
         with:
           name: ZonaTerakhir-apk
-          path: ZonaTerakhir.apk
+          path: |
+            ZonaTerakhir.apk
+            ZonaTerakhir.aab
       - name: Terbitkan di Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android-terbaru --yes --cleanup-tag || true
-          gh release create android-terbaru ZonaTerakhir.apk \
+          FILES="ZonaTerakhir.apk"; [ -f ZonaTerakhir.aab ] && FILES="$FILES ZonaTerakhir.aab"
+          gh release create android-terbaru $FILES \
             --title "Zona Terakhir untuk Android (terbaru)" \
-            --notes "Unduh ZonaTerakhir.apk di HP Android, lalu buka untuk memasang (izinkan 'pasang dari sumber tidak dikenal' jika diminta). Dibuat otomatis dari commit ${GITHUB_SHA::7}." \
+            --notes "ZonaTerakhir.aab (jika ada) untuk diunggah ke Play Console. Unduh ZonaTerakhir.apk di HP Android, lalu buka untuk memasang (izinkan 'pasang dari sumber tidak dikenal' jika diminta). Dibuat otomatis dari commit ${GITHUB_SHA::7}." \
             --target "$GITHUB_SHA"
