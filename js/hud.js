@@ -231,7 +231,7 @@ function drawHUD() {
   const bw = Math.min(360, W * 0.4), bx = W / 2 - bw / 2, by = H - (isTouch ? 64 : 88);
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx, by, bw, 10);
   ctx.fillStyle = player.hp > 75 ? '#f2f2f2' : player.hp > 40 ? '#f2c14e' : '#e64a3a';
-  ctx.fillRect(bx, by, bw * (player.hp / 100), 10);
+  ctx.fillRect(bx, by, bw * clamp(player.hp / 100, 0, 1), 10);
   ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.strokeRect(bx, by, bw, 10);
   // boost segments
   for (let i = 0; i < 4; i++) {
@@ -273,7 +273,7 @@ function drawHUD() {
     ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = font(22, true);
     ctx.fillText(`${Math.round(Math.abs(c.speed) * 3.6)} km/j`, 22, vy + 20);
     ctx.fillStyle = '#333'; ctx.fillRect(22, vy + 38, 126, 6);
-    ctx.fillStyle = c.hp > 250 ? '#7fd36a' : c.hp > 120 ? '#f2c14e' : '#e64a3a'; ctx.fillRect(22, vy + 38, 126 * c.hp / c.maxHp, 6);
+    ctx.fillStyle = c.hp > 250 ? '#7fd36a' : c.hp > 120 ? '#f2c14e' : '#e64a3a'; ctx.fillRect(22, vy + 38, 126 * clamp(c.hp / c.maxHp, 0, 1), 6);
   }
   // reload / heal progress
   if (player.reloadT > 0 || player.healT > 0) {
