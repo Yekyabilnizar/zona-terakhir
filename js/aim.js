@@ -1,7 +1,7 @@
 'use strict';
 // Rasa menembak: recoil halus (naik cepat, turun pelan), bantuan bidik, crosshair, tanda kena, angka damage.
 let rcPend = 0, rcYawPend = 0, rcBack = 0, rcShots = 0, rcLast = 0;
-let aimSlow = 1, crossOnEnemy = false, killMark = 0;
+let aimSlow = 1, crossOnEnemy = false, killMark = 0, lookFrameDx = 0;
 let dmgNums = [];
 
 function addRecoil(kick) {
@@ -37,7 +37,7 @@ function updateAimFeel(dt, firing) {
 function aimAssist(dt, firing) {
   aimSlow = 1; crossOnEnemy = false;
   const w = curWeapon(player);
-  if (!w || player.vehicle || player.drop) return;
+  if (!w || player.vehicle || player.drop) { lookFrameDx = 0; return; }
   const D = WEAPONS[w.id];
   const level = opts.aim || 'off';
   const cx = camera.position.x, cy = camera.position.z, ch = camera.position.y;
@@ -54,6 +54,9 @@ function aimAssist(dt, firing) {
     if (!los(cx, cy, ch, ex, ey, eh)) continue;
     best = e; bestA = ang; bYaw = yawE; bPit = pitE; bDist = hd;
   }
+  // the player is swiping away from the target: no friction and no pull, the turn goes where the finger says
+  const swipe = lookFrameDx; lookFrameDx = 0;
+  if (best && Math.abs(swipe) > 1.5 && Math.sign(swipe) !== Math.sign(bYaw)) { crossOnEnemy = bestA < Math.atan2(0.45, bDist) * 1.2; return; }
   if (!best) return;
   const bodyAng = Math.atan2(0.45, bDist);
   crossOnEnemy = bestA < bodyAng * 1.2;

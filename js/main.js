@@ -219,6 +219,15 @@ function newWorld() {
   spawnCars();
   initTrain();
 }
+// compile every material the match can show now (with all distant pieces visible), instead of
+// stalling for a shader compile the first time a building or prop comes into view while playing
+function warmShaders() {
+  try {
+    for (const e of worldCull) e.o.visible = true;
+    if (entities) for (const e of entities) e.mesh.visible = true;
+    renderer.compile(scene, camera);
+  } catch (err) { console.warn(err); }
+}
 function startGame() {
   lastTraining = false; training = null; $('#trainBox').classList.add('hidden'); $('#againBtn').textContent = 'MAIN LAGI';
   MUSIC.stop();
@@ -237,7 +246,8 @@ function startGame() {
   resetAimFeel();
   gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.06; recoilKick = 0; dmgFlash = 0;
   adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false; camSmooth.ai = false;
-  touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null;
+  touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null; lookQ.x = lookQ.y = 0;
+  warmShaders();
   document.querySelectorAll('#touchUI .t').forEach((x) => x.classList.remove('on'));
   state = 'play';
   $('#menu').classList.add('hidden');
@@ -305,19 +315,24 @@ function update(dt) {
 let last = performance.now();
 let menuT = 0;
 // adaptive resolution: if the phone can't hold ~40 fps, lower the render scale a little (and raise it again when it's easy)
-let perfAcc = 0, perfN = 0, shadowTick = 0;
+let perfAcc = 0, perfN = 0, shadowTick = 0, perfGood = 0, perfDropT = -99, scaleCap = 1;
 function adaptPerf(raw) {
   if (state !== 'play' || raw > 0.25) return;
   perfAcc += raw; perfN++;
-  if (perfN < (MOBILE ? 40 : 90)) return;
+  if (perfN < 60) return;
   const avg = perfAcc / perfN; perfAcc = 0; perfN = 0;
-  // never drop far (it turns the picture soft), and climb back as soon as the frame rate is fine again
-  // (a 60 Hz phone never gets under 16.7 ms, so the old 16 ms test meant it never recovered)
-  const floor = MOBILE ? 0.65 : opts.gfx === 'low' ? 0.75 : 0.85;
+  // every change of render scale reallocates the frame buffers (a visible hitch), so change rarely:
+  // drop when it is clearly slow, climb back only after several good checks, and if climbing made it slow
+  // again, stay at the lower level for the rest of the match (no up-down-up stutter)
+  const floor = MOBILE ? 0.65 : opts.gfx === 'low' ? 0.75 : 0.85, now = performance.now() / 1000;
   let ns = autoScale;
-  if (avg > 0.030 && autoScale > floor) ns = Math.max(floor, autoScale - (avg > 0.042 ? 0.1 : 0.05));
-  else if (avg < 0.022 && autoScale < 1) ns = Math.min(1, autoScale + 0.05);
-  if (ns !== autoScale) { autoScale = ns; resize(); }
+  if (avg > 0.031 && autoScale > floor) {
+    if (now - perfDropT < 12 && autoScale >= scaleCap) scaleCap = Math.max(floor, autoScale - 0.1);
+    ns = Math.max(floor, autoScale - (avg > 0.045 ? 0.15 : 0.1)); perfGood = 0; perfDropT = now;
+  } else if (avg < 0.020 && autoScale < scaleCap) {
+    if (++perfGood >= 4) { ns = Math.min(scaleCap, autoScale + 0.1); perfGood = 0; perfDropT = now; }
+  } else perfGood = 0;
+  if (Math.abs(ns - autoScale) > 1e-3) { autoScale = ns; resize(); }
 }
 // on-screen FPS meter (Options > Tampilkan FPS): frames per second, slowest frame, render scale and draw calls
 const fpsM = { t: 0, n: 0, worst: 0 };
@@ -338,7 +353,8 @@ function loop(now) {
   adaptPerf(raw);
   fpsMeter(raw);
   // phones: redraw the sun's shadow map every other frame (static world shadows stay exact, moving ones trail by one frame)
-  if (MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = (++shadowTick & 1) === 0 || state !== 'play';
+  // phones: shadows are redrawn every frame (smooth); only a phone already at its lowest render scale redraws them every other frame
+  if (MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = autoScale > 0.66 || (++shadowTick & 1) === 0 || state !== 'play';
   try {
     for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > WORLD + 600) c.position.x = -600; }
     TEX.waves.offset.x = (TEX.waves.offset.x + dt * 0.012) % 1; TEX.waves.offset.y = Math.sin(now / 4000) * 0.02;
@@ -347,6 +363,7 @@ function loop(now) {
     } else if (state !== 'menu' && entities && matchPaused()) {
       updateCamera(0); syncScene(0);   // paused: keep drawing the frozen match behind the menu
     } else if (state !== 'menu' && entities) {
+      applyTouchLook(raw > 0.1 ? 0.016 : raw);
       update(dt);
       updateCamera(dt);
       updateWorldCull();
@@ -452,9 +469,19 @@ addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; adsHold = false; });
 const SENS = 0.0022;
 let lastLookT = 0;
+// touch drags arrive at their own rate (60-240 Hz, uneven per frame); collect them and turn the camera once per frame,
+// spreading the movement over ~2 frames so turning stays smooth instead of jumping in steps
+const lookQ = { x: 0, y: 0 };
+function applyTouchLook(dt) {
+  if (!lookQ.x && !lookQ.y) return;
+  const k = Math.min(1, 1 - Math.exp(-dt * 40)), dx = Math.abs(lookQ.x) < 0.3 ? lookQ.x : lookQ.x * k, dy = Math.abs(lookQ.y) < 0.3 ? lookQ.y : lookQ.y * k;
+  lookQ.x -= dx; lookQ.y -= dy;
+  look(dx, dy, 1.7);
+}
 function look(dx, dy, mul) {
   if (state !== 'play' || !player || !player.alive || bagOpen) return;
   if (Math.abs(dx) > 1) lastLookT = performance.now();
+  lookFrameDx += dx * mul;
   const zoomMul = curFov / 72 * opts.sens * (player.ads ? opts.ads : 1) * aimSlow;
   player.angle += dx * SENS * mul * zoomMul;
   pitch = clamp(pitch - dy * SENS * mul * zoomMul, -1.3, 1.1);
@@ -527,7 +554,7 @@ glCanvas.addEventListener('touchmove', (e) => {
   for (const t of e.changedTouches) {
     if (touch.move && touch.move.id === t.identifier) { touch.move.x = t.clientX; touch.move.y = t.clientY; }
     if (touch.look && touch.look.id === t.identifier) {
-      look(t.clientX - touch.look.x, t.clientY - touch.look.y, 1.7);
+      lookQ.x += t.clientX - touch.look.x; lookQ.y += t.clientY - touch.look.y;
       touch.look.x = t.clientX; touch.look.y = t.clientY;
     }
   }
@@ -577,7 +604,7 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
       e.preventDefault();
       for (const t of e.changedTouches) {
         if (t.identifier !== drag.id) continue;
-        look(t.clientX - drag.x, t.clientY - drag.y, 1.7);
+        lookQ.x += t.clientX - drag.x; lookQ.y += t.clientY - drag.y;
         drag.x = t.clientX; drag.y = t.clientY;
       }
     }, { passive: false });

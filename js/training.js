@@ -6,36 +6,44 @@ let training = null, lastTraining = false;
 const TRAIN_TIME = 90;
 const TRAIN_DIST = [12, 18, 26, 34, 44, 56, 70, 88, 110];
 
+// clear shot from the lane start (eye height) to a target's chest, sampled every 0.5 m
+function laneClear(L, d, side) {
+  const ca = Math.cos(L.a), sa = Math.sin(L.a), tx = L.x + ca * d - sa * side, ty = L.y + sa * d + ca * side;
+  if (!circleFree(tx, ty, 0.9)) return false;
+  const eye = hAt(L.x, L.y) + 1.6, th = hAt(tx, ty) + 1.2, n = Math.ceil(Math.hypot(tx - L.x, ty - L.y) / 0.5);
+  for (let k = 2; k < n; k++) {
+    const f = k / n, px = L.x + (tx - L.x) * f, py = L.y + (ty - L.y) * f, ph = eye + (th - eye) * f;
+    if (ph < hAt(px, py) + 0.15 || blocked3(px, py, ph) || blocked3(px, py, ph - 0.5)) return false;
+  }
+  return true;
+}
+// a side offset for a target at distance d with a clear shot (walking ones: their whole path)
+function laneSide(L, d, walk) {
+  for (let k = 0; k < 24; k++) {
+    const side = (Math.random() < 0.5 ? -1 : 1) * rand(0.5, 2 + d * 0.05);
+    if (walk ? [-5, 0, 5].every((o) => laneClear(L, d, side + o)) : laneClear(L, d, side)) return side;
+  }
+  return null;
+}
 // find a lane: open, roughly level ground with a clear line of sight for ~115 m
 function trainingLane() {
-  let best = null;
-  for (let k = 0; k < 1200 && !best; k++) {
-    const strict = k < 800;   // first try lanes that cross no road
+  // coarse test (level, open, no water, mostly clear) on many candidates, then the one where the most
+  // target distances get a clear shot wins; stop early on a perfect lane
+  let best = null, bestN = -1;
+  for (let k = 0; k < 1500 && bestN < TRAIN_DIST.length; k++) {
     const x = rand(60, WORLD - 60), y = rand(60, WORLD - 60), a = rand(0, Math.PI * 2);
     const h0 = hAt(x, y);
-    if (!circleFree(x, y, 3) || onRoad(x, y, 2)) continue;
+    if (!circleFree(x, y, 2) || onRoad(x, y, 2) || inWater(x, y)) continue;
     let ok = true;
-    for (let d = 5; d <= 118 && ok; d += 4) {
+    for (let d = 6; d <= 112 && ok; d += 8) {
       const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d, h = hAt(px, py);
-      if (Math.abs(h - h0) > 5 || islandD(px, py) < 10 || inWater(px, py) || (strict && onRoad(px, py, 3))) ok = false;
-      else if (blocked3(px, py, h + 1.2) || blocked3(px, py, h0 + 1.6 + (h - h0) * d / 118)) ok = false;
+      if (Math.abs(h - h0) > 6 || islandD(px, py) < 10 || inWater(px, py) || (k < 900 && onRoad(px, py, 2))) ok = false;
     }
-    // every target spot (both walking extremes) must be visible from the shooter's eye: no hill, tree or wall in between
-    const eye = h0 + 1.6;
-    for (const d of TRAIN_DIST) for (const sd of [-7, 0, 7]) {
-      if (!ok) break;
-      const tx = x + Math.cos(a) * d - Math.sin(a) * sd, ty = y + Math.sin(a) * d + Math.cos(a) * sd, th = hAt(tx, ty) + 1.2;
-      for (let k = 1; k < d / 2; k++) {
-        const f = k * 2 / d, px = x + (tx - x) * f, py = y + (ty - y) * f, ph = eye + (th - eye) * f;
-        if (ph < hAt(px, py) + 0.2 || blocked3(px, py, ph)) { ok = false; break; }
-      }
-    }
-    // room on both sides for the walking targets
-    for (let d = 20; d <= 110 && ok; d += 15) for (const s of [-7, 7]) {
-      const px = x + Math.cos(a) * d - Math.sin(a) * s, py = y + Math.sin(a) * d + Math.cos(a) * s;
-      if (!circleFree(px, py, 0.8) || inWater(px, py)) ok = false;
-    }
-    if (ok) best = { x, y, a };
+    if (!ok) continue;
+    const L = { x, y, a };
+    let n = 0;
+    for (let i = 0; i < TRAIN_DIST.length; i++) if (laneSide(L, TRAIN_DIST[i], i % 3 === 2) !== null) n++;
+    if (n > bestN) { bestN = n; best = L; }
   }
   return best || { x: WORLD / 2 + 90, y: WORLD / 2 + 90, a: 0, fallback: true };
 }
@@ -61,16 +69,18 @@ function startTraining() {
   lastTraining = true;
   const ca = Math.cos(L.a), sa = Math.sin(L.a);
   TRAIN_DIST.forEach((d, i) => {
-    const side = (i % 2 ? 1 : -1) * rand(1, 2 + d * 0.05);
+    const walk = i % 3 === 2, side = laneSide(L, d, walk);
+    if (side === null) return;   // no clear spot at this range on this lane
     const x = L.x + ca * d - sa * side, y = L.y + sa * d + ca * side;
     const e = makeEntity(x, y, 'Sasaran', Object.assign(botLook(), { uniform: 7 }), false);
-    e.dummy = { d, side, ph: rand(0, 6.3), walk: i % 3 === 2, spd: rand(0.6, 1.0), respawnT: 0 };
+    e.dummy = { d, side, ph: rand(0, 6.3), walk, spd: rand(0.6, 1.0), respawnT: 0 };
     e.angle = Math.atan2(L.y - y, L.x - x);
     entities.push(e); training.targets.push(e);
   });
   gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.03; recoilKick = 0; dmgFlash = 0;
   adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false; camSmooth.ai = false;
-  touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null;
+  touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null; lookQ.x = lookQ.y = 0;
+  warmShaders();
   document.querySelectorAll('#touchUI .t').forEach((x) => x.classList.remove('on'));
   state = 'play';
   $('#menu').classList.add('hidden'); $('#lobby').classList.add('hidden'); $('#end').classList.add('hidden');
@@ -111,7 +121,7 @@ function updateTraining(dt) {
       e.angle = Math.atan2(player.y - e.y, player.x - e.x);
       e.hitT = Math.max(0, e.hitT - dt);
     } else if ((D.respawnT -= dt) <= 0) {
-      D.side = (Math.random() < 0.5 ? -1 : 1) * rand(1, 2 + D.d * 0.05);
+      D.side = laneSide(L, D.d, D.walk) ?? D.side;
       e.x = L.x + ca * D.d - sa * D.side; e.y = L.y + sa * D.d + ca * D.side;
       e.alive = true; e.hp = 100; e.posture = 'stand'; e.deadT = 0; e.mesh.visible = true;
     }
