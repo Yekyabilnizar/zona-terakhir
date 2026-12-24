@@ -944,6 +944,13 @@ function makeLootModel(l) {
     return flat;
   }
   const g = new T.Group();
+  if (l.type === 'nade') { const n = nadeModel(l.id); n.scale.setScalar(1.6); g.add(n); return g; }
+  if (l.type === 'att') {
+    if (l.id === 'supp') g.add(tube(GM.darkMetal, 0.028, 0.26, 0, 0.035, 0));
+    else if (l.id === 'grip') { g.add(part(GEO.cyl, GM.polymer, 0.028, 0.17, 0.028, 0, 0.04, 0, 0, 0, Math.PI / 2)); g.add(part(GEO.box, GM.metal, 0.03, 0.05, 0.07, 0.09, 0.04, 0)); }
+    else { g.add(part(GEO.box, GM.darkMetal, 0.3, 0.05, 0.08, 0, 0.035, 0)); g.add(part(GEO.box, GM.brass, 0.03, 0.03, 0.06, 0.16, 0.035, 0)); }
+    return bakeStatic(g);
+  }
   if (l.type === 'ammo') {
     const m = std({ color: 0x4d5a36 });
     g.add(part(GEO.box, m, 0.32, 0.18, 0.2, 0, 0.09, 0));

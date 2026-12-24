@@ -39,6 +39,7 @@
   <button class="t round combat" id="tProne" data-act="prone" data-ico="prone" title="Tiarap" aria-label="Tiarap"></button>
   <button class="t round combat" id="tReload" data-act="reload" data-ico="reload" title="Isi peluru" aria-label="Isi peluru"></button>
   <button class="t round combat healBtn" id="tHeal" data-act="heal" data-ico="heal" title="Obat" aria-label="Obat"></button>
+  <button class="t round combat hidden" id="tNade" data-act="nade" data-ico="nade" title="Granat" aria-label="Granat"></button>
   <button class="t round combat" id="tSprint" data-act="sprint" data-ico="sprint" title="Lari" aria-label="Lari"></button>
   <button class="t round small" id="tBag" data-act="bag" data-ico="bag" title="Tas" aria-label="Tas"></button>
   <button class="t round small" id="tView" data-act="view" data-ico="view" title="Ganti kamera FPP/TPP" aria-label="Ganti kamera"></button>
@@ -148,7 +149,7 @@
       <div><b>3. Ikuti zona</b>Zona biru terus mengecil. Di luar zona nyawamu berkurang. Lihat lingkaran putih di peta (M) untuk zona berikutnya.</div>
       <div><b>4. Bertahan</b>Jongkok/tiarap di balik pelindung, pakai obat saat aman, naik mobil untuk pindah jauh. Jadilah yang terakhir!</div>
     </div>
-    <div class="tutKeys pcOnly"><b>Laptop:</b> WASD gerak · Shift lari · Mouse lihat · Klik kiri tembak · Klik kanan bidik · R isi peluru · C jongkok · Z tiarap · Spasi lompat · F ambil/mobil · Tab tas · M peta · V FPP/TPP · O opsi</div>
+    <div class="tutKeys pcOnly"><b>Laptop:</b> WASD gerak · Shift lari · Mouse lihat · Klik kiri tembak · Klik kanan bidik · R isi peluru · C jongkok · Z tiarap · Spasi lompat · F ambil/mobil · G granat (tahan, H ganti) · Tab tas · M peta · V FPP/TPP · O opsi</div>
     <div class="tutKeys touchOnly"><b>HP:</b> joystick kiri untuk gerak, geser layar kanan untuk melihat, tombol di kanan untuk tembak, bidik, lompat, jongkok. Posisi tombol bisa diatur di Opsi.</div>
     <button id="tutClose" class="big">MENGERTI</button>
   </div>
@@ -246,6 +247,7 @@
 <script src="js/zipline.js"></script>
 <script src="js/details.js"></script>
 <script src="js/fx.js"></script>
+<script src="js/gear.js"></script>
 <script src="js/entities.js"></script>
 <script src="js/nav.js"></script>
 <script src="js/vehicles.js"></script>

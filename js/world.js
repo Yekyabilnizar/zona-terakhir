@@ -801,7 +801,7 @@ function spawnMapLoot() {
   }
 }
 function spawnRandomLoot(x, y, rich) {
-  const type = weighted(rich ? { weapon: 32, ammo: 20, heal: 20, helmet: 8, vest: 8, scope: 12 } : { weapon: 26, ammo: 28, heal: 22, helmet: 8, vest: 8, scope: 8 });
+  const type = weighted(rich ? { weapon: 30, ammo: 19, heal: 18, helmet: 8, vest: 8, scope: 10, nade: 9, att: 7 } : { weapon: 25, ammo: 26, heal: 20, helmet: 8, vest: 8, scope: 7, nade: 7, att: 4 });
   const lvl = () => +weighted({ 1: 55, 2: 35, 3: 10 });
   if (type === 'weapon') {
     const id = MODE.id === 'sniper' ? weighted({ p9: 22, dmr: 44, sr: 34 })
@@ -813,6 +813,8 @@ function spawnRandomLoot(x, y, rich) {
     const a = MODE.id === 'sniper' ? weighted({ '9mm': 25, '556': 45, '300': 30 }) : weighted({ '9mm': 30, '556': 28, '762': 24, '12g': 12, '300': 6 });
     addLoot({ x, y, type, ammo: a, amount: AMMO[a].box * randi(1, 2) });
   } else if (type === 'heal') addLoot({ x, y, type, id: weighted({ bandage: 45, fak: 25, medkit: 8, drink: 22 }), amount: 1 });
+  else if (type === 'nade') addLoot({ x, y, type, id: weighted({ frag: 65, smoke: 35 }), amount: 1 });
+  else if (type === 'att') addLoot({ x, y, type, id: weighted({ supp: 30, grip: 35, mag: 35 }) });
   else if (type === 'helmet') addLoot({ x, y, type, level: lvl() });
   else if (type === 'vest') addLoot({ x, y, type, level: lvl() });
   else addLoot({ x, y, type, level: +weighted(MODE.id === 'sniper' ? { 2: 10, 3: 15, 4: 30, 6: 25, 8: 20 } : { 1: 30, 2: 22, 3: 15, 4: 18, 6: 9, 8: 6 }) });
@@ -837,6 +839,8 @@ function lootLabel(l) {
   if (l.type === 'weapon') return WEAPONS[l.id].name;
   if (l.type === 'ammo') return `Peluru ${AMMO[l.ammo].name} ×${l.amount}`;
   if (l.type === 'heal') return HEALS[l.id].name;
+  if (l.type === 'nade') return NADES[l.id].name + (l.amount > 1 ? ` ×${l.amount}` : '');
+  if (l.type === 'att') return ATTS[l.id].name;
   if (l.type === 'helmet') return `Helm Lv.${l.level}`;
   if (l.type === 'vest') return `Rompi Lv.${l.level}`;
   return SCOPES[l.level];

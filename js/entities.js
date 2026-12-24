@@ -6,6 +6,7 @@ function makeEntity(x, y, name, look, isPlayer) {
     x, y, r: 0.42, jy: 0, jv: 0, hp: 100, boost: 0,
     ammo: { '9mm': 0, '556': 0, '762': 0, '12g': 0, '300': 0 },
     heals: { bandage: 0, fak: 0, medkit: 0, drink: 0 },
+    nades: { frag: 0, smoke: 0 }, atts: { supp: 0, grip: 0, mag: 0 },
     helmet: 0, helmetDur: 0, vest: 0, vestDur: 0, scope: 0,
     weapons: [null, null, null], slot: -1, posture: 'stand',
     stamina: 100, sprinting: false, wantSprint: false, ads: false,
@@ -135,10 +136,10 @@ function tryShoot(e, tx, ty, th) {
   const yaw = Math.atan2(dy, dx), horiz = Math.hypot(dx, dy), pit = Math.atan2(dh, horiz);
   const post = e.posture === 'prone' ? 0.45 : e.posture === 'crouch' ? 0.75 : 1;
   const acc = (e.ads ? 0.3 : 1) * (e.moving ? 1.7 : 1) * ((e.air || 0) > 0.05 ? 3 : 1) * post * (D.kind === 'shotgun' ? 1 : 1);
-  const sp0 = D.speed;
+  const sp0 = D.speed, steady = e.atts.grip ? 0.82 : 1;
   for (let i = 0; i < D.pellets; i++) {
-    const a = yaw + (Math.random() + Math.random() - 1) * D.spread * (D.kind === 'shotgun' ? 1 : acc);
-    const p = pit + (Math.random() + Math.random() - 1) * D.spread * (D.kind === 'shotgun' ? 1 : acc);
+    const a = yaw + (Math.random() + Math.random() - 1) * D.spread * steady * (D.kind === 'shotgun' ? 1 : acc);
+    const p = pit + (Math.random() + Math.random() - 1) * D.spread * steady * (D.kind === 'shotgun' ? 1 : acc);
     const sp = sp0 * rand(0.97, 1.03);
     bullets.push({ x: m.x, y: m.y, h: m.h, vx: Math.cos(a) * Math.cos(p) * sp, vy: Math.sin(a) * Math.cos(p) * sp, vh: Math.sin(p) * sp,
       dmg: D.dmg, owner: e, life: D.range / sp0 * 1.4, sx: m.x, sy: m.y, sh: m.h, dist: 0, range: D.range });
@@ -146,12 +147,12 @@ function tryShoot(e, tx, ty, th) {
   e.kickAt = gameTime; e.kickAmp = D.kind === 'shotgun' || D.kind === 'sniper' ? 1.0 : D.kind === 'dmr' ? 0.8 : D.kind === 'pistol' ? 0.7 : 0.5;
   if (!(e.isPlayer && fpMode)) { addSpark(m.x, m.y, m.h, 1, 0.85, 0.45, 3, 0.06); flash(m.x, m.h, m.y); }
   ejectShell(e, D);
-  sfx('shot', e.x, e.y, w.id);
-  addShotPing(e, w.id);
-  botsHear(e);
+  sfx('shot', e.x, e.y, w.id, e.atts.supp);
+  if (!e.atts.supp || (player && d2(e.x, e.y, player.x, player.y) < 45 * 45)) addShotPing(e, w.id);   // a silenced shot only shows up close
+  botsHear(e, e.atts.supp ? 22 : 0);
   if (e.isPlayer) {
     buzz(D.kind === 'shotgun' || D.kind === 'sniper' ? 22 : 8, 90);
-    addRecoil(D.recoil * (e.ads ? 0.7 : 1) * post);
+    addRecoil(D.recoil * (e.ads ? 0.7 : 1) * post * (e.atts.grip ? 0.72 : 1));
   }
   if (w.mag <= 0 && e.ammo[D.ammo] > 0) startReload(e);
   return true;
@@ -170,7 +171,7 @@ function startReload(e) {
   const w = curWeapon(e);
   if (!w || e.reloadT > 0 || e.healT > 0) return;
   const D = WEAPONS[w.id];
-  if (w.mag >= D.mag || e.ammo[D.ammo] <= 0) return;
+  if (w.mag >= magOf(e, D) || e.ammo[D.ammo] <= 0) return;
   e.reloadT = D.reload;
   if (e.isPlayer) sfx('reload', undefined, undefined, w.id);
 }
@@ -233,6 +234,8 @@ function kill(t, src, head) {
   if (t.helmet) drop({ type: 'helmet', level: t.helmet });
   if (t.vest) drop({ type: 'vest', level: t.vest });
   if (t.scope) drop({ type: 'scope', level: t.scope });
+  for (const n in t.nades) { if (t.nades[n]) drop({ type: 'nade', id: n, amount: t.nades[n] }); t.nades[n] = 0; }
+  for (const a in t.atts) { if (t.atts[a]) drop({ type: 'att', id: a }); t.atts[a] = 0; }
   t.weapons = [null, null, null]; t.slot = -1; t.scope = 0; t.helmet = 0; t.vest = 0;
   for (const a in t.ammo) t.ammo[a] = 0;
   for (const h in t.heals) t.heals[h] = 0;
@@ -262,6 +265,8 @@ function lootWanted(e, l) {
   if (l.type === 'helmet') return l.level > e.helmet || (l.level === e.helmet && e.helmetDur < ARMOR_DUR[e.helmet] * 0.6);
   if (l.type === 'vest') return l.level > e.vest || (l.level === e.vest && e.vestDur < ARMOR_DUR[e.vest] * 0.6);
   if (l.type === 'scope') return l.level > e.scope;
+  if (l.type === 'nade') return e.nades[l.id] < NADES[l.id].max;
+  if (l.type === 'att') return !e.atts[l.id];
   return false;
 }
 function takeLoot(e, i) {
@@ -272,6 +277,13 @@ function takeLoot(e, i) {
     e.ammo[l.ammo] += take; l.amount -= take;
     if (l.amount <= 0) removeLootAt(i);
   } else if (l.type === 'heal') { e.heals[l.id]++; removeLootAt(i); }
+  else if (l.type === 'nade') {
+    const take = Math.min(l.amount, NADES[l.id].max - e.nades[l.id]);
+    e.nades[l.id] += take; l.amount -= take;
+    if (l.amount <= 0) removeLootAt(i);
+  } else if (l.type === 'att') {
+    if (!e.atts[l.id]) { e.atts[l.id] = 1; removeLootAt(i); if (e.isPlayer) announce(`${ATTS[l.id].name} terpasang: ${ATTS[l.id].txt}`); }
+  }
   else if (l.type === 'helmet' || l.type === 'vest') {
     const old = e[l.type];
     const oldDur = e[l.type + 'Dur'];
@@ -428,7 +440,7 @@ function updateEntity(e, dt) {
     e.reloadT -= dt;
     if (e.reloadT <= 0) {
       const w = curWeapon(e);
-      if (w) { const D = WEAPONS[w.id]; const take = Math.min(D.mag - w.mag, e.ammo[D.ammo]); w.mag += take; e.ammo[D.ammo] -= take; }
+      if (w) { const D = WEAPONS[w.id]; const take = Math.min(Math.max(0, magOf(e, D) - w.mag), e.ammo[D.ammo]); w.mag += take; e.ammo[D.ammo] -= take; }
       e.reloadT = 0;
     }
   }
@@ -460,10 +472,10 @@ function updateEntity(e, dt) {
 
 // ---------- bot AI ----------
 // a shot nearby: bots that aren't busy turn to it, and look a bit further than usual in that direction for a few seconds
-function botsHear(src) {
+function botsHear(src, reach) {
   for (const b of entities) {
     if (b === src || b.isPlayer || b.dummy || !b.alive || b.drop || b.target || b.noiseT > 2) continue;
-    const d = d2(b.x, b.y, src.x, src.y), r = diff.detect * 1.6;
+    const d = d2(b.x, b.y, src.x, src.y), r = reach || diff.detect * 1.6;
     if (d > r * r || Math.random() > 0.5) continue;
     b.noise = { x: src.x + rand(-6, 6), y: src.y + rand(-6, 6), src, go: Math.random() < 0.35 && botArmed(b) };
     b.noiseT = rand(3, 5);
@@ -491,8 +503,10 @@ function botThink(b) {
     if (e === b.alert && b.alertT > 0) range = Math.max(range, 140);
     if (b.noiseT > 0 && b.noise.src === e) range *= 1.35;
     const d = d2(b.x, b.y, e.x, e.y);
-    if (d < range * range && d < bd && los(b.x, b.y, gH(b) + 1.4, e.x, e.y, gH(e) + 1.4)) { bd = d; best = e; }
+    if (d < range * range && d < bd && !smokeBlocks(b.x, b.y, e.x, e.y) && los(b.x, b.y, gH(b) + 1.4, e.x, e.y, gH(e) + 1.4)) { bd = d; best = e; }
   }
+  if (!best && b.target && b.target.alive && b.lostX !== undefined) botNade(b, b.lostX, b.lostY, b.lostH);   // the enemy just ducked away
+  if (best) { b.lostX = best.x; b.lostY = best.y; b.lostH = gH(best); if (!best.moving) botNade(b, best.x, best.y, b.lostH); }
   if (best !== b.target) { b.target = best; b.react = diff.react * rand(0.7, 1.3); }
   const s = botBestSlot(b);
   if (s >= 0 && s !== b.slot && b.reloadT <= 0) switchSlot(b, s);
@@ -650,6 +664,7 @@ function updateBot(b, dt) {
     }
     b.lastX = b.x; b.lastY = b.y; b.stuckT = 0;
   }
+  { const f = nades.length ? nadeFlee(b) : null; if (f) { mx = f.x; my = f.y; b.wantSprint = true; b.cover = null; if (b.posture !== 'stand') setPosture(b, 'stand'); } }
   if (b.unstickT > 0) { b.unstickT -= dt; mx = Math.cos(b.unstickAng); my = Math.sin(b.unstickAng); }
   const da = angDiff(b.angle, wantAngle);
   b.angle += clamp(da, -diff.turn * dt, diff.turn * dt);

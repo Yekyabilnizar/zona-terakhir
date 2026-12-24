@@ -430,6 +430,9 @@ body.driving #touchUI #tCar { right: 24px; bottom: auto; top: 150px; }
 #trainBox b { font: 800 17px/1.2 system-ui, sans-serif; color: #f4f2ea; }
 @media (max-height: 460px) { #trainBox { top: 40px; } #trainBox > div { padding: 3px 8px; min-width: 50px; } #trainBox b { font-size: 14px; } .lbCoins { font-size: 13px; padding: 3px 9px 3px 5px; } }
 
+#touchUI #tNade { width: 48px; height: 48px; right: 176px; bottom: 68px; color: #ffd08a; }
+#touchUI #tNade.smoke { color: #dfe6ea; }
+#touchUI #tNade::after { content: attr(data-n); position: absolute; right: -3px; top: -3px; min-width: 17px; height: 17px; line-height: 17px; border-radius: 9px; background: #ffc65a; color: #1b1205; font-size: 11px; font-weight: 800; text-align: center; }
 /* ---------- loading, first-match hints, feedback ---------- */
 #loading { z-index: 40; background: radial-gradient(ellipse at 50% 40%, #1b2735, #0a0f17 75%); }
 .ldBox { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; max-width: 440px; color: #fff; }

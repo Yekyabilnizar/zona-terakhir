@@ -221,6 +221,7 @@ scene.add(nextRing);
 let worldLook = null, gfxSlow = false, matchNo = 0;   // graphics the meshes were made for; the match ran slowly; number of this match (late timers check it)
 function newWorld() {
   clearLoot();
+  clearNades();
   bullets = []; particles = []; feed = []; announces = []; shotPings = [];
   // the island never changes, so it is made once; only the grass depends on the graphics setting
   if (!HM) { generateMap(); buildNav(); }
@@ -316,6 +317,7 @@ function update(dt) {
   updateCars(dt);
   updateEngine(dt);
   updateBullets(dt);
+  updateNades(dt);
   updateParticles(dt);
   for (const f of feed) f.t -= dt;
   for (const p of shotPings) p.t -= dt;
@@ -472,6 +474,8 @@ addEventListener('keydown', (e) => {
     case 'KeyZ': setPosture(player, player.posture === 'prone' ? 'stand' : 'prone'); break;
     case 'Space': if (!player.vehicle) jump(player); break;
     case 'KeyB': toggleFireMode(); break;
+    case 'KeyG': nadeHold(); break;
+    case 'KeyH': nadeSwap(); break;
     case 'Digit1': switchSlot(player, 0); break;
     case 'Digit2': switchSlot(player, 1); break;
     case 'Digit3': switchSlot(player, 2); break;
@@ -486,7 +490,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
-addEventListener('keyup', (e) => { keys[e.code] = false; });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyG') nadeRelease(); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; adsHold = false; });
 const SENS = 0.0022;
 let lastLookT = 0;
@@ -605,6 +609,7 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
       case 'prone': setPosture(player, player.posture === 'prone' ? 'stand' : 'prone'); break;
       case 'reload': startReload(player); break;
       case 'heal': { const h = bestHeal(player) || Object.keys(HEALS).find((k) => canHeal(player, k)); if (h) startHeal(player, h); else announce('Tidak ada obat yang bisa dipakai'); break; }
+      case 'nade': nadeHold(); break;
       case 'sprint': touch.sprint = !touch.sprint; btn.classList.toggle('on', touch.sprint); break;
       case 'bag': toggleBag(); break;
       case 'view': fppView = !fppView; btn.classList.toggle('on', fppView); break;
@@ -620,7 +625,8 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
     btn.addEventListener('touchend', stop);
     btn.addEventListener('touchcancel', stop);
   }
-  if (act === 'fire') {
+  if (act === 'nade') { btn.addEventListener('touchend', nadeRelease); btn.addEventListener('touchcancel', () => { nadeAim.on = false; }); }
+  if (act === 'fire' || act === 'nade') {   // sliding the finger on these buttons turns the view
     btn.addEventListener('touchmove', (e) => {
       e.preventDefault();
       for (const t of e.changedTouches) {
@@ -629,7 +635,7 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
         drag.x = t.clientX; drag.y = t.clientY;
       }
     }, { passive: false });
-    const stop = () => { touch.fire = false; mouse.firedThisPress = false; };
+    const stop = () => { if (act === 'fire') { touch.fire = false; mouse.firedThisPress = false; } };
     btn.addEventListener('touchend', stop);
     btn.addEventListener('touchcancel', stop);
   }

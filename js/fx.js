@@ -29,9 +29,10 @@ const flashMat = new T.SpriteMaterial({ map: canvasTex(64, (g, s) => { const r =
 const flashes = [];
 for (let i = 0; i < 12; i++) { const s = new T.Sprite(flashMat); s.scale.set(0.35, 0.35, 1); s.visible = false; scene.add(s); flashes.push({ s, t: 0 }); }
 let flashIdx = 0;
-function flash(x, h, y) {
+function flash(x, h, y, size, time) {
   const f = flashes[flashIdx++ % flashes.length];
-  f.s.position.set(x, h, y); f.s.visible = true; f.t = 0.05;
+  f.s.position.set(x, h, y); f.s.visible = true; f.t = time || 0.05;
+  f.s.scale.set(size || 0.35, size || 0.35, 1);
 }
 // spent brass flicked out to the right of the gun
 function ejectShell(e, D) {
@@ -331,7 +332,7 @@ function reloadSound(wid, vol) {
   if (wid === 'sr' || wid === 'dmr') { click(t, 1700, a, 0.05, 240); click(t + 0.7, 1200, a * 1.1, 0.06, 180); click(t + 1.5, 1000, a, 0.07, 150); click(t + 1.75, 1800, a * 0.9, 0.04, 0); return; }
   click(t, 1700, a, 0.045, 240); click(t + 0.75, 1200, a * 1.1, 0.06, 190); click(t + 1.4, 1900, a, 0.04, 0);
 }
-function sfx(type, x, y, wid) {
+function sfx(type, x, y, wid, quiet) {
   if (!actx || muted || !player) return;
   if (sndBudget > 25) return;
   sndBudget++;
@@ -341,6 +342,7 @@ function sfx(type, x, y, wid) {
     const d = Math.hypot(x - listener.x, y - listener.y); dist = d;
     vol = clamp(1 - d / (wid === 'sr' || type === 'boom' ? 450 : 260), 0, 1);
     vol = Math.pow(vol, 1.6);
+    if (quiet) vol = d > 60 ? 0 : vol * 0.35;   // silencer
     if (vol < 0.02) return;
   }
   const t = actx.currentTime;
