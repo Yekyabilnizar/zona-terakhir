@@ -35,7 +35,8 @@ document.addEventListener('visibilitychange', () => {
 window.ztBack = function () {
   const shown = (id) => { const el = document.getElementById(id); return el && !el.classList.contains('hidden'); };
   if (typeof editing !== 'undefined' && editing) { closeLayoutEditor(false); return true; }
-  for (const id of ['locker', 'arsenal', 'career']) if (shown(id)) { closePanel(id); return true; }
+  if (shown('loading')) return true;
+  for (const id of ['locker', 'arsenal', 'career', 'feedback']) if (shown(id)) { closePanel(id); return true; }
   if (shown('tutorial')) { document.getElementById('tutorial').classList.add('hidden'); return true; }
   if (shown('options')) { closeOptions(); return true; }
   if (state === 'play') {

@@ -165,7 +165,10 @@
     <div class="row"><span>Volume suara</span><input type="range" id="oVol" min="0" max="100" step="1"><em id="oVolV"></em></div>
     <div class="row"><span>Volume musik lobby</span><input type="range" id="oMusic" min="0" max="100" step="1"><em id="oMusicV"></em></div>
     <div class="row"><span>Kualitas grafis</span>
-      <div class="seg" id="oGfx"><button data-v="low">Rendah</button><button data-v="mid">Sedang</button><button data-v="high">Tinggi</button><button data-v="ultra">Ultra</button></div>
+      <div class="seg" id="oGfx"><button data-v="auto">Otomatis</button><button data-v="low">Rendah</button><button data-v="mid">Sedang</button><button data-v="high">Tinggi</button><button data-v="ultra">Ultra</button></div>
+    </div>
+    <div class="row touchOnly"><span>Getar HP</span>
+      <div class="seg" id="oVib"><button data-v="0">Mati</button><button data-v="1">Nyala</button></div>
     </div>
     <div class="row"><span>Tampilkan FPS</span>
       <div class="seg" id="oFps"><button data-v="0">Mati</button><button data-v="1">Nyala</button></div>
@@ -173,10 +176,21 @@
     <div class="row"><span>Tombol HP</span><button id="oLayout">Atur posisi tombol</button></div>
     <div class="row"><span>Ukuran semua tombol</span><input type="range" id="oBtnSize" min="0.7" max="1.4" step="0.05"><em id="oBtnSizeV"></em></div>
     <div class="row"><span>Transparansi tombol</span><input type="range" id="oBtnAlpha" min="0.3" max="1" step="0.05"><em id="oBtnAlphaV"></em></div>
+    <div class="row"><span>Ada masalah atau ide?</span><button id="oFeedback">Kirim masukan</button></div>
     <div class="optBtns">
       <button id="oQuit" class="danger hidden">Keluar ke lobby</button>
       <button id="oClose" class="primary">Tutup</button>
     </div>
+  </div>
+</div>
+
+<div id="feedback" class="overlay hidden">
+  <div class="panel wide2">
+    <div class="pHead"><h2>Kirim masukan</h2><button class="pClose" data-close="feedback" aria-label="Tutup">✕</button></div>
+    <textarea id="fbText" rows="3" maxlength="600" placeholder="Tulis masalah atau idemu di sini"></textarea>
+    <div class="tiny">Data HP di bawah ini ikut dikirim supaya masalahnya bisa dicari. Tidak ada yang terkirim sebelum kamu menekan kirim.</div>
+    <pre id="fbInfo"></pre>
+    <div class="optBtns"><span id="fbNote"></span><button id="fbCopy">Salin teks</button><button id="fbSend" class="primary">Kirim lewat WhatsApp</button></div>
   </div>
 </div>
 
@@ -206,12 +220,19 @@
   </div>
 </div>
 
+<div id="coach" class="hidden"></div>
+
+<div id="loading" class="overlay hidden">
+  <div class="ldBox"><div class="ldSpin"></div><b id="ldText">Menyiapkan pulau...</b><small id="ldTip"></small></div>
+</div>
+
 <div id="rotate" class="overlay hidden">
   <div class="panel"><h1 style="font-size:26px">Putar HP</h1><p class="sub">Game ini dimainkan dalam mode landscape. Putar HP-mu ke samping.</p></div>
 </div>
 
 <div id="lockHint" class="hidden">Klik layar untuk mengunci mouse</div>
 
+<script src="js/log.js"></script>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/gltf-bundle.js"></script>
 <script src="js/core.js"></script>
@@ -226,6 +247,7 @@
 <script src="js/details.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/entities.js"></script>
+<script src="js/nav.js"></script>
 <script src="js/vehicles.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/lobby.js"></script>
@@ -237,6 +259,7 @@
 <script src="js/aim.js"></script>
 <script src="js/main.js"></script>
 <script src="js/training.js"></script>
+<script src="js/guide.js"></script>
 <script src="js/pwa.js"></script>
 </body>
 </html>

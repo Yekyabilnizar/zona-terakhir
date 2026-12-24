@@ -55,6 +55,7 @@ function startTraining() {
   if (isTouch) goLandscape();
   diff = Object.assign({}, DIFFS.normal, { bots: 0 });
   stopEngine(); endDrop();
+  matchNo++;
   newWorld();
   spawnAll(playerName());
   initZone(); zone.r = zone.toR = zone.fromR = WORLD * 2;   // no zone on the range
@@ -179,4 +180,4 @@ function endTraining(quit) {
     return r;
   };
 }
-$('#lbTrain').addEventListener('click', () => startTraining());
+$('#lbTrain').addEventListener('click', () => playTraining());

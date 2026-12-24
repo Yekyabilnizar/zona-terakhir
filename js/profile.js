@@ -163,4 +163,4 @@ function syncModeUI() {
 }
 document.querySelectorAll('#lbMode button').forEach((b) => b.addEventListener('click', () => { MODE = MODES[b.dataset.mode]; profile.mode = MODE.id; saveProfile(); syncModeUI(); }));
 syncModeUI();
-addEventListener('keydown', (e) => { if (e.code === 'Escape') for (const id of ['locker', 'arsenal', 'career']) closePanel(id); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape') for (const id of ['locker', 'arsenal', 'career', 'feedback']) closePanel(id); });

@@ -96,6 +96,7 @@ function explodeCar(c) {
   u.paint.color.set(0x1e1b18); u.paint.metalness = 0; u.paint.roughness = 1; u.paint.clearcoat = 0; u.paint.envMapIntensity = 0.1;
   for (let i = 0; i < 40; i++) addSpark(c.x + rand(-1, 1), c.y + rand(-1, 1), hC(c, c.x, c.y) + rand(0.5, 1.5), 1, rand(0.3, 0.7), 0.1, 1, rand(0.4, 1.0), 8);
   sfx('boom', c.x, c.y);
+  if (player && d2(player.x, player.y, c.x, c.y) < 30 * 30) buzz(120);
   const src = c.lastHit;
   for (const e of entities) {
     if (!e.alive) continue;
@@ -131,7 +132,8 @@ function updateCars(dt) {
       if (touch.gas) throttle = 1;
       if (touch.brake) throttle = -1;
       steerUser = steerIn !== 0;
-    }
+    } else if (d) { const q = botDrive(d, c, dt); throttle = q.throttle; steerIn = q.steer; brake = q.brake; }
+    if (c.driver !== d) continue;   // the bot just got out
     // terrain under the car: pitch (nose up = +) and roll (on a flyover deck when the car is up there)
     if (c.zr === undefined) c.zr = hAt(c.x, c.y);
     const fx = Math.cos(c.angle), fy = Math.sin(c.angle);

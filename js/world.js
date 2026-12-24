@@ -197,6 +197,26 @@ function inWater(x, y) {
   const ix = clamp(Math.round(x / HM_STEP), 0, HM_N - 1), iy = clamp(Math.round(y / HM_STEP), 0, HM_N - 1);
   return WMASK[iy * HM_N + ix] === 1;
 }
+// the ground is one big grid; it is drawn in tiles (same vertices, one index list per tile) so the part behind the camera is skipped
+const GROUND_TILE = 80;   // grid cells per tile side
+function setGroundTiles(geo, seg) {
+  ground.geometry.dispose();
+  for (const c of ground.children.slice()) { ground.remove(c); c.geometry.dispose(); }
+  const n = Math.ceil(seg / GROUND_TILE), P = geo.attributes.position, v = new T.Vector3();
+  for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
+    const x1 = Math.min(seg, (tx + 1) * GROUND_TILE), y1 = Math.min(seg, (ty + 1) * GROUND_TILE), idx = [], box = new T.Box3();
+    for (let y = ty * GROUND_TILE; y <= y1; y++) for (let x = tx * GROUND_TILE; x <= x1; x++) {
+      const a = y * (seg + 1) + x; box.expandByPoint(v.fromBufferAttribute(P, a));
+      if (x < x1 && y < y1) { const b = a + seg + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    }
+    const g = new T.BufferGeometry();
+    for (const k of ['position', 'normal', 'uv', 'color']) g.setAttribute(k, geo.attributes[k]);
+    g.setIndex(new T.BufferAttribute(new Uint32Array(idx), 1));
+    g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new T.Sphere());
+    if (!tx && !ty) { ground.geometry = g; continue; }
+    const m = new T.Mesh(g, ground.material); m.receiveShadow = true; ground.add(m);
+  }
+}
 // rebuild the ground mesh from the heightmap, coloured by height / slope
 function buildGroundMesh() {
   const seg = HM_N - 1;
@@ -222,8 +242,7 @@ function buildGroundMesh() {
   }
   geo.setAttribute('color', new T.BufferAttribute(cols, 3));
   geo.computeVertexNormals();
-  ground.geometry.dispose();
-  ground.geometry = geo;
+  setGroundTiles(geo, seg);
   buildCoastMeshes();
   buildContourMap();
 }
@@ -1144,9 +1163,24 @@ function optimiseWorld() {
     if (sph.radius > INST_TILE * 0.9 && !o.isInstancedMesh) piece = Math.max(piece, 30);   // long ribbons (roads) stay
     const maxD = o.userData.maxD || (piece < 0.4 ? 110 : piece < 1.2 ? 200 : piece < 3 ? 340 : piece < 8 ? 560 : 1e9);
     const e = { o, c: sph.center, r: sph.radius, maxD };
-    if (o.isInstancedMesh && (o.geometry === GEO.crown || o.geometry === GEO.pine)) { e.hi = o.geometry; e.lo = o.geometry === GEO.crown ? GEO.crownLo : GEO.pineLo; }
+    const lo = o.isInstancedMesh && (o.geometry === GEO.crown ? GEO.crownLo : o.geometry === GEO.pine ? GEO.pineLo : o.geometry === GEO.bush ? GEO.bushLo : null);
+    if (lo) { e.hi = o.geometry; e.lo = lo; }
     if (maxD < 1e9 || e.hi) worldCull.push(e);
   });
+}
+// draw distance of small things per graphics setting
+const VIEW_K = MOBILE ? { low: 0.55, mid: 0.72, high: 0.85, ultra: 1 } : { low: 0.7, mid: 0.85, high: 1, ultra: 1 };
+// how far tree crowns and bushes keep their round shape
+const LEAF_K = MOBILE ? { low: -1, mid: 50, high: 120, ultra: 200 } : { low: 60, mid: 150, high: 230, ultra: 230 };
+// tree crowns cast their shadow with the low-poly shape: the outline is the same and it is less than half the work
+{
+  const draw = renderer.shadowMap.render, swapped = [];
+  renderer.shadowMap.render = function () {
+    for (const e of worldCull) if (e.hi && e.o.geometry === e.hi) { e.o.geometry = e.lo; swapped.push(e); }
+    draw.apply(this, arguments);
+    for (const e of swapped) e.o.geometry = e.hi;
+    swapped.length = 0;
+  };
 }
 let worldCullI = 0;
 function updateWorldCull(force) {
@@ -1158,8 +1192,8 @@ function updateWorldCull(force) {
   for (let k = 0; k < n; k++) {
     const e = worldCull[worldCullI++ % worldCull.length];
     const d = Math.max(0, Math.hypot(e.c.x - cx, e.c.y - cy, e.c.z - cz) - e.r);
-    e.o.visible = d < e.maxD * (MOBILE ? 0.85 : 1) * zoom;
-    if (e.hi) { const g = d > (MOBILE ? 150 : 230) * zoom ? e.lo : e.hi; if (e.o.geometry !== g) e.o.geometry = g; }
+    e.o.visible = d < e.maxD * VIEW_K[opts.gfx] * zoom;
+    if (e.hi) { const g = d > LEAF_K[opts.gfx] * zoom ? e.lo : e.hi; if (e.o.geometry !== g) e.o.geometry = g; }
   }
 }
 
