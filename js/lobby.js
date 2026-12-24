@@ -329,7 +329,7 @@ let lobbyPlane = null, lobbyDust = null, lobbyRing = null, lobbyBeacons = [];
 }
 let lobbyEnt = null, lobbyYaw = 0.35, lobbyDrag = null, lobbyT = 0;
 function buildLobbyChar() {
-  if (lobbyEnt) lobbyScene.remove(lobbyEnt.mesh);
+  if (lobbyEnt) dropBody(lobbyEnt.mesh, lobbyScene);
   lobbyEnt = makeEntity(0, 0, playerName(), playerLook(), true);
   scene.remove(lobbyEnt.mesh);
   lobbyScene.add(lobbyEnt.mesh);

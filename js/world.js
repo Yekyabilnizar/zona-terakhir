@@ -66,6 +66,8 @@ function hmNode(ix, iy) {
   let h = baseHeight(x, y);
   let bw = 0, bz = 0;
   for (const b of buildings) {
+    const far = b.station ? 34 : 14;
+    if (x < b.x - far || y < b.y - far || x > b.x + b.w + far || y > b.y + b.h + far) continue;
     const w = b.station ? 1 - smooth01(9, 34, distRect(x, y, b.x, b.y, b.w, b.h)) : 1 - smooth01(1.5, 14, distRect(x, y, b.x, b.y, b.w, b.h));   // stations sit on a wide level plaza
     if (w > bw) { bw = w; bz = b.gz; }
   }
@@ -212,7 +214,7 @@ function buildGroundMesh() {
     tmp.lerp(cRock, smooth01(0.35, 0.8, sl));
     if (hr < 0.7) tmp.lerp(cBed, smooth01(0.7, -0.4, hr) * 0.9);
     let nearB = 1e9;
-    for (const b of buildings) nearB = Math.min(nearB, distRect(x, y, b.x, b.y, b.w, b.h));
+    for (const b of buildings) if (x > b.x - 5 && y > b.y - 5 && x < b.x + b.w + 5 && y < b.y + b.h + 5) nearB = Math.min(nearB, distRect(x, y, b.x, b.y, b.w, b.h));
     tmp.lerp(cDirt, (1 - smooth01(0, 5, nearB)) * 0.7);
     const n = Math.sin(x * 0.031) * Math.cos(y * 0.027) + Math.sin(x * 0.011 + y * 0.017) * 0.8 + Math.sin(x * 0.07 - y * 0.05) * 0.3;
     const k = 0.9 + n * 0.06;
@@ -422,14 +424,31 @@ function circleFree(x, y, r) {
   if (coastTab && islandD(x, y) < r + 5) return false;
   if (river && riverD(x, y) < r + 2.5) return false;
   if (estate && inEstate(x, y, r + 1)) return false;   // random props stay out of the estate
-  for (const o of obstacles) {
-    if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < (r + o.r) * (r + o.r)) return false; }
-    else {
-      const cx = clamp(x, o.x, o.x + o.w), cy = clamp(y, o.y, o.y + o.h);
-      if (d2(x, y, cx, cy) < r * r) return false;
+  syncFreeGrid();
+  const c = (v) => clamp(Math.floor(v / CELL), 0, GN - 1);
+  for (let gy = c(y - r), y1 = c(y + r); gy <= y1; gy++) for (let gx = c(x - r), x1 = c(x + r); gx <= x1; gx++) {
+    const cell = freeGrid.cells[gy * GN + gx];
+    if (cell) for (const o of cell) {
+      if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < (r + o.r) * (r + o.r)) return false; }
+      else {
+        const cx = clamp(x, o.x, o.x + o.w), cy = clamp(y, o.y, o.y + o.h);
+        if (d2(x, y, cx, cy) < r * r) return false;
+      }
     }
   }
   return true;
+}
+// obstacle lookup for circleFree. It follows the obstacle list while the map is still being built: new obstacles are
+// added as they come, and it starts over when a landmark clears an area (that replaces the list)
+const freeGrid = { src: null, n: 0, cells: [] };
+function syncFreeGrid() {
+  if (freeGrid.src !== obstacles || freeGrid.n > obstacles.length) { freeGrid.src = obstacles; freeGrid.n = 0; freeGrid.cells = new Array(GN * GN); }
+  const c = (v) => clamp(Math.floor(v / CELL), 0, GN - 1);
+  for (; freeGrid.n < obstacles.length; freeGrid.n++) {
+    const o = obstacles[freeGrid.n], k = o.kind === 'circle';
+    const x0 = c(k ? o.x - o.r : o.x), x1 = c(k ? o.x + o.r : o.x + o.w), y0 = c(k ? o.y - o.r : o.y), y1 = c(k ? o.y + o.r : o.y + o.h);
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) { const i = gy * GN + gx; (freeGrid.cells[i] || (freeGrid.cells[i] = [])).push(o); }
+  }
 }
 
 function addObs(o) {
@@ -516,11 +535,18 @@ function addBuilding(x, y, w, h, style, opt) {
 }
 // the island is the same every round: all map generation runs on a fixed-seed random stream
 const MAP_SEED = 9;
-function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let mapRng = null;   // the random stream while the map is being made (seed, numbers used so far, skip n numbers)
+function mulberry32(a) {
+  const seed = a;
+  const f = function () { f.calls++; a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  f.seed = seed; f.calls = 0;
+  f.skip = (n) => { a = a + Math.imul(0x6D2B79F5, n) | 0; f.calls += n; };
+  return f;
+}
 function generateMap() {
   const real = Math.random;
-  Math.random = mulberry32(typeof window !== 'undefined' && window.MAP_SEED !== undefined ? window.MAP_SEED : MAP_SEED);
-  try { generateMapRaw(); } finally { Math.random = real; }
+  Math.random = mapRng = mulberry32(typeof window !== 'undefined' && window.MAP_SEED !== undefined ? window.MAP_SEED : MAP_SEED);
+  try { generateMapRaw(); } finally { Math.random = real; mapRng = null; }
 }
 function stationStairs(st) {
   const f = railAt(st.s), sx = -f.dy * st.side, sy = f.dx * st.side, gAt = (lx) => hAt(f.x + f.dx * lx + sx * 4.3, f.y + f.dy * lx + sy * 4.3);
@@ -528,7 +554,7 @@ function stationStairs(st) {
   st.run = run; st.g0 = gAt(-20 - run);
 }
 function generateMapRaw() {
-  obstacles = []; buildings = []; buildings.windows = []; bushes = []; loot = []; roads = []; cars = []; HM = null;
+  obstacles = []; buildings = []; buildings.windows = []; bushes = []; roads = []; HM = null;
   grid = Array.from({ length: GN * GN }, () => []);
   genRoads();
   genRail();
@@ -735,6 +761,10 @@ function generateMapRaw() {
     if (bushes.some((b) => d2(b.x, b.y, x, y) < (b.r + r) ** 2)) continue;
     bushes.push({ x, y, r });
   }
+}
+// loot for one match: new places and new items every time, on the same island
+function spawnMapLoot() {
+  loot = [];
   for (const b of buildings) {
     const n = randi(4, 7);
     for (let i = 0; i < n; i++) {
@@ -743,7 +773,7 @@ function generateMapRaw() {
       if (!blocked3(x, y, b.gz + 0.5)) spawnRandomLoot(x, y, true);
     }
   }
-  tries = 0; let open = 0;
+  let tries = 0, open = 0;
   while (open < Math.round(200 * CNTK) && tries++ < Math.round(4000 * CNTK)) {
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
     if (!circleFree(x, y, 1)) continue;
@@ -783,7 +813,7 @@ function removeLootAt(i) {
   scene.remove(l.mesh);
   loot.splice(i, 1);
 }
-function clearLoot() { if (loot) for (const l of loot) scene.remove(l.mesh); }
+function clearLoot() { if (loot) for (const l of loot) scene.remove(l.mesh); loot = []; }   // loot models are shared, nothing to free
 function lootLabel(l) {
   if (l.type === 'weapon') return WEAPONS[l.id].name;
   if (l.type === 'ammo') return `Peluru ${AMMO[l.ammo].name} ×${l.amount}`;
@@ -878,8 +908,19 @@ const WG = (() => {
   return G;
 })();
 const ROOF_COLORS = [0xffffff, 0x8a8a8a, 0x9a5a48, 0x5e6e5a, 0x6a6a7a, 0xb07050].map((c) => new T.Color(c));
+// free the GPU memory of a model that is gone for good. Shared geometries and materials stay.
+let sharedRes = null;
+function disposeTree(root, keepGeo) {
+  if (!sharedRes) sharedRes = new Set([GEO, WG, SP_GEO, MAT, GM, { SP_MAT }].flatMap((k) => Object.values(k)));
+  root.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
+    if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
+    if (!keepGeo && o.geometry && !sharedRes.has(o.geometry)) o.geometry.dispose();
+    if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!sharedRes.has(m)) m.dispose();
+  });
+}
 function buildWorldMeshes() {
-  if (worldGroup) { scene.remove(worldGroup); worldGroup.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); }
+  if (worldGroup) { scene.remove(worldGroup); disposeTree(worldGroup); }
   worldGroup = new T.Group();
   scene.add(worldGroup);
   buildGroundMesh();

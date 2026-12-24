@@ -4,7 +4,7 @@ const CAR_CIRCLES = [-1.45, 0, 1.45];
 const CAR_R = 0.98;
 
 function spawnCars() {
-  if (cars) for (const c of cars) scene.remove(c.mesh);
+  if (cars) for (const c of cars) { scene.remove(c.mesh); disposeTree(c.mesh); }
   cars = [];
   // fewer cars, but every one is parked on a road, facing along it, with clear space ahead and behind
   const want = Math.round(8 * Math.pow(MAPK, 1.1)), minGap = 70 * Math.sqrt(MAPK / 2);

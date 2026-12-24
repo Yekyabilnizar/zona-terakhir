@@ -140,10 +140,18 @@ function makeFlyover(b, harbour, rampLen, peakH) {
   b.hy = b.pts.map((p, i) => { const s = b.s0 + i * 1.5, d = s < c0 ? (c0 - s) / a0 : s > c1 ? (s - c1) / a1 : 0; return ROAD_H + PEAK * (1 - smooth01(0, 1, clamp(d, 0, 1))); });
   b.fly = true;
 }
+// layout number that wins for MAP_SEED and the random numbers one layout uses. If anything above this line or in
+// buildRoadSet/genRiver changes, set ROAD_PICK to null, load the game once, and copy `roadStats` (per = calls / 70) back here.
+const ROAD_PICK = { at: 9, per: 49 };
+let roadStats = null;
 function genRoads() {
   genCoast();
   let best = null;
-  for (let attempt = 0; attempt < 70; attempt++) {
+  const N = 70, c0 = mapRng && mapRng.calls;
+  // the default island always ends up with the same layout: jump the random stream straight to it instead of building all 70
+  const known = mapRng && mapRng.seed === MAP_SEED && ROAD_PICK ? ROAD_PICK : null;
+  if (known) mapRng.skip(known.at * known.per);
+  for (let attempt = known ? known.at : 0; attempt < N; attempt++) {
     genRiver(); buildRoadSet(); genBridges();
     // penalty: another road meeting or crossing a bridge, bridges too long, too few / many
     let bad = 0;
@@ -195,10 +203,12 @@ function genRoads() {
       if (bridges.some((q) => !q.over && b.pts.some((p, k) => k % 3 === 0 && q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (b.w / 2 + q.w / 2 + 3) ** 2)))) { bad += 6; continue; }
       bridges.push(b);
     }
-    if (!best || bad < best.bad) best = { bad, river, roads, bridges, fly, grid: null };
+    if (!best || bad < best.bad) best = { bad, river, roads, bridges, fly, attempt, grid: null };
+    if (known) { mapRng.skip((N - 1 - attempt) * known.per); break; }
     if (bad === 0) break;
   }
   river = best.river; roads = best.roads; bridges = best.bridges; flyBridge = best.fly; buildRoadGrid();
+  roadStats = { at: best.attempt, bad: best.bad, calls: mapRng ? mapRng.calls - c0 : 0 };
 }
 function buildRoadSet() {
   roads = [];

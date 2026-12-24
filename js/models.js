@@ -927,7 +927,15 @@ function buildCar(kind, color) {
 }
 
 // ---------- loot item models ----------
+// one model per kind of item; every copy on the ground shares its shapes and materials
+const lootModels = {};
 function buildLootModel(l) {
+  const key = l.type + (l.id || l.ammo || l.level || '');
+  const c = (lootModels[key] || (lootModels[key] = makeLootModel(l))).clone();
+  c.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // syncScene turns it on up close
+  return c;
+}
+function makeLootModel(l) {
   if (l.type === 'weapon') {
     const flat = new T.Group();
     const gun = buildGun(l.id, 0);

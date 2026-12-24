@@ -21,8 +21,13 @@ function makeEntity(x, y, name, look, isPlayer) {
 }
 const curWeapon = (e) => (e.slot >= 0 ? e.weapons[e.slot] : null);
 
+// take a character out of a scene and free its bones and its own materials (the body, gear and gun shapes are shared)
+function dropBody(mesh, from) {
+  from.remove(mesh);
+  mesh.traverse((o) => { if (o.isSkinnedMesh) { if (o.skeleton) o.skeleton.dispose(); o.material.dispose(); } });
+}
 function spawnAll(name) {
-  if (entities) for (const e of entities) scene.remove(e.mesh);
+  if (entities) for (const e of entities) dropBody(e.mesh, scene);
   entities = [];
   const pts = [];
   const total = diff.bots + 1;

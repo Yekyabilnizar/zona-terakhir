@@ -157,6 +157,7 @@ function updateCamera(dt) {
   const far = MOBILE && fk > 0.85 ? 950 : 1400;
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); skyDome.scale.setScalar(far < 1100 ? 0.8 : 1); }
 }
+const LOOT_SHADOW = 14;   // small items only cast a shadow this close (metres); further away it is a speck
 const viewFr = new T.Frustum(), viewM = new T.Matrix4(), viewS = new T.Sphere();
 function syncScene(dt) {
   const cx = camera.position.x, cy = camera.position.z;
@@ -185,7 +186,11 @@ function syncScene(dt) {
     if (e.drop || e.dropTilt || e.chute) syncDropVisuals(e, dt);
     if (e === player && fpMode && player.ads && player.scope >= 2) e.mesh.visible = false;
   }
-  for (const l of loot) l.mesh.visible = d2(l.x, l.y, cx, cy) < 75 * 75;
+  for (const l of loot) {
+    const d = d2(l.x, l.y, cx, cy), near = d < LOOT_SHADOW * LOOT_SHADOW;
+    l.mesh.visible = d < 75 * 75;
+    if (near !== !!l.shade) { l.shade = near; l.mesh.traverse((o) => { if (o.isMesh) o.castShadow = near; }); }
+  }
   syncCars();
   zoneWall.scale.set(Math.max(zone.r, 0.01), 1, Math.max(zone.r, 0.01));
   zoneWall.position.x = zone.x; zoneWall.position.z = zone.y; zoneWall.material.uniforms.t.value = gameTime;
@@ -211,11 +216,14 @@ nextRing.position.y = 28;
 scene.add(nextRing);
 
 // ---------- game flow ----------
+let worldLook = null;
 function newWorld() {
   clearLoot();
   bullets = []; particles = []; feed = []; announces = []; shotPings = [];
-  generateMap();
-  buildWorldMeshes();
+  // the island never changes, so it is made once; only the grass depends on the graphics setting
+  if (!HM) generateMap();
+  if (worldLook !== opts.gfx) { buildWorldMeshes(); worldLook = opts.gfx; }
+  spawnMapLoot();
   spawnCars();
   initTrain();
 }
