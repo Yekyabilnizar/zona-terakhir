@@ -179,6 +179,11 @@ const GUN_SKINS = [
   { name: 'Merah Senja', lvl: 8, c: 0x8e2a22, r: 0.45, m: 0.2 },
   { name: 'Neon', lvl: 10, c: 0x14202a, r: 0.3, m: 0.4, e: 0x1fa8c8 },
   { name: 'Emas', lvl: 15, c: 0xd4af37, r: 0.25, m: 0.95 },
+  { name: 'Biru Samudra', lvl: 13, c: 0x1f4f8f, r: 0.4, m: 0.35 },
+  { name: 'Batik Tembaga', lvl: 18, c: 0xa8623a, r: 0.3, m: 0.85 },
+  { name: 'Lava', lvl: 22, c: 0x2a100c, r: 0.4, m: 0.3, e: 0xff4a12 },
+  { name: 'Zamrud', lvl: 26, c: 0x1f7a52, r: 0.2, m: 0.7 },
+  { name: 'Bintang', lvl: 32, c: 0x2a2350, r: 0.2, m: 0.6, e: 0x7a5cff },
 ];
 const skinMats = {};
 function gunSkinMat(k) {
@@ -927,7 +932,15 @@ function buildCar(kind, color) {
 }
 
 // ---------- loot item models ----------
+// one model per kind of item; every copy on the ground shares its shapes and materials
+const lootModels = {};
 function buildLootModel(l) {
+  const key = l.type + (l.id || l.ammo || l.level || '');
+  const c = (lootModels[key] || (lootModels[key] = makeLootModel(l))).clone();
+  c.traverse((o) => { if (o.isMesh) o.castShadow = false; });   // syncScene turns it on up close
+  return c;
+}
+function makeLootModel(l) {
   if (l.type === 'weapon') {
     const flat = new T.Group();
     const gun = buildGun(l.id, 0);
@@ -936,6 +949,13 @@ function buildLootModel(l) {
     return flat;
   }
   const g = new T.Group();
+  if (l.type === 'nade') { const n = nadeModel(l.id); n.scale.setScalar(1.6); g.add(n); return g; }
+  if (l.type === 'att') {
+    if (l.id === 'supp') g.add(tube(GM.darkMetal, 0.028, 0.26, 0, 0.035, 0));
+    else if (l.id === 'grip') { g.add(part(GEO.cyl, GM.polymer, 0.028, 0.17, 0.028, 0, 0.04, 0, 0, 0, Math.PI / 2)); g.add(part(GEO.box, GM.metal, 0.03, 0.05, 0.07, 0.09, 0.04, 0)); }
+    else { g.add(part(GEO.box, GM.darkMetal, 0.3, 0.05, 0.08, 0, 0.035, 0)); g.add(part(GEO.box, GM.brass, 0.03, 0.03, 0.06, 0.16, 0.035, 0)); }
+    return bakeStatic(g);
+  }
   if (l.type === 'ammo') {
     const m = std({ color: 0x4d5a36 });
     g.add(part(GEO.box, m, 0.32, 0.18, 0.2, 0, 0.09, 0));

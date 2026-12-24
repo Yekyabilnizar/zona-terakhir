@@ -12,7 +12,7 @@ Game dan APK dibangun otomatis oleh GitHub Actions setiap ada perubahan di `main
 
 Game **battle royale 3D orang ketiga** yang bisa langsung dimainkan di browser. Dibuat dengan [Three.js](https://threejs.org) (sudah disertakan di `vendor/`), tanpa proses build.
 
-Kamu diterjunkan ke sebuah pulau bersama 24–44 bot. Cari senjata, peluru, helm, rompi, scope, dan obat, lalu naik mobil untuk mengejar zona. Zona aman terus menyusut, dan di luar zona HP-mu berkurang. Jadilah yang terakhir bertahan!
+Kamu diterjunkan ke sebuah pulau bersama 34 sampai 60 bot. Cari senjata, peluru, helm, rompi, scope, dan obat, lalu naik mobil untuk mengejar zona. Zona aman terus menyusut, dan di luar zona HP-mu berkurang. Jadilah yang terakhir bertahan!
 
 ## Cara main
 
@@ -64,7 +64,7 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Grafis: atap rumah miring dengan cerobong, kusen jendela, pohon rimbun, rumput dan bunga, laut bergerak yang memantulkan langit, bahu jalan dan marka tepi
 - Zona menyusut 6 fase, minimap, peta besar, kompas, kill feed, mode menonton
 - Bot AI: menjarah, bertarung sambil jongkok/tiarap, memakai scope, lari ke zona, mengobati diri
-- 3 tingkat kesulitan (Mudah 25, Normal 35, Sulit 45 pemain)
+- 3 tingkat kesulitan (Klasik: Mudah 34, Normal 48, Sulit 60 bot)
 - Peta futuristik: jalan berkelok dan jalan lingkar mengelilingi pulau, kereta layang yang berkeliling dan berhenti di 2 stasiun, menara kaca dengan lampu neon, rumah modern beratap panel surya, lampu jalan
 - Semua benda padat (kecuali tumbuhan): bisa mendarat dan berdiri di atap rumah, menara, kontainer, peti, batu, rel layang, peron dan atap stasiun, atap kereta (ikut terbawa); bisa memanjat peti/tembok rendah dengan lompat; jatuh dari tempat tinggi melukai
 - Menembak nyaman: bantuan bidik (Mati/Ringan/Kuat, bawaan Kuat di HP), recoil naik halus lalu kembali sendiri, crosshair bergaris tepi yang memerah saat di atas musuh, tanda kena / headshot / eliminasi, angka damage
@@ -102,6 +102,11 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - Siap Play Store: tombol kembali Android menutup tas/peta/panel atau membuka menu Jeda (match berhenti selama menu terbuka), game otomatis dijeda dan suara dimatikan saat aplikasi ditinggal, ikon baru (biasa, bulat, adaptif) dan layar pembuka Zona Terakhir, gambar toko di `store/`, nomor versi naik tiap build, dan AAB bertanda tangan untuk Play Console dibuat otomatis bila secret `ZT_KEYSTORE` dan `ZT_KEY_PASS` diisi di pengaturan repo.
 - Fitur lobby baru: koin (dari pertandingan, misi harian, latihan dan hadiah login), hadiah login 7 hari beruntun (50 sampai 400 koin), seragam dan skin terkunci bisa dibeli langsung dengan koin di Loker, mode Latihan menembak 90 detik (sasaran diam dan berjalan pada 12–110 m, skor, akurasi, rekor), dan penghitung FPS di Opsi.
 - Main lebih mulus: resolusi otomatis tidak lagi naik-turun (tiap perubahan bikin tersendat), geser kamera sentuh diterapkan rata per frame, bayangan di HP kembali diperbarui tiap frame, shader dikompilasi sebelum match dimulai, bantuan bidik tidak menahan geseran menjauh dari musuh, dan lapangan Latihan selalu bebas halangan.
+- Granat dan granat asap, peredam, pegangan, dan magasin besar (tahan G untuk membidik lemparan, H ganti granat)
+- Bot mengejar zona, berlindung, bereaksi ke suara tembakan, dan mengemudi
+- Misi mingguan, koin tiap naik level, 13 seragam dan 13 skin senjata
+- Waktu dan cuaca berganti tiap pertandingan: siang, senja, malam, hujan (bisa dikunci ke siang di Opsi)
+- Cadangan progres lewat kode, kirim masukan, dan kebijakan privasi (`privasi.html`) di Opsi
 - Rel kereta layang terlihat solid dari bawah (rusuk penyangga dan lampu neon)
 - Bot berbaju merah supaya mudah dibedakan, dan tidak terlalu jago (bidikan meleset lebih sering, reaksi lebih lambat, damage ke pemain lebih kecil)
 - Kereta bisa dimasuki: pintu geser terbuka di sisi peron saat berhenti, kursi panjang, tiang pegangan, lampu kabin, lorong antar gerbong; penumpang ikut terbawa
@@ -132,6 +137,11 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/music.js`: musik lobby buatan kode (Web Audio)
 - `js/drop.js`: pesawat, terjun bebas, dan parasut
 - `js/main.js`: kamera, loop utama, kontrol PC dan HP
+- `js/weather.js`: waktu dan cuaca
+- `js/gear.js`: granat dan aksesori senjata
+- `js/nav.js`: pencarian jalan bot
+- `js/guide.js`, `js/log.js`: petunjuk pemain baru, masukan, catatan error
+- `js/save.js`: kode cadangan progres
 - `js/pwa.js`, `sw.js`, `manifest.webmanifest`, `icons/`: supaya bisa dipasang di HP sebagai aplikasi dan jalan tanpa internet
 - `vendor/three.min.js`: Three.js r158 (lisensi MIT, lihat `vendor/three-LICENSE`)
 - `vendor/gltf-bundle.js`: GLTFLoader, SkeletonUtils, BufferGeometryUtils dari three.js r158 (MIT), dibungkus jadi script biasa

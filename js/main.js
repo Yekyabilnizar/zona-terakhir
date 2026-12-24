@@ -152,11 +152,13 @@ function updateCamera(dt) {
   sun.position.set(f.x + SUN_OFF.x, sg + SUN_OFF.y, f.y + SUN_OFF.z);
   sun.target.position.set(f.x, sg, f.y);
   const fk = clamp(1 - (camera.position.y - 30) / 260, 0.3, 1);
-  scene.fog.density = 0.0026 * fk;
+  scene.fog.density = 0.0026 * fk * WX.dens;
   // on phones, stop drawing what the fog has already hidden (at 950 m the fog is ~99% opaque)
   const far = MOBILE && fk > 0.85 ? 950 : 1400;
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); skyDome.scale.setScalar(far < 1100 ? 0.8 : 1); }
 }
+const LOOT_VIEW = MOBILE ? { low: 45, mid: 60 } : {};
+const LOOT_SHADOW = 14;   // small items only cast a shadow this close (metres); further away it is a speck
 const viewFr = new T.Frustum(), viewM = new T.Matrix4(), viewS = new T.Sphere();
 function syncScene(dt) {
   const cx = camera.position.x, cy = camera.position.z;
@@ -185,7 +187,12 @@ function syncScene(dt) {
     if (e.drop || e.dropTilt || e.chute) syncDropVisuals(e, dt);
     if (e === player && fpMode && player.ads && player.scope >= 2) e.mesh.visible = false;
   }
-  for (const l of loot) l.mesh.visible = d2(l.x, l.y, cx, cy) < 75 * 75;
+  const lootD = LOOT_VIEW[opts.gfx] || 75;
+  for (const l of loot) {
+    const d = d2(l.x, l.y, cx, cy), near = d < LOOT_SHADOW * LOOT_SHADOW;
+    l.mesh.visible = d < lootD * lootD;
+    if (near !== !!l.shade) { l.shade = near; l.mesh.traverse((o) => { if (o.isMesh) o.castShadow = near; }); }
+  }
   syncCars();
   zoneWall.scale.set(Math.max(zone.r, 0.01), 1, Math.max(zone.r, 0.01));
   zoneWall.position.x = zone.x; zoneWall.position.z = zone.y; zoneWall.material.uniforms.t.value = gameTime;
@@ -211,11 +218,15 @@ nextRing.position.y = 28;
 scene.add(nextRing);
 
 // ---------- game flow ----------
+let worldLook = null, gfxSlow = false, matchNo = 0;   // graphics the meshes were made for; the match ran slowly; number of this match (late timers check it)
 function newWorld() {
   clearLoot();
+  clearNades();
   bullets = []; particles = []; feed = []; announces = []; shotPings = [];
-  generateMap();
-  buildWorldMeshes();
+  // the island never changes, so it is made once; only the grass depends on the graphics setting
+  if (!HM) { generateMap(); buildNav(); }
+  if (worldLook !== opts.gfx) { buildWorldMeshes(); worldLook = opts.gfx; }
+  spawnMapLoot();
   spawnCars();
   initTrain();
 }
@@ -239,15 +250,20 @@ function startGame() {
   try { localStorage.setItem('zt_name', name); } catch (e) {}
   stopEngine();
   endDrop();
+  if (gfxSlow) lowerGfx();
+  gfxSlow = false; matchNo++;
+  fpsLog.n = fpsLog.sum = fpsLog.low = 0;
   newWorld();
   spawnAll(name);
   initZone();
   startDrop();
+  setWeather(pickWeather());
   resetAimFeel();
   gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.06; recoilKick = 0; dmgFlash = 0;
   adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false; camSmooth.ai = false;
   touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null; lookQ.x = lookQ.y = 0;
   warmShaders();
+  coachReset();
   document.querySelectorAll('#touchUI .t').forEach((x) => x.classList.remove('on'));
   state = 'play';
   $('#menu').classList.add('hidden');
@@ -256,6 +272,7 @@ function startGame() {
   closeOptions();
   $('#touchUI').classList.toggle('hidden', !isTouch);
   announce(`${entities.length} pemain naik pesawat. Pilih tempat terjun!`);
+  if (WX !== WEATHER.siang) announce('Cuaca: ' + WX.name);
   requestLock();
 }
 function showEnd(win) {
@@ -284,6 +301,7 @@ function update(dt) {
   sndBudget = Math.max(0, sndBudget - dt * 40);
   if (!dropBusy() && !training) updateZone(dt * MODE.zoneSpeed);
   updateTraining(dt);
+  navStep(2); navBudget = 3;
   updateDrop(dt);
   updateTrain(dt);
   syncZipTrolley();
@@ -301,6 +319,7 @@ function update(dt) {
   updateCars(dt);
   updateEngine(dt);
   updateBullets(dt);
+  updateNades(dt);
   updateParticles(dt);
   for (const f of feed) f.t -= dt;
   for (const p of shotPings) p.t -= dt;
@@ -315,7 +334,7 @@ function update(dt) {
 let last = performance.now();
 let menuT = 0;
 // adaptive resolution: if the phone can't hold ~40 fps, lower the render scale a little (and raise it again when it's easy)
-let perfAcc = 0, perfN = 0, shadowTick = 0, perfGood = 0, perfDropT = -99, scaleCap = 1;
+let perfAcc = 0, perfN = 0, shadowTick = 0, perfGood = 0, perfSlow = 0, perfDropT = -99, scaleCap = 1;
 function adaptPerf(raw) {
   if (state !== 'play' || raw > 0.25) return;
   perfAcc += raw; perfN++;
@@ -326,6 +345,8 @@ function adaptPerf(raw) {
   // again, stay at the lower level for the rest of the match (no up-down-up stutter)
   const floor = MOBILE ? 0.65 : opts.gfx === 'low' ? 0.75 : 0.85, now = performance.now() / 1000;
   let ns = autoScale;
+  // still under about 26 fps for ~10 checks at the lowest resolution: this phone needs a lighter setting next match
+  if (avg > 0.038 && autoScale <= floor + 0.01) { if (++perfSlow >= 10) gfxSlow = true; } else if (perfSlow) perfSlow--;
   if (avg > 0.031 && autoScale > floor) {
     if (now - perfDropT < 12 && autoScale >= scaleCap) scaleCap = Math.max(floor, autoScale - 0.1);
     ns = Math.max(floor, autoScale - (avg > 0.045 ? 0.15 : 0.1)); perfGood = 0; perfDropT = now;
@@ -339,10 +360,13 @@ const fpsM = { t: 0, n: 0, worst: 0 };
 function fpsMeter(raw) {
   const box = $('#fpsBox'), on = opts.fps && (state === 'play' || state === 'lobby');
   if (box.classList.contains('hidden') === on) box.classList.toggle('hidden', !on);
-  if (!on || raw > 1) return;
+  if ((!on && state !== 'play') || raw > 1) return;
   fpsM.t += raw; fpsM.n++; fpsM.worst = Math.max(fpsM.worst, raw);
   if (fpsM.t < 0.5) return;
-  const fps = Math.round(fpsM.n / fpsM.t), c = fps >= 50 ? '#7fd36a' : fps >= 30 ? '#f2c14e' : '#e64a3a';
+  const fps = Math.round(fpsM.n / fpsM.t);
+  if (state === 'play' && !matchPaused()) fpsNote(fps);
+  if (!on) { fpsM.t = 0; fpsM.n = 0; fpsM.worst = 0; return; }
+  const c = fps >= 50 ? '#7fd36a' : fps >= 30 ? '#f2c14e' : '#e64a3a';
   box.innerHTML = `<b style="color:${c}">${fps} FPS</b> · ${Math.round(fpsM.worst * 1000)} ms · ${renderer.getPixelRatio().toFixed(2)}× · ${renderer.info.render.calls} dc`;
   fpsM.t = 0; fpsM.n = 0; fpsM.worst = 0;
 }
@@ -352,14 +376,15 @@ function loop(now) {
   last = now;
   adaptPerf(raw);
   fpsMeter(raw);
-  // phones: redraw the sun's shadow map every other frame (static world shadows stay exact, moving ones trail by one frame)
-  // phones: shadows are redrawn every frame (smooth); only a phone already at its lowest render scale redraws them every other frame
-  if (MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = autoScale > 0.66 || (++shadowTick & 1) === 0 || state !== 'play';
+  // phones: shadows are redrawn every frame (smooth); on 'Sedang', or at the lowest render scale, every other frame
+  // (static shadows stay exact, moving ones trail by one frame)
+  if (MOBILE && renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate = (autoScale > 0.66 && opts.gfx !== 'mid') || (++shadowTick & 1) === 0 || state !== 'play';
   try {
     for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > WORLD + 600) c.position.x = -600; }
     TEX.waves.offset.x = (TEX.waves.offset.x + dt * 0.012) % 1; TEX.waves.offset.y = Math.sin(now / 4000) * 0.02;
     if (state === 'lobby') {
       updateLobby(dt);
+      if (rainSnd) updateWeather(0);
     } else if (state !== 'menu' && entities && matchPaused()) {
       updateCamera(0); syncScene(0);   // paused: keep drawing the frozen match behind the menu
     } else if (state !== 'menu' && entities) {
@@ -369,6 +394,8 @@ function loop(now) {
       updateWorldCull();
       syncScene(dt);
       updateViewModel(dt);
+      updateCoach(dt);
+      updateWeather(dt);
     } else {
       menuT += dt * 0.04;
       camera.fov = 60; camera.updateProjectionMatrix();
@@ -451,6 +478,8 @@ addEventListener('keydown', (e) => {
     case 'KeyZ': setPosture(player, player.posture === 'prone' ? 'stand' : 'prone'); break;
     case 'Space': if (!player.vehicle) jump(player); break;
     case 'KeyB': toggleFireMode(); break;
+    case 'KeyG': nadeHold(); break;
+    case 'KeyH': nadeSwap(); break;
     case 'Digit1': switchSlot(player, 0); break;
     case 'Digit2': switchSlot(player, 1); break;
     case 'Digit3': switchSlot(player, 2); break;
@@ -465,7 +494,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
 });
-addEventListener('keyup', (e) => { keys[e.code] = false; });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'KeyG') nadeRelease(); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.down = false; adsHold = false; });
 const SENS = 0.0022;
 let lastLookT = 0;
@@ -584,6 +613,7 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
       case 'prone': setPosture(player, player.posture === 'prone' ? 'stand' : 'prone'); break;
       case 'reload': startReload(player); break;
       case 'heal': { const h = bestHeal(player) || Object.keys(HEALS).find((k) => canHeal(player, k)); if (h) startHeal(player, h); else announce('Tidak ada obat yang bisa dipakai'); break; }
+      case 'nade': nadeHold(); break;
       case 'sprint': touch.sprint = !touch.sprint; btn.classList.toggle('on', touch.sprint); break;
       case 'bag': toggleBag(); break;
       case 'view': fppView = !fppView; btn.classList.toggle('on', fppView); break;
@@ -599,7 +629,8 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
     btn.addEventListener('touchend', stop);
     btn.addEventListener('touchcancel', stop);
   }
-  if (act === 'fire') {
+  if (act === 'nade') { btn.addEventListener('touchend', nadeRelease); btn.addEventListener('touchcancel', () => { nadeAim.on = false; }); }
+  if (act === 'fire' || act === 'nade') {   // sliding the finger on these buttons turns the view
     btn.addEventListener('touchmove', (e) => {
       e.preventDefault();
       for (const t of e.changedTouches) {
@@ -608,7 +639,7 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
         drag.x = t.clientX; drag.y = t.clientY;
       }
     }, { passive: false });
-    const stop = () => { touch.fire = false; mouse.firedThisPress = false; };
+    const stop = () => { if (act === 'fire') { touch.fire = false; mouse.firedThisPress = false; } };
     btn.addEventListener('touchend', stop);
     btn.addEventListener('touchcancel', stop);
   }
@@ -632,8 +663,8 @@ for (const b of document.querySelectorAll('.diff:not(.modeSeg) button')) {
   });
 }
 try { $('#nameInput').value = localStorage.getItem('zt_name') || 'Pemain'; } catch (e) {}
-$('#startBtn').addEventListener('click', () => { if (!opts.tutSeen) openTutorial(startGame); else startGame(); });
-$('#againBtn').addEventListener('click', () => (lastTraining ? startTraining() : startGame()));
+$('#startBtn').addEventListener('click', () => playMatch());
+$('#againBtn').addEventListener('click', () => (lastTraining ? playTraining() : playMatch()));
 $('#menuBtn').addEventListener('click', enterLobby);
 
 // world behind the menu

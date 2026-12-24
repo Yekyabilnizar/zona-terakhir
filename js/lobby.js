@@ -6,11 +6,49 @@ const store = {
 };
 
 // ---------- options ----------
-const OPT_DEF = { aim: MOBILE ? 'high' : 'low', sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: 'high', btnSize: 1, btnAlpha: 0.9, layout: {}, fps: false };
+const OPT_DEF = { aim: MOBILE ? 'high' : 'low', sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: 'high', gfxAuto: true, vib: true, wx: 'acak', btnSize: 1, btnAlpha: 0.9, layout: {}, fps: false };
 let opts = Object.assign({}, OPT_DEF, store.get('zt_opts', {}));
 // one-time move to the sharper phone default (older builds saved 'mid', which rendered at about 40% of the screen's pixels)
-if (opts.gfxV !== 2) { if (MOBILE && opts.gfx === 'mid') opts.gfx = 'high'; opts.gfxV = 2; }
+if (opts.gfxV === undefined) { if (MOBILE && opts.gfx === 'mid') opts.gfx = 'high'; opts.gfxV = 2; }
+// from version 3 the graphics setting is chosen for the phone; anyone who had picked something other than the default keeps it
+if (opts.gfxV === 2) { opts.gfxAuto = opts.gfx === 'high'; opts.gfxV = 3; opts.gfxFor = ''; }
 function saveOpts() { store.set('zt_opts', opts); }
+
+// ---------- automatic graphics: first a guess from the graphics chip, then lowered if matches run slowly ----------
+const GFX_NAME = { low: 'Rendah', mid: 'Sedang', high: 'Tinggi', ultra: 'Ultra' };
+function gpuName() {
+  try {
+    const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+  } catch (e) { return ''; }
+}
+function guessGfx(gpu, mem, cores) {
+  let q = null, m;
+  if ((m = /adreno[^0-9]*(\d{3})/i.exec(gpu))) { const n = +m[1]; q = n >= 640 ? 'high' : n >= 610 || (n >= 530 && n < 600) ? 'mid' : 'low'; }
+  else if (/immortalis|xclipse|apple/i.test(gpu)) q = 'high';
+  else if ((m = /mali-g(\d+)/i.exec(gpu))) { const n = +m[1]; q = [76, 77, 78, 710, 715, 720, 725, 925].includes(n) ? 'high' : [31, 51, 310].includes(n) ? 'low' : 'mid'; }
+  else if (/mali-t|powervr.*(ge8|g6)/i.test(gpu)) q = 'low';
+  else if (/powervr/i.test(gpu)) q = 'mid';
+  if (!q) q = mem && mem <= 3 ? 'low' : (mem >= 6 || !mem) && cores >= 8 ? 'high' : 'mid';
+  if (mem && mem <= 2) q = 'low'; else if (mem && mem <= 3 && q === 'high') q = 'mid';
+  return q;
+}
+// choose the setting once per device (or again when the player presses Otomatis)
+function autoGfx(again) {
+  if (!opts.gfxAuto) return;
+  const gpu = gpuName();
+  if (!again && opts.gfxFor === gpu) return;   // already chosen, and maybe lowered since: keep it
+  opts.gfxFor = gpu;
+  opts.gfx = MOBILE ? guessGfx(gpu, navigator.deviceMemory, navigator.hardwareConcurrency || 4) : 'high';
+  saveOpts();
+}
+autoGfx();
+// the match was slow although the resolution was already at its lowest: use one step less from the next match on
+function lowerGfx() {
+  const q = { ultra: 'high', high: 'mid', mid: 'low' }[opts.gfx];
+  if (!opts.gfxAuto || !q) return;
+  opts.gfx = q; saveOpts(); applyGfx();
+}
 function applyGfx() {
   const q = opts.gfx;
   // render resolution (times CSS pixels); phones have 2.5-3x screens, so 'high' and 'ultra' are what look sharp there
@@ -158,7 +196,10 @@ function syncOptUI() {
   set('oMusic', opts.music, opts.music + '%');
   set('oBtnSize', opts.btnSize, Math.round(opts.btnSize * 100) + '%');
   set('oBtnAlpha', opts.btnAlpha, Math.round(opts.btnAlpha * 100) + '%');
-  document.querySelectorAll('#oGfx button').forEach((b) => b.classList.toggle('active', b.dataset.v === opts.gfx));
+  document.querySelectorAll('#oGfx button').forEach((b) => b.classList.toggle('active', b.dataset.v === (opts.gfxAuto ? 'auto' : opts.gfx)));
+  $('#oGfx button[data-v="auto"]').textContent = opts.gfxAuto ? `Otomatis (${GFX_NAME[opts.gfx]})` : 'Otomatis';
+  document.querySelectorAll('#oWx button').forEach((b) => b.classList.toggle('active', b.dataset.v === opts.wx));
+  document.querySelectorAll('#oVib button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === !!opts.vib));
   document.querySelectorAll('#oAim button').forEach((b) => b.classList.toggle('active', b.dataset.v === opts.aim));
   document.querySelectorAll('#oFps button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === !!opts.fps));
 }
@@ -181,7 +222,13 @@ for (const [id, key] of [['oSens', 'sens'], ['oAds', 'ads'], ['oVol', 'vol'], ['
     syncOptUI(); saveOpts();
   });
 }
-document.querySelectorAll('#oGfx button').forEach((b) => b.addEventListener('click', () => { opts.gfx = b.dataset.v; applyGfx(); syncOptUI(); saveOpts(); }));
+document.querySelectorAll('#oGfx button').forEach((b) => b.addEventListener('click', () => {
+  opts.gfxAuto = b.dataset.v === 'auto';
+  if (opts.gfxAuto) autoGfx(true); else opts.gfx = b.dataset.v;
+  applyGfx(); syncOptUI(); saveOpts();
+}));
+document.querySelectorAll('#oWx button').forEach((b) => b.addEventListener('click', () => { opts.wx = b.dataset.v; syncOptUI(); saveOpts(); }));
+document.querySelectorAll('#oVib button').forEach((b) => b.addEventListener('click', () => { opts.vib = b.dataset.v === '1'; if (opts.vib) buzz(40); syncOptUI(); saveOpts(); }));
 document.querySelectorAll('#oAim button').forEach((b) => b.addEventListener('click', () => { opts.aim = b.dataset.v; syncOptUI(); saveOpts(); }));
 document.querySelectorAll('#oFps button').forEach((b) => b.addEventListener('click', () => { opts.fps = b.dataset.v === '1'; syncOptUI(); saveOpts(); }));
 $('#oLayout').addEventListener('click', openLayoutEditor);
@@ -192,9 +239,9 @@ $('#lbOpt').addEventListener('click', openOptions);
 $('#oQuit').addEventListener('click', () => {
   closeOptions();
   if (state === 'play') {
+    if (typeof training !== 'undefined' && training) { endTraining(true); return; }   // the shooting range is not a match: no statistics
     const alive = entities.filter((e) => e.alive).length;
     recordMatch(false, alive, player.kills);
-    if (typeof training !== 'undefined' && training) { endTraining(true); return; }
     profileAfterMatch({ win: false, rank: alive, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, time: gameTime - (player.landT || 0) });
     stopEngine();
     enterLobby();
@@ -228,6 +275,7 @@ function refreshLobbyUI() {
   $('#stBest').textContent = stats.best ? '#' + stats.best : '-';
   $('#lbBots').textContent = `${Math.round(DIFFS[selectedDiff].bots * MODE.botMul)} bot + kamu`;
   if (typeof renderMissions === 'function') renderMissions();
+  if (typeof claimLevels === 'function' && state === 'lobby') claimLevels();
   $('#lbMusic').classList.toggle('off', !opts.musicOn);
   if (typeof profile !== 'undefined') $('#lbCoinN').textContent = profile.coins.toLocaleString('id-ID');
 }
@@ -329,7 +377,7 @@ let lobbyPlane = null, lobbyDust = null, lobbyRing = null, lobbyBeacons = [];
 }
 let lobbyEnt = null, lobbyYaw = 0.35, lobbyDrag = null, lobbyT = 0;
 function buildLobbyChar() {
-  if (lobbyEnt) lobbyScene.remove(lobbyEnt.mesh);
+  if (lobbyEnt) dropBody(lobbyEnt.mesh, lobbyScene);
   lobbyEnt = makeEntity(0, 0, playerName(), playerLook(), true);
   scene.remove(lobbyEnt.mesh);
   lobbyScene.add(lobbyEnt.mesh);

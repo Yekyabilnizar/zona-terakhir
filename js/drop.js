@@ -263,9 +263,11 @@ function drawDropHUD() {
   } else if (player.drop === 'fall') msg = isTouch ? 'Arahkan dengan joystick · ketuk PARASUT untuk membuka' : 'Arahkan dengan WASD · F / Spasi buka parasut';
   else msg = 'Arahkan parasut ke tempat mendarat';
   ctx.font = `600 ${small ? 13 : 16}px system-ui, sans-serif`;
+  if (!coach.key) {   // the first-match hints say the same
   const w = ctx.measureText(msg).width + 28, y = H * (small ? 0.4 : 0.36);
   ctx.fillStyle = 'rgba(12,16,24,0.6)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(W / 2 - w / 2, y - 17, w, 34, 10) : ctx.rect(W / 2 - w / 2, y - 17, w, 34); ctx.fill();
   ctx.fillStyle = '#ffe2a8'; ctx.fillText(msg, W / 2, y);
+  }
   // altitude
   const alt = Math.max(0, Math.round(player.jy));
   const bh = small ? 80 : 140, ax = small ? 34 : W - 80, ay = small ? H * 0.47 : H * 0.5;

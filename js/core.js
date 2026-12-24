@@ -99,9 +99,9 @@ const MODES = {
 };
 let MODE = MODES.klasik;
 const DIFFS = {
-  easy:   { bots: 34, aimErr: 0.10,  react: 1.25, detect: 42, turn: 3.5, dmgMul: 0.55, name: 'Mudah' },
-  normal: { bots: 48, aimErr: 0.07,  react: 0.9,  detect: 58, turn: 5,   dmgMul: 0.7,  name: 'Normal' },
-  hard:   { bots: 60, aimErr: 0.045, react: 0.6,  detect: 78, turn: 7.5, dmgMul: 0.85, name: 'Sulit' },
+  easy:   { bots: 34, aimErr: 0.10,  react: 1.25, detect: 42, turn: 3.5, dmgMul: 0.55, cover: 0.35, name: 'Mudah' },
+  normal: { bots: 48, aimErr: 0.07,  react: 0.9,  detect: 58, turn: 5,   dmgMul: 0.7,  cover: 0.6, name: 'Normal' },
+  hard:   { bots: 60, aimErr: 0.045, react: 0.6,  detect: 78, turn: 7.5, dmgMul: 0.85, cover: 0.85, name: 'Sulit' },
 };
 const PHASES = [
   { wait: Math.round(70 * TIMEK), shrink: Math.round(45 * TIMEK), f: 0.55, dmg: 1.5 },
@@ -389,6 +389,7 @@ const GEO = {
   pineLo: lumpy(new T.ConeGeometry(1, 1, 7, 1), 0.06, 2),
   rock: new T.DodecahedronGeometry(1, 0),
   bush: lumpy(new T.IcosahedronGeometry(1, 2), 0.12, 3),
+  bushLo: lumpy(new T.IcosahedronGeometry(1, 1), 0.12, 3),
   cyl: new T.CylinderGeometry(1, 1, 1, 12),
   sphere: new T.SphereGeometry(1, 14, 10),
 };

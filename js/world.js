@@ -66,6 +66,8 @@ function hmNode(ix, iy) {
   let h = baseHeight(x, y);
   let bw = 0, bz = 0;
   for (const b of buildings) {
+    const far = b.station ? 34 : 14;
+    if (x < b.x - far || y < b.y - far || x > b.x + b.w + far || y > b.y + b.h + far) continue;
     const w = b.station ? 1 - smooth01(9, 34, distRect(x, y, b.x, b.y, b.w, b.h)) : 1 - smooth01(1.5, 14, distRect(x, y, b.x, b.y, b.w, b.h));   // stations sit on a wide level plaza
     if (w > bw) { bw = w; bz = b.gz; }
   }
@@ -195,6 +197,26 @@ function inWater(x, y) {
   const ix = clamp(Math.round(x / HM_STEP), 0, HM_N - 1), iy = clamp(Math.round(y / HM_STEP), 0, HM_N - 1);
   return WMASK[iy * HM_N + ix] === 1;
 }
+// the ground is one big grid; it is drawn in tiles (same vertices, one index list per tile) so the part behind the camera is skipped
+const GROUND_TILE = 80;   // grid cells per tile side
+function setGroundTiles(geo, seg) {
+  ground.geometry.dispose();
+  for (const c of ground.children.slice()) { ground.remove(c); c.geometry.dispose(); }
+  const n = Math.ceil(seg / GROUND_TILE), P = geo.attributes.position, v = new T.Vector3();
+  for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
+    const x1 = Math.min(seg, (tx + 1) * GROUND_TILE), y1 = Math.min(seg, (ty + 1) * GROUND_TILE), idx = [], box = new T.Box3();
+    for (let y = ty * GROUND_TILE; y <= y1; y++) for (let x = tx * GROUND_TILE; x <= x1; x++) {
+      const a = y * (seg + 1) + x; box.expandByPoint(v.fromBufferAttribute(P, a));
+      if (x < x1 && y < y1) { const b = a + seg + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    }
+    const g = new T.BufferGeometry();
+    for (const k of ['position', 'normal', 'uv', 'color']) g.setAttribute(k, geo.attributes[k]);
+    g.setIndex(new T.BufferAttribute(new Uint32Array(idx), 1));
+    g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new T.Sphere());
+    if (!tx && !ty) { ground.geometry = g; continue; }
+    const m = new T.Mesh(g, ground.material); m.receiveShadow = true; ground.add(m);
+  }
+}
 // rebuild the ground mesh from the heightmap, coloured by height / slope
 function buildGroundMesh() {
   const seg = HM_N - 1;
@@ -212,7 +234,7 @@ function buildGroundMesh() {
     tmp.lerp(cRock, smooth01(0.35, 0.8, sl));
     if (hr < 0.7) tmp.lerp(cBed, smooth01(0.7, -0.4, hr) * 0.9);
     let nearB = 1e9;
-    for (const b of buildings) nearB = Math.min(nearB, distRect(x, y, b.x, b.y, b.w, b.h));
+    for (const b of buildings) if (x > b.x - 5 && y > b.y - 5 && x < b.x + b.w + 5 && y < b.y + b.h + 5) nearB = Math.min(nearB, distRect(x, y, b.x, b.y, b.w, b.h));
     tmp.lerp(cDirt, (1 - smooth01(0, 5, nearB)) * 0.7);
     const n = Math.sin(x * 0.031) * Math.cos(y * 0.027) + Math.sin(x * 0.011 + y * 0.017) * 0.8 + Math.sin(x * 0.07 - y * 0.05) * 0.3;
     const k = 0.9 + n * 0.06;
@@ -220,8 +242,7 @@ function buildGroundMesh() {
   }
   geo.setAttribute('color', new T.BufferAttribute(cols, 3));
   geo.computeVertexNormals();
-  ground.geometry.dispose();
-  ground.geometry = geo;
+  setGroundTiles(geo, seg);
   buildCoastMeshes();
   buildContourMap();
 }
@@ -422,14 +443,31 @@ function circleFree(x, y, r) {
   if (coastTab && islandD(x, y) < r + 5) return false;
   if (river && riverD(x, y) < r + 2.5) return false;
   if (estate && inEstate(x, y, r + 1)) return false;   // random props stay out of the estate
-  for (const o of obstacles) {
-    if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < (r + o.r) * (r + o.r)) return false; }
-    else {
-      const cx = clamp(x, o.x, o.x + o.w), cy = clamp(y, o.y, o.y + o.h);
-      if (d2(x, y, cx, cy) < r * r) return false;
+  syncFreeGrid();
+  const c = (v) => clamp(Math.floor(v / CELL), 0, GN - 1);
+  for (let gy = c(y - r), y1 = c(y + r); gy <= y1; gy++) for (let gx = c(x - r), x1 = c(x + r); gx <= x1; gx++) {
+    const cell = freeGrid.cells[gy * GN + gx];
+    if (cell) for (const o of cell) {
+      if (o.kind === 'circle') { if (d2(x, y, o.x, o.y) < (r + o.r) * (r + o.r)) return false; }
+      else {
+        const cx = clamp(x, o.x, o.x + o.w), cy = clamp(y, o.y, o.y + o.h);
+        if (d2(x, y, cx, cy) < r * r) return false;
+      }
     }
   }
   return true;
+}
+// obstacle lookup for circleFree. It follows the obstacle list while the map is still being built: new obstacles are
+// added as they come, and it starts over when a landmark clears an area (that replaces the list)
+const freeGrid = { src: null, n: 0, cells: [] };
+function syncFreeGrid() {
+  if (freeGrid.src !== obstacles || freeGrid.n > obstacles.length) { freeGrid.src = obstacles; freeGrid.n = 0; freeGrid.cells = new Array(GN * GN); }
+  const c = (v) => clamp(Math.floor(v / CELL), 0, GN - 1);
+  for (; freeGrid.n < obstacles.length; freeGrid.n++) {
+    const o = obstacles[freeGrid.n], k = o.kind === 'circle';
+    const x0 = c(k ? o.x - o.r : o.x), x1 = c(k ? o.x + o.r : o.x + o.w), y0 = c(k ? o.y - o.r : o.y), y1 = c(k ? o.y + o.r : o.y + o.h);
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) { const i = gy * GN + gx; (freeGrid.cells[i] || (freeGrid.cells[i] = [])).push(o); }
+  }
 }
 
 function addObs(o) {
@@ -516,11 +554,18 @@ function addBuilding(x, y, w, h, style, opt) {
 }
 // the island is the same every round: all map generation runs on a fixed-seed random stream
 const MAP_SEED = 9;
-function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let mapRng = null;   // the random stream while the map is being made (seed, numbers used so far, skip n numbers)
+function mulberry32(a) {
+  const seed = a;
+  const f = function () { f.calls++; a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  f.seed = seed; f.calls = 0;
+  f.skip = (n) => { a = a + Math.imul(0x6D2B79F5, n) | 0; f.calls += n; };
+  return f;
+}
 function generateMap() {
   const real = Math.random;
-  Math.random = mulberry32(typeof window !== 'undefined' && window.MAP_SEED !== undefined ? window.MAP_SEED : MAP_SEED);
-  try { generateMapRaw(); } finally { Math.random = real; }
+  Math.random = mapRng = mulberry32(typeof window !== 'undefined' && window.MAP_SEED !== undefined ? window.MAP_SEED : MAP_SEED);
+  try { generateMapRaw(); } finally { Math.random = real; mapRng = null; }
 }
 function stationStairs(st) {
   const f = railAt(st.s), sx = -f.dy * st.side, sy = f.dx * st.side, gAt = (lx) => hAt(f.x + f.dx * lx + sx * 4.3, f.y + f.dy * lx + sy * 4.3);
@@ -528,7 +573,7 @@ function stationStairs(st) {
   st.run = run; st.g0 = gAt(-20 - run);
 }
 function generateMapRaw() {
-  obstacles = []; buildings = []; buildings.windows = []; bushes = []; loot = []; roads = []; cars = []; HM = null;
+  obstacles = []; buildings = []; buildings.windows = []; bushes = []; roads = []; HM = null;
   grid = Array.from({ length: GN * GN }, () => []);
   genRoads();
   genRail();
@@ -735,6 +780,10 @@ function generateMapRaw() {
     if (bushes.some((b) => d2(b.x, b.y, x, y) < (b.r + r) ** 2)) continue;
     bushes.push({ x, y, r });
   }
+}
+// loot for one match: new places and new items every time, on the same island
+function spawnMapLoot() {
+  loot = [];
   for (const b of buildings) {
     const n = randi(4, 7);
     for (let i = 0; i < n; i++) {
@@ -743,7 +792,7 @@ function generateMapRaw() {
       if (!blocked3(x, y, b.gz + 0.5)) spawnRandomLoot(x, y, true);
     }
   }
-  tries = 0; let open = 0;
+  let tries = 0, open = 0;
   while (open < Math.round(200 * CNTK) && tries++ < Math.round(4000 * CNTK)) {
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
     if (!circleFree(x, y, 1)) continue;
@@ -752,7 +801,7 @@ function generateMapRaw() {
   }
 }
 function spawnRandomLoot(x, y, rich) {
-  const type = weighted(rich ? { weapon: 32, ammo: 20, heal: 20, helmet: 8, vest: 8, scope: 12 } : { weapon: 26, ammo: 28, heal: 22, helmet: 8, vest: 8, scope: 8 });
+  const type = weighted(rich ? { weapon: 30, ammo: 19, heal: 18, helmet: 8, vest: 8, scope: 10, nade: 9, att: 7 } : { weapon: 25, ammo: 26, heal: 20, helmet: 8, vest: 8, scope: 7, nade: 7, att: 4 });
   const lvl = () => +weighted({ 1: 55, 2: 35, 3: 10 });
   if (type === 'weapon') {
     const id = MODE.id === 'sniper' ? weighted({ p9: 22, dmr: 44, sr: 34 })
@@ -764,6 +813,8 @@ function spawnRandomLoot(x, y, rich) {
     const a = MODE.id === 'sniper' ? weighted({ '9mm': 25, '556': 45, '300': 30 }) : weighted({ '9mm': 30, '556': 28, '762': 24, '12g': 12, '300': 6 });
     addLoot({ x, y, type, ammo: a, amount: AMMO[a].box * randi(1, 2) });
   } else if (type === 'heal') addLoot({ x, y, type, id: weighted({ bandage: 45, fak: 25, medkit: 8, drink: 22 }), amount: 1 });
+  else if (type === 'nade') addLoot({ x, y, type, id: weighted({ frag: 65, smoke: 35 }), amount: 1 });
+  else if (type === 'att') addLoot({ x, y, type, id: weighted({ supp: 30, grip: 35, mag: 35 }) });
   else if (type === 'helmet') addLoot({ x, y, type, level: lvl() });
   else if (type === 'vest') addLoot({ x, y, type, level: lvl() });
   else addLoot({ x, y, type, level: +weighted(MODE.id === 'sniper' ? { 2: 10, 3: 15, 4: 30, 6: 25, 8: 20 } : { 1: 30, 2: 22, 3: 15, 4: 18, 6: 9, 8: 6 }) });
@@ -783,11 +834,13 @@ function removeLootAt(i) {
   scene.remove(l.mesh);
   loot.splice(i, 1);
 }
-function clearLoot() { if (loot) for (const l of loot) scene.remove(l.mesh); }
+function clearLoot() { if (loot) for (const l of loot) scene.remove(l.mesh); loot = []; }   // loot models are shared, nothing to free
 function lootLabel(l) {
   if (l.type === 'weapon') return WEAPONS[l.id].name;
   if (l.type === 'ammo') return `Peluru ${AMMO[l.ammo].name} ×${l.amount}`;
   if (l.type === 'heal') return HEALS[l.id].name;
+  if (l.type === 'nade') return NADES[l.id].name + (l.amount > 1 ? ` ×${l.amount}` : '');
+  if (l.type === 'att') return ATTS[l.id].name;
   if (l.type === 'helmet') return `Helm Lv.${l.level}`;
   if (l.type === 'vest') return `Rompi Lv.${l.level}`;
   return SCOPES[l.level];
@@ -878,8 +931,19 @@ const WG = (() => {
   return G;
 })();
 const ROOF_COLORS = [0xffffff, 0x8a8a8a, 0x9a5a48, 0x5e6e5a, 0x6a6a7a, 0xb07050].map((c) => new T.Color(c));
+// free the GPU memory of a model that is gone for good. Shared geometries and materials stay.
+let sharedRes = null;
+function disposeTree(root, keepGeo) {
+  if (!sharedRes) sharedRes = new Set([GEO, WG, SP_GEO, MAT, GM, { SP_MAT }].flatMap((k) => Object.values(k)));
+  root.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
+    if (o.isSkinnedMesh && o.skeleton) o.skeleton.dispose();
+    if (!keepGeo && o.geometry && !sharedRes.has(o.geometry)) o.geometry.dispose();
+    if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!sharedRes.has(m)) m.dispose();
+  });
+}
 function buildWorldMeshes() {
-  if (worldGroup) { scene.remove(worldGroup); worldGroup.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); }
+  if (worldGroup) { scene.remove(worldGroup); disposeTree(worldGroup); }
   worldGroup = new T.Group();
   scene.add(worldGroup);
   buildGroundMesh();
@@ -1103,9 +1167,24 @@ function optimiseWorld() {
     if (sph.radius > INST_TILE * 0.9 && !o.isInstancedMesh) piece = Math.max(piece, 30);   // long ribbons (roads) stay
     const maxD = o.userData.maxD || (piece < 0.4 ? 110 : piece < 1.2 ? 200 : piece < 3 ? 340 : piece < 8 ? 560 : 1e9);
     const e = { o, c: sph.center, r: sph.radius, maxD };
-    if (o.isInstancedMesh && (o.geometry === GEO.crown || o.geometry === GEO.pine)) { e.hi = o.geometry; e.lo = o.geometry === GEO.crown ? GEO.crownLo : GEO.pineLo; }
+    const lo = o.isInstancedMesh && (o.geometry === GEO.crown ? GEO.crownLo : o.geometry === GEO.pine ? GEO.pineLo : o.geometry === GEO.bush ? GEO.bushLo : null);
+    if (lo) { e.hi = o.geometry; e.lo = lo; }
     if (maxD < 1e9 || e.hi) worldCull.push(e);
   });
+}
+// draw distance of small things per graphics setting
+const VIEW_K = MOBILE ? { low: 0.55, mid: 0.72, high: 0.85, ultra: 1 } : { low: 0.7, mid: 0.85, high: 1, ultra: 1 };
+// how far tree crowns and bushes keep their round shape
+const LEAF_K = MOBILE ? { low: -1, mid: 50, high: 120, ultra: 200 } : { low: 60, mid: 150, high: 230, ultra: 230 };
+// tree crowns cast their shadow with the low-poly shape: the outline is the same and it is less than half the work
+{
+  const draw = renderer.shadowMap.render, swapped = [];
+  renderer.shadowMap.render = function () {
+    for (const e of worldCull) if (e.hi && e.o.geometry === e.hi) { e.o.geometry = e.lo; swapped.push(e); }
+    draw.apply(this, arguments);
+    for (const e of swapped) e.o.geometry = e.hi;
+    swapped.length = 0;
+  };
 }
 let worldCullI = 0;
 function updateWorldCull(force) {
@@ -1117,8 +1196,8 @@ function updateWorldCull(force) {
   for (let k = 0; k < n; k++) {
     const e = worldCull[worldCullI++ % worldCull.length];
     const d = Math.max(0, Math.hypot(e.c.x - cx, e.c.y - cy, e.c.z - cz) - e.r);
-    e.o.visible = d < e.maxD * (MOBILE ? 0.85 : 1) * zoom;
-    if (e.hi) { const g = d > (MOBILE ? 150 : 230) * zoom ? e.lo : e.hi; if (e.o.geometry !== g) e.o.geometry = g; }
+    e.o.visible = d < e.maxD * VIEW_K[opts.gfx] * zoom;
+    if (e.hi) { const g = d > LEAF_K[opts.gfx] * zoom ? e.lo : e.hi; if (e.o.geometry !== g) e.o.geometry = g; }
   }
 }
 

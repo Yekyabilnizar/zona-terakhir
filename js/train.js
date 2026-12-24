@@ -132,7 +132,7 @@ function buildTrainCar(i) {
       const leaf = new T.Group(); leaf.position.set(d + k * TR.DOOR_HW / 2, 0, s * (TR.OUT_W - 0.03)); g.add(leaf);
       const pm = new T.Mesh(GEO.box, body); pm.scale.set(TR.DOOR_HW, TR.DOOR_H - TR.FLOOR, 0.06); pm.position.y = (TR.FLOOR + TR.DOOR_H) / 2; pm.castShadow = true; leaf.add(pm);
       const gm = new T.Mesh(GEO.box, glassDark); gm.scale.set(TR.DOOR_HW - 0.2, 0.9, 0.07); gm.position.y = 1.75; leaf.add(gm);
-      leaves.push({ leaf, k });
+      leaves.push({ leaf, k, pane: gm });
     }
     doors.push({ s, d, leaves });
   }
@@ -209,10 +209,10 @@ function syncTrain() {
     car.rotation.z = Math.atan2(b.h - a.h, Math.hypot(b.x - a.x, b.y - a.y));
     car.userData.placed = true;
     // doors on the platform side slide open while stopped
-    const sideL = train.doorSide;
+    const sideL = train.doorSide, close = d2(c.x, c.y, camera.position.x, camera.position.z) < 110 * 110;   // the little door windows only show up close
     for (const d of car.userData.doors) {
       const o = d.s === sideL ? train.door : 0;
-      for (const { leaf, k } of d.leaves) leaf.position.x = d.d + k * (TR.DOOR_HW / 2 + o * (TR.DOOR_HW - 0.02));
+      for (const { leaf, k, pane } of d.leaves) { pane.visible = close; leaf.position.x = d.d + k * (TR.DOOR_HW / 2 + o * (TR.DOOR_HW - 0.02)); }
     }
   }
   for (const r of riders) {

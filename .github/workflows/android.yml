@@ -44,7 +44,7 @@ jobs:
       - name: Siapkan proyek Capacitor
         run: |
           mkdir -p app/www
-          cp -r index.html style.css manifest.webmanifest sw.js js vendor assets icons app/www/
+          cp -r index.html privasi.html style.css manifest.webmanifest sw.js js vendor assets icons app/www/
           cd app
           cat > package.json <<'JSON'
           { "name": "zona-terakhir", "version": "1.0.0", "private": true }
@@ -61,6 +61,9 @@ jobs:
           cd app/android/app/src/main
           sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' AndroidManifest.xml
           grep -n screenOrientation AndroidManifest.xml
+          # izin getar (tanpa ini navigator.vibrate diam saja di aplikasi)
+          grep -q android.permission.VIBRATE AndroidManifest.xml || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>#' AndroidManifest.xml
+          grep -n VIBRATE AndroidManifest.xml
           cp "$GITHUB_WORKSPACE/.github/android/MainActivity.java" java/id/zonaterakhir/game/MainActivity.java
           # ikon: biasa, bulat, dan adaptif (lapisan depan + latar gelap)
           cp -r "$GITHUB_WORKSPACE/.github/android/res/." res/

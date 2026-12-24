@@ -55,10 +55,12 @@ function startTraining() {
   if (isTouch) goLandscape();
   diff = Object.assign({}, DIFFS.normal, { bots: 0 });
   stopEngine(); endDrop();
+  matchNo++;
   newWorld();
   spawnAll(playerName());
   initZone(); zone.r = zone.toR = zone.fromR = WORLD * 2;   // no zone on the range
-  loot.length = 0;
+  clearLoot();
+  setWeather('siang');
   const L = trainingLane();
   player.x = L.x; player.y = L.y; player.angle = L.a; player.landT = 0;
   // loadout: rifle, sniper, pistol, 2x scope; ammo is topped up all the time
@@ -179,4 +181,4 @@ function endTraining(quit) {
     return r;
   };
 }
-$('#lbTrain').addEventListener('click', () => startTraining());
+$('#lbTrain').addEventListener('click', () => playTraining());

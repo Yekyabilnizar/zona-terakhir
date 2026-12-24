@@ -6,6 +6,7 @@ function makeEntity(x, y, name, look, isPlayer) {
     x, y, r: 0.42, jy: 0, jv: 0, hp: 100, boost: 0,
     ammo: { '9mm': 0, '556': 0, '762': 0, '12g': 0, '300': 0 },
     heals: { bandage: 0, fak: 0, medkit: 0, drink: 0 },
+    nades: { frag: 0, smoke: 0 }, atts: { supp: 0, grip: 0, mag: 0 },
     helmet: 0, helmetDur: 0, vest: 0, vestDur: 0, scope: 0,
     weapons: [null, null, null], slot: -1, posture: 'stand',
     stamina: 100, sprinting: false, wantSprint: false, ads: false,
@@ -21,8 +22,13 @@ function makeEntity(x, y, name, look, isPlayer) {
 }
 const curWeapon = (e) => (e.slot >= 0 ? e.weapons[e.slot] : null);
 
+// take a character out of a scene and free its bones and its own materials (the body, gear and gun shapes are shared)
+function dropBody(mesh, from) {
+  from.remove(mesh);
+  mesh.traverse((o) => { if (o.isSkinnedMesh) { if (o.skeleton) o.skeleton.dispose(); o.material.dispose(); } });
+}
 function spawnAll(name) {
-  if (entities) for (const e of entities) scene.remove(e.mesh);
+  if (entities) for (const e of entities) dropBody(e.mesh, scene);
   entities = [];
   const pts = [];
   const total = diff.bots + 1;
@@ -55,6 +61,7 @@ function setupNextZone() {
   zone.toY = clamp(zone.y + Math.sin(a) * off, toR * 0.5 + 15, WORLD - toR * 0.5 - 15);
   // keep most of the next circle on land
   for (let k = 0; k < 30 && islandD(zone.toX, zone.toY) < toR * 0.6 + 10; k++) { zone.toX += (WORLD / 2 - zone.toX) * 0.1; zone.toY += (WORLD / 2 - zone.toY) * 0.1; }
+  if (!training) navGoal(zone.toX, zone.toY, toR);
 }
 function updateZone(dt) {
   if (zone.stage === 'done') return;
@@ -129,10 +136,10 @@ function tryShoot(e, tx, ty, th) {
   const yaw = Math.atan2(dy, dx), horiz = Math.hypot(dx, dy), pit = Math.atan2(dh, horiz);
   const post = e.posture === 'prone' ? 0.45 : e.posture === 'crouch' ? 0.75 : 1;
   const acc = (e.ads ? 0.3 : 1) * (e.moving ? 1.7 : 1) * ((e.air || 0) > 0.05 ? 3 : 1) * post * (D.kind === 'shotgun' ? 1 : 1);
-  const sp0 = D.speed;
+  const sp0 = D.speed, steady = e.atts.grip ? 0.82 : 1;
   for (let i = 0; i < D.pellets; i++) {
-    const a = yaw + (Math.random() + Math.random() - 1) * D.spread * (D.kind === 'shotgun' ? 1 : acc);
-    const p = pit + (Math.random() + Math.random() - 1) * D.spread * (D.kind === 'shotgun' ? 1 : acc);
+    const a = yaw + (Math.random() + Math.random() - 1) * D.spread * steady * (D.kind === 'shotgun' ? 1 : acc);
+    const p = pit + (Math.random() + Math.random() - 1) * D.spread * steady * (D.kind === 'shotgun' ? 1 : acc);
     const sp = sp0 * rand(0.97, 1.03);
     bullets.push({ x: m.x, y: m.y, h: m.h, vx: Math.cos(a) * Math.cos(p) * sp, vy: Math.sin(a) * Math.cos(p) * sp, vh: Math.sin(p) * sp,
       dmg: D.dmg, owner: e, life: D.range / sp0 * 1.4, sx: m.x, sy: m.y, sh: m.h, dist: 0, range: D.range });
@@ -140,10 +147,12 @@ function tryShoot(e, tx, ty, th) {
   e.kickAt = gameTime; e.kickAmp = D.kind === 'shotgun' || D.kind === 'sniper' ? 1.0 : D.kind === 'dmr' ? 0.8 : D.kind === 'pistol' ? 0.7 : 0.5;
   if (!(e.isPlayer && fpMode)) { addSpark(m.x, m.y, m.h, 1, 0.85, 0.45, 3, 0.06); flash(m.x, m.h, m.y); }
   ejectShell(e, D);
-  sfx('shot', e.x, e.y, w.id);
-  addShotPing(e, w.id);
+  sfx('shot', e.x, e.y, w.id, e.atts.supp);
+  if (!e.atts.supp || (player && d2(e.x, e.y, player.x, player.y) < 45 * 45)) addShotPing(e, w.id);   // a silenced shot only shows up close
+  botsHear(e, e.atts.supp ? 22 : 0);
   if (e.isPlayer) {
-    addRecoil(D.recoil * (e.ads ? 0.7 : 1) * post);
+    buzz(D.kind === 'shotgun' || D.kind === 'sniper' ? 22 : 8, 90);
+    addRecoil(D.recoil * (e.ads ? 0.7 : 1) * post * (e.atts.grip ? 0.72 : 1));
   }
   if (w.mag <= 0 && e.ammo[D.ammo] > 0) startReload(e);
   return true;
@@ -162,7 +171,7 @@ function startReload(e) {
   const w = curWeapon(e);
   if (!w || e.reloadT > 0 || e.healT > 0) return;
   const D = WEAPONS[w.id];
-  if (w.mag >= D.mag || e.ammo[D.ammo] <= 0) return;
+  if (w.mag >= magOf(e, D) || e.ammo[D.ammo] <= 0) return;
   e.reloadT = D.reload;
   if (e.isPlayer) sfx('reload', undefined, undefined, w.id);
 }
@@ -203,11 +212,13 @@ function damage(t, amount, src, head) {
   t.hp -= amount;
   t.hitT = 0.12;
   if (src && src !== t) { t.alert = src; t.alertT = 5; t.lastAttacker = src; }
-  if (t.isPlayer && src) { sfx('hurt'); camShake = Math.min(0.08, camShake + 0.03); dmgFlash = 0.4; dmgDir = Math.atan2(src.y - t.y, src.x - t.x); }
+  if (t.isPlayer && src) { sfx('hurt'); camShake = Math.min(0.08, camShake + 0.03); dmgFlash = 0.4; dmgDir = Math.atan2(src.y - t.y, src.x - t.x); buzz(35, 120); }
   if (t.healT > 0 && src) { t.healT = 0; }
   if (t.hp <= 0) kill(t, src, head);
 }
 let dmgFlash = 0, dmgDir = 0;
+// the result screen comes a moment later; by then the player may already be in another match
+function endSoon(win, ms) { const n = matchNo; setTimeout(() => { if (n === matchNo) showEnd(win); }, ms); }
 function kill(t, src, head) {
   if (t.vehicle) exitVehicle(t, true);
   t.zip = null;
@@ -223,6 +234,8 @@ function kill(t, src, head) {
   if (t.helmet) drop({ type: 'helmet', level: t.helmet });
   if (t.vest) drop({ type: 'vest', level: t.vest });
   if (t.scope) drop({ type: 'scope', level: t.scope });
+  for (const n in t.nades) { if (t.nades[n]) drop({ type: 'nade', id: n, amount: t.nades[n] }); t.nades[n] = 0; }
+  for (const a in t.atts) { if (t.atts[a]) drop({ type: 'att', id: a }); t.atts[a] = 0; }
   t.weapons = [null, null, null]; t.slot = -1; t.scope = 0; t.helmet = 0; t.vest = 0;
   for (const a in t.ammo) t.ammo[a] = 0;
   for (const h in t.heals) t.heals[h] = 0;
@@ -236,11 +249,12 @@ function kill(t, src, head) {
   feed.unshift({ text: msg, t: 6, mine: (killer && killer.isPlayer) || t.isPlayer });
   if (feed.length > 6) feed.pop();
   sfx('death', t.x, t.y);
+  if (killer && killer.isPlayer) buzz([25, 40, 25]);
   if (killer && killer.isPlayer) announce(head ? `Headshot! ${killer.kills} eliminasi` : `${killer.kills} eliminasi`);
   if (t.isPlayer) {
     spectate = killer && killer.alive ? killer : null;
-    setTimeout(() => showEnd(false), 1800);
-  } else if (aliveNow === 1 && player.alive) setTimeout(() => showEnd(true), 1200);
+    endSoon(false, 1800);
+  } else if (aliveNow === 1 && player.alive) endSoon(true, 1200);
 }
 
 // ---------- loot pickup ----------
@@ -251,6 +265,8 @@ function lootWanted(e, l) {
   if (l.type === 'helmet') return l.level > e.helmet || (l.level === e.helmet && e.helmetDur < ARMOR_DUR[e.helmet] * 0.6);
   if (l.type === 'vest') return l.level > e.vest || (l.level === e.vest && e.vestDur < ARMOR_DUR[e.vest] * 0.6);
   if (l.type === 'scope') return l.level > e.scope;
+  if (l.type === 'nade') return e.nades[l.id] < NADES[l.id].max;
+  if (l.type === 'att') return !e.atts[l.id];
   return false;
 }
 function takeLoot(e, i) {
@@ -261,6 +277,13 @@ function takeLoot(e, i) {
     e.ammo[l.ammo] += take; l.amount -= take;
     if (l.amount <= 0) removeLootAt(i);
   } else if (l.type === 'heal') { e.heals[l.id]++; removeLootAt(i); }
+  else if (l.type === 'nade') {
+    const take = Math.min(l.amount, NADES[l.id].max - e.nades[l.id]);
+    e.nades[l.id] += take; l.amount -= take;
+    if (l.amount <= 0) removeLootAt(i);
+  } else if (l.type === 'att') {
+    if (!e.atts[l.id]) { e.atts[l.id] = 1; removeLootAt(i); if (e.isPlayer) announce(`${ATTS[l.id].name} terpasang: ${ATTS[l.id].txt}`); }
+  }
   else if (l.type === 'helmet' || l.type === 'vest') {
     const old = e[l.type];
     const oldDur = e[l.type + 'Dur'];
@@ -417,7 +440,7 @@ function updateEntity(e, dt) {
     e.reloadT -= dt;
     if (e.reloadT <= 0) {
       const w = curWeapon(e);
-      if (w) { const D = WEAPONS[w.id]; const take = Math.min(D.mag - w.mag, e.ammo[D.ammo]); w.mag += take; e.ammo[D.ammo] -= take; }
+      if (w) { const D = WEAPONS[w.id]; const take = Math.min(Math.max(0, magOf(e, D) - w.mag), e.ammo[D.ammo]); w.mag += take; e.ammo[D.ammo] -= take; }
       e.reloadT = 0;
     }
   }
@@ -442,11 +465,23 @@ function updateEntity(e, dt) {
   e.inBush = false;
   if (!e.vehicle) {
     for (const b of bushes) if (d2(e.x, e.y, b.x, b.y) < b.r * b.r) { e.inBush = true; break; }
-    if (e.alive) pickupAuto(e);
+    // bots look at the ground around them eight times a second, the player every frame
+    if (e.alive && (e.isPlayer || (e.pickT = (e.pickT || Math.random() * 0.12) - dt) <= 0)) { e.pickT = 0.12; pickupAuto(e); }
   }
 }
 
 // ---------- bot AI ----------
+// a shot nearby: bots that aren't busy turn to it, and look a bit further than usual in that direction for a few seconds
+function botsHear(src, reach) {
+  for (const b of entities) {
+    if (b === src || b.isPlayer || b.dummy || !b.alive || b.drop || b.target || b.noiseT > 2) continue;
+    const d = d2(b.x, b.y, src.x, src.y), r = reach || diff.detect * 1.6;
+    if (d > r * r || Math.random() > 0.5) continue;
+    b.noise = { x: src.x + rand(-6, 6), y: src.y + rand(-6, 6), src, go: Math.random() < 0.35 && botArmed(b) };
+    b.noiseT = rand(3, 5);
+  }
+}
+const botArmed = (b) => b.weapons.some((w) => w && (w.mag > 0 || b.ammo[WEAPONS[w.id].ammo] > 0));
 function botBestSlot(b) {
   let best = -1, bt = -1;
   for (let s = 0; s < 3; s++) {
@@ -463,12 +498,16 @@ function botThink(b) {
   for (const e of entities) {
     if (!e.alive || e === b || e.drop) continue;
     let range = diff.detect * (1 + Math.max(0, b.scope - 1) * 0.12) * (e.inBush ? 0.4 : 1) * (e.posture === 'prone' ? 0.6 : e.posture === 'crouch' ? 0.85 : 1);
+    range *= WX.see;
     if (e.vehicle) range = Math.max(range, 90);
     if (gameTime - (b.landT || 0) < 12) range = Math.min(range, 15);
     if (e === b.alert && b.alertT > 0) range = Math.max(range, 140);
+    if (b.noiseT > 0 && b.noise.src === e) range *= 1.35;
     const d = d2(b.x, b.y, e.x, e.y);
-    if (d < range * range && d < bd && los(b.x, b.y, gH(b) + 1.4, e.x, e.y, gH(e) + 1.4)) { bd = d; best = e; }
+    if (d < range * range && d < bd && !smokeBlocks(b.x, b.y, e.x, e.y) && los(b.x, b.y, gH(b) + 1.4, e.x, e.y, gH(e) + 1.4)) { bd = d; best = e; }
   }
+  if (!best && b.target && b.target.alive && b.lostX !== undefined) botNade(b, b.lostX, b.lostY, b.lostH);   // the enemy just ducked away
+  if (best) { b.lostX = best.x; b.lostY = best.y; b.lostH = gH(best); if (!best.moving) botNade(b, best.x, best.y, b.lostH); }
   if (best !== b.target) { b.target = best; b.react = diff.react * rand(0.7, 1.3); }
   const s = botBestSlot(b);
   if (s >= 0 && s !== b.slot && b.reloadT <= 0) switchSlot(b, s);
@@ -493,6 +532,8 @@ function safeTarget() {
   return { x: zone.toX, y: zone.toY, r: zone.toR };
 }
 function updateBot(b, dt) {
+  if (b.vehicle) { if (b.vehicle.driver !== b) b.vehicle = null; return; }   // driving is done with the cars (botDrive)
+  b.noiseT = (b.noiseT || 0) - dt; b.coverT = (b.coverT || 0) - dt;
   b.thinkT -= dt; b.alertT -= dt; b.strafeT -= dt; b.wanderT -= dt; b.postureT -= dt;
   if (b.thinkT <= 0) { b.thinkT = rand(0.15, 0.3); botThink(b); }
   if (b.target && !b.target.alive) b.target = null;
@@ -500,8 +541,23 @@ function updateBot(b, dt) {
   let wantAngle = b.angle, wantPitch = 0;
   b.ads = false; b.wantSprint = false;
   const safe = safeTarget();
-  const distSafe = Math.hypot(b.x - safe.x, b.y - safe.y);
-  const needZone = outsideZoneAt(b.x, b.y, -4) || (zone.stage === 'shrink' && distSafe > safe.r * 0.85) || (zone.stage === 'wait' && zone.t < 15 && distSafe > safe.r * 0.85);
+  const distSafe = Math.hypot(b.x - safe.x, b.y - safe.y), outNow = outsideZoneAt(b.x, b.y, -4), outNext = distSafe > safe.r * 0.85;
+  // leave in time: the walk (real route, with doors and walls) against the time until the circle closes
+  if (outNext && !(b.walkT > gameTime)) { b.walkT = gameTime + 1; const w = navDist(b.x, b.y); b.walk = (w === null ? distSafe - safe.r * 0.6 : w) / 4.4; }
+  const left = (zone.stage === 'wait' ? zone.t : 0) / MODE.zoneSpeed;
+  const needZone = outNow || (outNext && (zone.stage === 'shrink' || left < Math.max(15, b.walk * 1.15)));
+  let zd = null;   // direction along the route to the safe circle
+  if (needZone) {
+    let p = outNext && zone.stage !== 'done' && navField.goal && navField.goal.x === zone.toX ? navAhead(b.x, b.y, 6) : null;
+    if (p) { const l = Math.hypot(p.x - b.x, p.y - b.y) || 1; zd = { x: (p.x - b.x) / l, y: (p.y - b.y) / l }; } else zd = navSteer(b, safe.x, safe.y);
+    const c = botWantsCar(b, (b.walk || 0) * 4.4);
+    if (c) {
+      c.byBot = b;
+      if (carDist(b, c) < 1.6) { enterVehicle(b, c); b.driveT = b.slowT = 0; return; }
+      zd = navSteer(b, c.x, c.y);
+      if (!(b.carTry > gameTime)) { if (b.carTry) { b.carT = gameTime + 20; b.carTry = 0; c.byBot = null; } else b.carTry = gameTime + 14; }   // can't get to it: walk on
+    }
+  }
   const w = curWeapon(b);
   let shootAt = null;
   if (b.target) {
@@ -537,6 +593,18 @@ function updateBot(b, dt) {
         }
         if (dist > 30 && (b.scope > 1 || D.kind === 'sniper')) { b.ads = true; }
         if (b.posture === 'prone') { mx *= 0.1; my *= 0.1; }
+        // take cover to reload, or when hurt or under fire; come out again after a moment
+        const hidden = b.reloadT > 0 || (w.mag <= 0) || b.hp < 45 || b.hitT > 0;
+        if (hidden && !b.cover && b.coverT <= 0 && dist > 7) {
+          b.coverT = rand(4, 8);
+          if (Math.random() < diff.cover) { b.cover = findCover(b, t.x, t.y); if (b.cover) b.cover.until = gameTime + rand(2.5, 4.5); }
+        }
+        if (b.cover) {
+          const cd = Math.hypot(b.cover.x - b.x, b.cover.y - b.y);
+          if (gameTime > b.cover.until) b.cover = null;
+          else if (cd > 0.5) { const s = navSteer(b, b.cover.x, b.cover.y); mx = s.x; my = s.y; if (b.posture !== 'stand') setPosture(b, 'stand'); }
+          else { mx = my = 0; if (b.posture !== 'crouch') setPosture(b, 'crouch'); }
+        }
       }
       b.react -= dt;
       if (w.mag <= 0 && b.reloadT <= 0) startReload(b);
@@ -548,13 +616,22 @@ function updateBot(b, dt) {
       }
     }
     wantPitch = Math.atan2((gH(t) + 1.2) - (gH(b) + 1.38), dist);
+    // the zone wins over the fight: keep moving to safety, and only shoot on the way when the enemy is close
+    if (zd && dist > 5) {
+      mx = zd.x; my = zd.y; b.cover = null;
+      if (b.posture !== 'stand') setPosture(b, 'stand');
+      if (outNow && dist > 30) { shootAt = null; b.ads = false; b.wantSprint = true; wantAngle = Math.atan2(my, mx); wantPitch = 0; }
+    }
   } else {
+    if (b.cover && gameTime > b.cover.until) b.cover = null;
     if (b.posture !== 'stand' && b.postureT <= 0) setPosture(b, 'stand');
     const h = bestHeal(b);
     if (h && b.healT <= 0 && !needZone && (b.hp < 75 || h === 'drink')) startHeal(b, h);
     if (w && w.mag < WEAPONS[w.id].mag * 0.5 && b.healT <= 0) startReload(b);
     let gx, gy;
     if (needZone) { gx = safe.x; gy = safe.y; b.wantSprint = true; }
+    else if (b.cover) { gx = b.cover.x; gy = b.cover.y; }
+    else if (b.noiseT > 0 && b.noise.go) { gx = b.noise.x; gy = b.noise.y; if (d2(b.x, b.y, gx, gy) < 100) b.noiseT = 0; }
     else if (b.lootGoal && loot.includes(b.lootGoal)) { gx = b.lootGoal.x; gy = b.lootGoal.y; }
     else {
       if (!b.wander || b.wanderT <= 0 || d2(b.x, b.y, b.wander.x, b.wander.y) < 9) {
@@ -568,21 +645,27 @@ function updateBot(b, dt) {
       b.wantSprint = d2(b.x, b.y, gx, gy) > 40 * 40 && b.stamina > 60;
     }
     const dx = gx - b.x, dy = gy - b.y, l = Math.hypot(dx, dy);
-    if (l > 0.5) { mx = dx / l; my = dy / l; }
+    if (zd) { mx = zd.x; my = zd.y; }
+    else if (l > 0.5) { const s = navSteer(b, gx, gy); mx = s.x; my = s.y; }
     if (b.healT > 0) { mx *= 0.3; my *= 0.3; }
     if (mx || my) wantAngle = Math.atan2(my, mx);
-    if (b.alert && b.alertT > 0 && b.alert.alive) { wantAngle = Math.atan2(b.alert.y - b.y, b.alert.x - b.x); setPosture(b, 'crouch'); b.postureT = 2; }
+    if (b.alert && b.alertT > 0 && b.alert.alive) { wantAngle = Math.atan2(b.alert.y - b.y, b.alert.x - b.x); if (!needZone) { setPosture(b, 'crouch'); b.postureT = 2; } }
+    else if (b.noiseT > 0 && !needZone && !b.noise.go && b.healT <= 0) {   // heard a shot: stop, crouch and look that way
+      wantAngle = Math.atan2(b.noise.y - b.y, b.noise.x - b.x); setPosture(b, 'crouch'); b.postureT = 1.5; mx *= 0.4; my *= 0.4;
+    }
   }
   b.stuckT += dt;
   if (b.stuckT > 0.5) {
     const moved = Math.hypot(b.x - b.lastX, b.y - b.lastY);
     if ((mx || my) && moved < 0.4 && b.unstickT <= 0 && b.posture !== 'prone') {
+      b.route = null; b.cover = null;
       b.unstickT = rand(0.4, 0.9);
       b.unstickAng = Math.atan2(my, mx) + (Math.random() < 0.5 ? 1 : -1) * rand(Math.PI / 2, Math.PI * 0.9);
       if (Math.random() < 0.3) jump(b);
     }
     b.lastX = b.x; b.lastY = b.y; b.stuckT = 0;
   }
+  { const f = nades.length ? nadeFlee(b) : null; if (f) { mx = f.x; my = f.y; b.wantSprint = true; b.cover = null; if (b.posture !== 'stand') setPosture(b, 'stand'); } }
   if (b.unstickT > 0) { b.unstickT -= dt; mx = Math.cos(b.unstickAng); my = Math.sin(b.unstickAng); }
   const da = angDiff(b.angle, wantAngle);
   b.angle += clamp(da, -diff.turn * dt, diff.turn * dt);

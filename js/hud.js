@@ -18,6 +18,7 @@ const ICO = {
   zip: '<path d="M2 5l20 6"/><path d="M11 7.7l-1.5 4.5h3.5l-1.6 4.4"/><circle cx="10.8" cy="18.6" r="1.8"/>',
   drop: '<path d="M12 3v12M6.5 9.5L12 15l5.5-5.5"/><path d="M4 20.5h16"/>',
   chute: '<path d="M2.5 11a9.5 7.5 0 0 1 19 0c-1.6-1.2-3.2-1.2-4.75 0-1.6-1.2-3.2-1.2-4.75 0-1.6-1.2-3.2-1.2-4.75 0-1.6-1.2-3.2-1.2-4.75 0z"/><path d="M2.5 11l8.2 8M21.5 11l-8.2 8M12 11v8"/><rect x="10.3" y="18.6" width="3.4" height="3" rx="1"/>',
+  nade: '<circle cx="11.5" cy="14.5" r="6.5"/><path d="M10 8V5h4v3M14 5.5h3.2l1.6 4"/>',
   left: '<path d="M15 5l-7 7 7 7"/>',
   right: '<path d="M9 5l7 7-7 7"/>',
   gas: '<path d="M12 20V5M6 11l6-6 6 6"/>',
@@ -208,6 +209,7 @@ function drawHUD() {
   }
   ctx.globalAlpha = 1;
 
+  drawNadeWarning();
   // announcements
   ctx.textAlign = 'center';
   announces.forEach((a, i) => {
@@ -422,6 +424,7 @@ function updateHtmlHud(dt) {
   document.body.classList.toggle('dropping', dr);
   if (dr) { const k = player.drop === 'plane' ? 'drop' : player.drop === 'fall' ? 'chute' : ''; const b = $('#tDrop'); if (k) setIco(b, k, k === 'drop' ? 'Terjun' : 'Buka parasut'); b.classList.toggle('hidden', !k); }
   if (isTouch) {
+    { const nb = $('#tNade'), id = nadePick(); nb.classList.toggle('hidden', !id); if (id) { nb.dataset.n = player.nades[id]; nb.classList.toggle('smoke', id === 'smoke'); } }
     const cb = $('#tCar');
     const zn = player.vehicle || player.zip ? null : zipNear(player);
     const near = player.vehicle || player.zip || zn ? null : nearestCar(player, 5);
@@ -441,15 +444,20 @@ function renderBag() {
   parts.push('<div class="sec">Obat (klik untuk memakai)</div>');
   for (const h in HEALS) if (p.heals[h]) parts.push(`<button class="it" data-heal="${h}">${HEALS[h].name} ×${p.heals[h]} <small>[${HEALS[h].key}]</small></button>`);
   if (!Object.keys(HEALS).some((h) => p.heals[h])) parts.push('<div class="it">Belum ada obat</div>');
+  parts.push('<div class="sec">Granat (klik untuk memilih)</div>');
+  for (const n in NADES) if (p.nades[n]) parts.push(`<button class="it" data-nade="${n}">${NADES[n].name} ×${p.nades[n]}${nadeAim.id === n ? ' <small>dipilih</small>' : ''}</button>`);
+  if (!Object.keys(NADES).some((n) => p.nades[n])) parts.push('<div class="it">Belum ada granat</div>');
   parts.push('<div class="sec">Perlengkapan</div>');
   parts.push(`<div class="it">Helm: ${p.helmet ? 'Lv.' + p.helmet + ' (' + Math.round(p.helmetDur) + ')' : '-'}</div>`);
   parts.push(`<div class="it">Rompi: ${p.vest ? 'Lv.' + p.vest + ' (' + Math.round(p.vestDur) + ')' : '-'}</div>`);
   parts.push(`<div class="it">Scope: ${p.scope ? SCOPES[p.scope] : '-'}</div>`);
+  for (const a in ATTS) if (p.atts[a]) parts.push(`<div class="it">${ATTS[a].name}: ${ATTS[a].txt}</div>`);
   const html = parts.join('');
   const body = $('#bagBody');
   if (body.dataset.html !== html) {
     body.dataset.html = html;
     body.innerHTML = html;
+    body.querySelectorAll('[data-nade]').forEach((b) => b.addEventListener('click', () => { nadeAim.id = b.dataset.nade; toggleBag(false); }));
     body.querySelectorAll('[data-heal]').forEach((b) => b.addEventListener('click', () => { startHeal(player, b.dataset.heal); toggleBag(false); }));
   }
 }
