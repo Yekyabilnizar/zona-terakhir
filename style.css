@@ -467,3 +467,4 @@ body.driving #touchUI #tCar { right: 24px; bottom: auto; top: 150px; }
 #msTabs button.active { background: #2bb3e8; color: #05202c; border-color: transparent; }
 #lbToast { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 12; width: max-content; max-width: min(420px, 36vw); padding: 9px 16px; border-radius: 12px; background: rgba(40,28,8,.94); border: 1px solid #ffc65a; color: #fff; font-size: 14px; text-align: center; }
 #lbToast.hidden { display: none; }
+#pvFrame { width: 100%; height: min(56vh, 420px); border: 0; border-radius: 10px; background: #0e151d; }

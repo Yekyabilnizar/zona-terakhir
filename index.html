@@ -183,6 +183,7 @@
     <div class="row"><span>Ukuran semua tombol</span><input type="range" id="oBtnSize" min="0.7" max="1.4" step="0.05"><em id="oBtnSizeV"></em></div>
     <div class="row"><span>Transparansi tombol</span><input type="range" id="oBtnAlpha" min="0.3" max="1" step="0.05"><em id="oBtnAlphaV"></em></div>
     <div class="row"><span>Level, koin, dan skin</span><button id="oSave">Cadangan progres</button></div>
+    <div class="row"><span>Data pribadimu</span><button id="oPriv">Kebijakan privasi</button></div>
     <div class="row"><span>Ada masalah atau ide?</span><button id="oFeedback">Kirim masukan</button></div>
     <div class="optBtns">
       <button id="oQuit" class="danger hidden">Keluar ke lobby</button>
@@ -208,6 +209,13 @@
     <textarea id="svCode" rows="4" placeholder="Tempel kode cadangan di sini" autocomplete="off" spellcheck="false"></textarea>
     <div id="svNote"></div>
     <div class="optBtns"><button id="svLoad">Pulihkan dari kode</button><button id="svCopy" class="primary">Buat dan salin kode</button></div>
+  </div>
+</div>
+
+<div id="privacy" class="overlay hidden">
+  <div class="panel wide2">
+    <div class="pHead"><h2>Kebijakan privasi</h2><button class="pClose" data-close="privacy" aria-label="Tutup">✕</button></div>
+    <iframe id="pvFrame" title="Kebijakan privasi"></iframe>
   </div>
 </div>
 

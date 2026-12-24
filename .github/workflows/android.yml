@@ -44,7 +44,7 @@ jobs:
       - name: Siapkan proyek Capacitor
         run: |
           mkdir -p app/www
-          cp -r index.html style.css manifest.webmanifest sw.js js vendor assets icons app/www/
+          cp -r index.html privasi.html style.css manifest.webmanifest sw.js js vendor assets icons app/www/
           cd app
           cat > package.json <<'JSON'
           { "name": "zona-terakhir", "version": "1.0.0", "private": true }

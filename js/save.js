@@ -41,4 +41,6 @@ $('#svLoad').addEventListener('click', () => {
   for (const k in saveRead) { try { localStorage.setItem(k, saveRead[k]); } catch (e) {} }
   location.reload();
 });
+$('#oPriv').addEventListener('click', () => { if (!$('#pvFrame').src) $('#pvFrame').src = 'privasi.html'; closeOptions(); openPanel('privacy'); });
+$('#privacy').addEventListener('click', (e) => { if (e.target.id === 'privacy') closePanel('privacy'); });
 $('#savePanel').addEventListener('click', (e) => { if (e.target.id === 'savePanel') closePanel('savePanel'); });
