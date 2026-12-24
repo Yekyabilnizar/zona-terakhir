@@ -152,7 +152,7 @@ function updateCamera(dt) {
   sun.position.set(f.x + SUN_OFF.x, sg + SUN_OFF.y, f.y + SUN_OFF.z);
   sun.target.position.set(f.x, sg, f.y);
   const fk = clamp(1 - (camera.position.y - 30) / 260, 0.3, 1);
-  scene.fog.density = 0.0026 * fk;
+  scene.fog.density = 0.0026 * fk * WX.dens;
   // on phones, stop drawing what the fog has already hidden (at 950 m the fog is ~99% opaque)
   const far = MOBILE && fk > 0.85 ? 950 : 1400;
   if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); skyDome.scale.setScalar(far < 1100 ? 0.8 : 1); }
@@ -257,6 +257,7 @@ function startGame() {
   spawnAll(name);
   initZone();
   startDrop();
+  setWeather(pickWeather());
   resetAimFeel();
   gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.06; recoilKick = 0; dmgFlash = 0;
   adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false; camSmooth.ai = false;
@@ -271,6 +272,7 @@ function startGame() {
   closeOptions();
   $('#touchUI').classList.toggle('hidden', !isTouch);
   announce(`${entities.length} pemain naik pesawat. Pilih tempat terjun!`);
+  if (WX !== WEATHER.siang) announce('Cuaca: ' + WX.name);
   requestLock();
 }
 function showEnd(win) {
@@ -382,6 +384,7 @@ function loop(now) {
     TEX.waves.offset.x = (TEX.waves.offset.x + dt * 0.012) % 1; TEX.waves.offset.y = Math.sin(now / 4000) * 0.02;
     if (state === 'lobby') {
       updateLobby(dt);
+      if (rainSnd) updateWeather(0);
     } else if (state !== 'menu' && entities && matchPaused()) {
       updateCamera(0); syncScene(0);   // paused: keep drawing the frozen match behind the menu
     } else if (state !== 'menu' && entities) {
@@ -392,6 +395,7 @@ function loop(now) {
       syncScene(dt);
       updateViewModel(dt);
       updateCoach(dt);
+      updateWeather(dt);
     } else {
       menuT += dt * 0.04;
       camera.fov = 60; camera.updateProjectionMatrix();

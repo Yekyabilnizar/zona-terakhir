@@ -6,7 +6,7 @@ const store = {
 };
 
 // ---------- options ----------
-const OPT_DEF = { aim: MOBILE ? 'high' : 'low', sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: 'high', gfxAuto: true, vib: true, btnSize: 1, btnAlpha: 0.9, layout: {}, fps: false };
+const OPT_DEF = { aim: MOBILE ? 'high' : 'low', sens: 1, ads: 1, vol: 80, music: 55, musicOn: true, tutSeen: false, gfx: 'high', gfxAuto: true, vib: true, wx: 'acak', btnSize: 1, btnAlpha: 0.9, layout: {}, fps: false };
 let opts = Object.assign({}, OPT_DEF, store.get('zt_opts', {}));
 // one-time move to the sharper phone default (older builds saved 'mid', which rendered at about 40% of the screen's pixels)
 if (opts.gfxV === undefined) { if (MOBILE && opts.gfx === 'mid') opts.gfx = 'high'; opts.gfxV = 2; }
@@ -198,6 +198,7 @@ function syncOptUI() {
   set('oBtnAlpha', opts.btnAlpha, Math.round(opts.btnAlpha * 100) + '%');
   document.querySelectorAll('#oGfx button').forEach((b) => b.classList.toggle('active', b.dataset.v === (opts.gfxAuto ? 'auto' : opts.gfx)));
   $('#oGfx button[data-v="auto"]').textContent = opts.gfxAuto ? `Otomatis (${GFX_NAME[opts.gfx]})` : 'Otomatis';
+  document.querySelectorAll('#oWx button').forEach((b) => b.classList.toggle('active', b.dataset.v === opts.wx));
   document.querySelectorAll('#oVib button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === !!opts.vib));
   document.querySelectorAll('#oAim button').forEach((b) => b.classList.toggle('active', b.dataset.v === opts.aim));
   document.querySelectorAll('#oFps button').forEach((b) => b.classList.toggle('active', (b.dataset.v === '1') === !!opts.fps));
@@ -226,6 +227,7 @@ document.querySelectorAll('#oGfx button').forEach((b) => b.addEventListener('cli
   if (opts.gfxAuto) autoGfx(true); else opts.gfx = b.dataset.v;
   applyGfx(); syncOptUI(); saveOpts();
 }));
+document.querySelectorAll('#oWx button').forEach((b) => b.addEventListener('click', () => { opts.wx = b.dataset.v; syncOptUI(); saveOpts(); }));
 document.querySelectorAll('#oVib button').forEach((b) => b.addEventListener('click', () => { opts.vib = b.dataset.v === '1'; if (opts.vib) buzz(40); syncOptUI(); saveOpts(); }));
 document.querySelectorAll('#oAim button').forEach((b) => b.addEventListener('click', () => { opts.aim = b.dataset.v; syncOptUI(); saveOpts(); }));
 document.querySelectorAll('#oFps button').forEach((b) => b.addEventListener('click', () => { opts.fps = b.dataset.v === '1'; syncOptUI(); saveOpts(); }));
@@ -273,6 +275,7 @@ function refreshLobbyUI() {
   $('#stBest').textContent = stats.best ? '#' + stats.best : '-';
   $('#lbBots').textContent = `${Math.round(DIFFS[selectedDiff].bots * MODE.botMul)} bot + kamu`;
   if (typeof renderMissions === 'function') renderMissions();
+  if (typeof claimLevels === 'function' && state === 'lobby') claimLevels();
   $('#lbMusic').classList.toggle('off', !opts.musicOn);
   if (typeof profile !== 'undefined') $('#lbCoinN').textContent = profile.coins.toLocaleString('id-ID');
 }

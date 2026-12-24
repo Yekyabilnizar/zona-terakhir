@@ -498,6 +498,7 @@ function botThink(b) {
   for (const e of entities) {
     if (!e.alive || e === b || e.drop) continue;
     let range = diff.detect * (1 + Math.max(0, b.scope - 1) * 0.12) * (e.inBush ? 0.4 : 1) * (e.posture === 'prone' ? 0.6 : e.posture === 'crouch' ? 0.85 : 1);
+    range *= WX.see;
     if (e.vehicle) range = Math.max(range, 90);
     if (gameTime - (b.landT || 0) < 12) range = Math.min(range, 15);
     if (e === b.alert && b.alertT > 0) range = Math.max(range, 140);

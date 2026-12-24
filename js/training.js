@@ -60,6 +60,7 @@ function startTraining() {
   spawnAll(playerName());
   initZone(); zone.r = zone.toR = zone.fromR = WORLD * 2;   // no zone on the range
   clearLoot();
+  setWeather('siang');
   const L = trainingLane();
   player.x = L.x; player.y = L.y; player.angle = L.a; player.landT = 0;
   // loadout: rifle, sniper, pistol, 2x scope; ammo is topped up all the time

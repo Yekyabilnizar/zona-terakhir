@@ -77,7 +77,7 @@
   </div>
   <div class="lbLeft">
     <div class="card">
-      <div class="cardT">Misi harian</div>
+      <div class="cardT">Misi <span id="msTabs"><button data-tab="day" class="active">Harian</button><button data-tab="week">Mingguan</button></span></div>
       <div id="lbMissions"></div>
       <button id="lbBonus" class="wideBtn bonus"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg><span>Ambil hadiah harian (+50 XP)</span></button>
     </div>
@@ -117,6 +117,8 @@
     <button id="startBtn" class="big play"><span>MULAI</span></button>
   </div>
 </div>
+
+<div id="lbToast" class="hidden"></div>
 
 <div id="locker" class="overlay hidden">
   <div class="panel wide2">
@@ -168,6 +170,9 @@
     <div class="row"><span>Kualitas grafis</span>
       <div class="seg" id="oGfx"><button data-v="auto">Otomatis</button><button data-v="low">Rendah</button><button data-v="mid">Sedang</button><button data-v="high">Tinggi</button><button data-v="ultra">Ultra</button></div>
     </div>
+    <div class="row"><span>Cuaca</span>
+      <div class="seg" id="oWx"><button data-v="acak">Berganti</button><button data-v="siang">Selalu siang</button></div>
+    </div>
     <div class="row touchOnly"><span>Getar HP</span>
       <div class="seg" id="oVib"><button data-v="0">Mati</button><button data-v="1">Nyala</button></div>
     </div>
@@ -177,6 +182,7 @@
     <div class="row"><span>Tombol HP</span><button id="oLayout">Atur posisi tombol</button></div>
     <div class="row"><span>Ukuran semua tombol</span><input type="range" id="oBtnSize" min="0.7" max="1.4" step="0.05"><em id="oBtnSizeV"></em></div>
     <div class="row"><span>Transparansi tombol</span><input type="range" id="oBtnAlpha" min="0.3" max="1" step="0.05"><em id="oBtnAlphaV"></em></div>
+    <div class="row"><span>Level, koin, dan skin</span><button id="oSave">Cadangan progres</button></div>
     <div class="row"><span>Ada masalah atau ide?</span><button id="oFeedback">Kirim masukan</button></div>
     <div class="optBtns">
       <button id="oQuit" class="danger hidden">Keluar ke lobby</button>
@@ -192,6 +198,16 @@
     <div class="tiny">Data HP di bawah ini ikut dikirim supaya masalahnya bisa dicari. Tidak ada yang terkirim sebelum kamu menekan kirim.</div>
     <pre id="fbInfo"></pre>
     <div class="optBtns"><span id="fbNote"></span><button id="fbCopy">Salin teks</button><button id="fbSend" class="primary">Kirim lewat WhatsApp</button></div>
+  </div>
+</div>
+
+<div id="savePanel" class="overlay hidden">
+  <div class="panel wide2">
+    <div class="pHead"><h2>Cadangan progres</h2><button class="pClose" data-close="savePanel" aria-label="Tutup">✕</button></div>
+    <div class="tiny">Progres tersimpan di HP ini saja dan hilang kalau aplikasi dihapus. Salin kodenya, lalu tempel di sini saat ganti HP atau pasang ulang.</div>
+    <textarea id="svCode" rows="4" placeholder="Tempel kode cadangan di sini" autocomplete="off" spellcheck="false"></textarea>
+    <div id="svNote"></div>
+    <div class="optBtns"><button id="svLoad">Pulihkan dari kode</button><button id="svCopy" class="primary">Buat dan salin kode</button></div>
   </div>
 </div>
 
@@ -250,6 +266,7 @@
 <script src="js/gear.js"></script>
 <script src="js/entities.js"></script>
 <script src="js/nav.js"></script>
+<script src="js/weather.js"></script>
 <script src="js/vehicles.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/lobby.js"></script>
@@ -262,6 +279,7 @@
 <script src="js/main.js"></script>
 <script src="js/training.js"></script>
 <script src="js/guide.js"></script>
+<script src="js/save.js"></script>
 <script src="js/pwa.js"></script>
 </body>
 </html>

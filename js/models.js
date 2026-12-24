@@ -179,6 +179,11 @@ const GUN_SKINS = [
   { name: 'Merah Senja', lvl: 8, c: 0x8e2a22, r: 0.45, m: 0.2 },
   { name: 'Neon', lvl: 10, c: 0x14202a, r: 0.3, m: 0.4, e: 0x1fa8c8 },
   { name: 'Emas', lvl: 15, c: 0xd4af37, r: 0.25, m: 0.95 },
+  { name: 'Biru Samudra', lvl: 13, c: 0x1f4f8f, r: 0.4, m: 0.35 },
+  { name: 'Batik Tembaga', lvl: 18, c: 0xa8623a, r: 0.3, m: 0.85 },
+  { name: 'Lava', lvl: 22, c: 0x2a100c, r: 0.4, m: 0.3, e: 0xff4a12 },
+  { name: 'Zamrud', lvl: 26, c: 0x1f7a52, r: 0.2, m: 0.7 },
+  { name: 'Bintang', lvl: 32, c: 0x2a2350, r: 0.2, m: 0.6, e: 0x7a5cff },
 ];
 const skinMats = {};
 function gunSkinMat(k) {

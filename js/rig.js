@@ -19,6 +19,11 @@ const UNIFORMS = [
   { name: 'Rimba',   plate: 0x4f6a48, cloth: 0x2c3a26, acc: 0xff8a2a, lvl: 7 },
   { name: 'Baja',    plate: 0x5d646d, cloth: 0x2a2d32, acc: 0xff3b3b, lvl: 9 },
   { name: 'Emas',    plate: 0xc9a24a, cloth: 0x2a2620, acc: 0xffe08a, lvl: 12 },
+  { name: 'Samudra', plate: 0x3f6f9a, cloth: 0x1e2f45, acc: 0x7fe3ff, lvl: 14 },
+  { name: 'Lava',    plate: 0x7a2f24, cloth: 0x231512, acc: 0xff6a1f, lvl: 17 },
+  { name: 'Zamrud',  plate: 0x2f8a63, cloth: 0x16281f, acc: 0x9bffca, lvl: 21 },
+  { name: 'Nusantara', plate: 0xd9dcdf, cloth: 0x8e1f1f, acc: 0xff4040, lvl: 25 },
+  { name: 'Legenda', plate: 0x43367a, cloth: 0x17142b, acc: 0xc9a7ff, lvl: 32 },
 ];
 const BOT_UNIFORMS = [0, 1, 2, 3, 5, 6];
 const uniTex = {};
