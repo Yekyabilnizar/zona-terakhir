@@ -4,6 +4,7 @@
 // ---------- touch button icons (inline SVG, stroke = currentColor) ----------
 const ICO = {
   fire: '<path d="M12 2.5c1.6 1.4 2.4 3 2.4 5v11.2H9.6V7.5c0-2 .8-3.6 2.4-5z"/><path d="M8.6 21.5h6.8M9.6 11h4.8"/>',
+  fist: '<path d="M5 11V8.2a1.8 1.8 0 0 1 3.5 0V7a1.8 1.8 0 0 1 3.6 0v.6a1.8 1.8 0 0 1 3.5.4v1a1.7 1.7 0 0 1 3.4 0v5.4a6.6 6.6 0 0 1-6.6 6.6h-1.6A5.8 5.8 0 0 1 5 15.2z"/><path d="M8.5 8.2V11M12.1 7.6V11M15.6 9v2.4M5 12.4h6.4a1.7 1.7 0 0 1 0 3.4H9"/>',
   aim: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.2" class="f"/><path d="M12 1.8v5M12 17.2v5M1.8 12h5M17.2 12h5"/>',
   jump: '<path d="M6 12.5l6-6 6 6M6 19l6-6 6 6"/>',
   crouch: '<circle cx="13" cy="4.6" r="2.1"/><path d="M12.4 7.6l-1.8 6.2 4.8 1.6 -1 5.6M10.6 13.8l-4 2.4 1.4 4.3M12 9.6l4.6 1.6"/>',
@@ -16,8 +17,8 @@ const ICO = {
   car: '<path d="M3 16.5v-4l2.2-5h13.6l2.2 5v4z"/><path d="M3.5 12.5h17M4 16.5v2.5h3v-2.5M17 16.5v2.5h3v-2.5"/><circle cx="7.2" cy="14.5" r=".6" class="f"/><circle cx="16.8" cy="14.5" r=".6" class="f"/>',
   exit: '<path d="M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14"/><path d="M4 12h11M10 7l-5 5 5 5"/>',
   zip: '<path d="M2 5l20 6"/><path d="M11 7.7l-1.5 4.5h3.5l-1.6 4.4"/><circle cx="10.8" cy="18.6" r="1.8"/>',
-  drop: '<path d="M12 3v12M6.5 9.5L12 15l5.5-5.5"/><path d="M4 20.5h16"/>',
-  chute: '<path d="M2.5 11a9.5 7.5 0 0 1 19 0c-1.6-1.2-3.2-1.2-4.75 0-1.6-1.2-3.2-1.2-4.75 0-1.6-1.2-3.2-1.2-4.75 0-1.6-1.2-3.2-1.2-4.75 0z"/><path d="M2.5 11l8.2 8M21.5 11l-8.2 8M12 11v8"/><rect x="10.3" y="18.6" width="3.4" height="3" rx="1"/>',
+  phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.4"/><path d="M10.5 18.6h3"/>',
+  horn: '<path d="M4 10v4h3l7 4V6l-7 4z"/><path d="M17 9.2a4 4 0 0 1 0 5.6M19.4 7a7.4 7.4 0 0 1 0 10"/>',
   nade: '<circle cx="11.5" cy="14.5" r="6.5"/><path d="M10 8V5h4v3M14 5.5h3.2l1.6 4"/>',
   left: '<path d="M15 5l-7 7 7 7"/>',
   right: '<path d="M9 5l7 7-7 7"/>',
@@ -49,17 +50,6 @@ const font = (px, bold) => `${bold ? '700 ' : ''}${px}px system-ui, -apple-syste
 function drawMapView(x0, y0, size, s, full) {
   if (contourCanvas) ctx.drawImage(contourCanvas, x0, y0, size, size);
   else { ctx.fillStyle = '#4f6e3a'; ctx.fillRect(x0, y0, size, size); }
-  if (full) {
-    ctx.fillStyle = 'rgba(40,70,35,0.8)';
-    for (const o of obstacles) if (o.type === 'tree') ctx.fillRect(x0 + o.x * s - 1, y0 + o.y * s - 1, 2, 2);
-  }
-  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, size, size); ctx.clip();
-  ctx.beginPath(); ctx.rect(x0, y0, size, size); ctx.arc(x0 + zone.x * s, y0 + zone.y * s, Math.max(zone.r * s, 0.1), 0, Math.PI * 2, true);
-  ctx.fillStyle = 'rgba(45,85,190,0.32)'; ctx.fill('evenodd');
-  ctx.strokeStyle = '#8fb0ff'; ctx.lineWidth = 1.5; circle(x0 + zone.x * s, y0 + zone.y * s, Math.max(zone.r * s, 0.1)); ctx.stroke();
-  if (zone.stage !== 'done') { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; circle(x0 + zone.toX * s, y0 + zone.toY * s, Math.max(zone.toR * s, 0.1)); ctx.stroke(); }
-  drawDropPath(x0, y0, s);
-  ctx.restore();
 }
 function drawArrow(x, y, a, r, color) {
   ctx.fillStyle = color; ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
@@ -102,7 +92,6 @@ function drawHUD() {
     ctx.fillStyle = '#ff3030'; circle(W / 2, H / 2, 2.4); ctx.fill();
     if (!VM.group.visible) { ctx.strokeStyle = 'rgba(30,30,30,0.85)'; ctx.lineWidth = 10; circle(W / 2, H / 2, Math.min(W, H) * 0.2); ctx.stroke(); }
   }
-  if (f.alive && outsideZone(f)) { ctx.fillStyle = 'rgba(90,50,220,0.16)'; ctx.fillRect(0, 0, W, H); }
   if (dmgFlash > 0 && player.alive) {
     const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
     g.addColorStop(0, 'rgba(160,0,0,0)'); g.addColorStop(1, `rgba(160,0,0,${dmgFlash * 0.9})`);
@@ -115,26 +104,12 @@ function drawHUD() {
   if (player.alive && player.hp < 30) { ctx.fillStyle = `rgba(0,0,0,${(30 - player.hp) / 30 * 0.35})`; ctx.fillRect(0, 0, W, H); }
 
   // top-left info
-  const alive = entities.filter((e) => e.alive).length;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  roundRect(10, 10, 132, 46, 6); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = font(15, true);
-  ctx.fillText(training ? 'Latihan' : `${alive} hidup`, 20, 24);
-  ctx.font = font(12);
-  ctx.fillStyle = '#f2c14e';
-  ctx.fillText(training ? `${training.kills} sasaran jatuh` : `${player.kills} eliminasi`, 20, 43);
-  let zt;
-  if (zone.stage === 'wait') zt = `Zona menyusut ${Math.floor(zone.t / 60)}:${String(Math.ceil(zone.t) % 60).padStart(2, '0')}`;
-  else if (zone.stage === 'shrink') zt = `Zona menyusut... ${Math.ceil(zone.t)} d`;
-  else zt = 'Zona terakhir';
-  if (training) zt = `Rekor: ${profile.trainBest}`;
-  ctx.fillStyle = 'rgba(0,0,0,0.4)'; roundRect(10, 60, 170, 22, 6); ctx.fill();
-  ctx.fillStyle = zone.stage === 'shrink' ? '#c9b8ff' : '#fff'; ctx.font = font(12);
-  ctx.fillText(zt, 20, 71);
-  if (player.alive && outsideZone(player)) {
-    ctx.textAlign = 'center'; ctx.font = font(17, true); ctx.fillStyle = '#ff7070';
-    ctx.fillText('Di luar zona aman! Lihat peta (M)', W / 2, 70);
+  const m = small ? 120 : 175;
+  if (RP) drawRpHud(small, m);
+  else if (training) {
+    ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(0,0,0,0.4)'; roundRect(10, 10, 150, 64, 6); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = font(15, true); ctx.fillText('Latihan', 20, 24);
+    ctx.font = font(12); ctx.fillStyle = '#f2c14e'; ctx.fillText(`${training.kills} sasaran jatuh`, 20, 43); ctx.fillStyle = '#ddd'; ctx.fillText(`Rekor: ${profile.trainBest}`, 20, 61);
   }
 
   // compass strip
@@ -170,44 +145,20 @@ function drawHUD() {
   }
 
   // minimap (rotating with the player is disorienting; keep north-up, centred on player)
-  const m = small ? 120 : 175;
   const mx = W - m - 10, my = 10;
   {
-    const view = 160; // metres shown
+    const view = player.vehicle ? 240 : 160; // metres shown
     const s = m / view;
     const ox = mx + m / 2 - f.x * s, oy = my + m / 2 - f.y * s;
     ctx.save(); ctx.beginPath(); ctx.rect(mx, my, m, m); ctx.clip();
     ctx.fillStyle = '#2f6a96'; ctx.fillRect(mx, my, m, m);
     drawMapView(ox, oy, WORLD * s, s, false);
-    for (const c of cars) if (!c.wreck && d2(c.x, c.y, f.x, f.y) < 90 * 90) { ctx.fillStyle = '#ddd'; ctx.fillRect(ox + c.x * s - 2, oy + c.y * s - 2, 4, 4); }
+    if (RP) drawRpMap(ox, oy, s, false, mx, my, m);
     drawPings(ox, oy, s, mx, my, m, m, mx + m / 2, my + m / 2);
     ctx.restore();
     drawArrow(mx + m / 2, my + m / 2, f.angle, 7, f.isPlayer ? '#f2c14e' : '#fff');
     ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(mx, my, m, m);
-    // direction to the safe zone
-    if (f.alive && zone.stage !== 'done') {
-      const dz = Math.hypot(zone.toX - f.x, zone.toY - f.y) - zone.toR;
-      if (dz > 0) {
-        ctx.fillStyle = 'rgba(0,0,0,0.45)'; roundRect(mx, my + m + 4, m, 18, 4); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = font(11); ctx.textAlign = 'center';
-        ctx.fillText(`Ke zona aman: ${Math.round(dz)} m`, mx + m / 2, my + m + 13);
-      }
-    }
   }
-
-  // kill feed
-  ctx.textAlign = 'right'; ctx.font = font(12);
-  let fy = my + m + 36;
-  for (const k of feed) {
-    if (k.t <= 0) continue;
-    ctx.globalAlpha = clamp(k.t, 0, 1);
-    const tw = ctx.measureText(k.text).width;
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(W - 14 - tw - 6, fy - 9, tw + 12, 18);
-    ctx.fillStyle = k.mine ? '#f2c14e' : '#fff';
-    ctx.fillText(k.text, W - 14, fy);
-    fy += 21;
-  }
-  ctx.globalAlpha = 1;
 
   drawNadeWarning();
   // announcements
@@ -215,13 +166,12 @@ function drawHUD() {
   announces.forEach((a, i) => {
     ctx.globalAlpha = clamp(a.t, 0, 1);
     ctx.font = font(small ? 16 : 22, true);
-    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillText(a.text, W / 2 + 1, H * 0.25 + i * 30 + 2);
-    ctx.fillStyle = '#f2c14e'; ctx.fillText(a.text, W / 2, H * 0.25 + i * 30);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillText(a.text, W / 2 + 1, H * 0.3 + i * 30 + 2);
+    ctx.fillStyle = '#f2c14e'; ctx.fillText(a.text, W / 2, H * 0.3 + i * 30);
   });
   ctx.globalAlpha = 1;
 
   if (!player.alive) {
-    if (f && f !== player) { ctx.font = font(16); ctx.fillStyle = '#fff'; ctx.fillText(`Menonton: ${f.name}`, W / 2, H - 90); }
     if (mapOpen) drawFullMap(f);
     return;
   }
@@ -252,8 +202,8 @@ function drawHUD() {
     ctx.fillStyle = lvl ? '#fff' : '#666'; ctx.fillText(`${label}${lvl || '-'}`, x + 17, by + 4);
     if (lvl) { ctx.fillStyle = '#5db4ff'; ctx.fillRect(x + 3, by + 12, 28 * clamp(dur / max, 0, 1), 2); }
   };
-  ic(bx - 78, 'H', player.helmet, player.helmetDur, ARMOR_DUR[player.helmet] || 1);
-  ic(bx - 40, 'R', player.vest, player.vestDur, ARMOR_DUR[player.vest] || 1);
+  if (player.helmet) ic(bx - 78, 'H', player.helmet, player.helmetDur, ARMOR_DUR[player.helmet] || 1);
+  if (player.vest) ic(bx - 40, 'R', player.vest, player.vestDur, ARMOR_DUR[player.vest] || 1);
   // heal counts to the right
   ctx.textAlign = 'left'; ctx.font = font(11);
   const healsTxt = Object.keys(HEALS).filter((k) => player.heals[k]).map((k) => `${HEALS[k].name} ${player.heals[k]}`).join(' · ');
@@ -271,12 +221,14 @@ function drawHUD() {
   // vehicle info
   if (player.vehicle) {
     const c = player.vehicle;
-    const vy = isTouch ? 90 : H - 130;
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; roundRect(10, vy, 150, 54, 6); ctx.fill();
+    const vy = isTouch ? 134 : H - 146, tank = CAR_KINDS[c.kind].tank;
+    ctx.fillStyle = 'rgba(8,12,18,0.5)'; roundRect(10, vy, 150, 70, 8); ctx.fill();
     ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = font(22, true);
     ctx.fillText(`${Math.round(Math.abs(c.speed) * 3.6)} km/j`, 22, vy + 20);
-    ctx.fillStyle = '#333'; ctx.fillRect(22, vy + 38, 126, 6);
-    ctx.fillStyle = c.hp > 250 ? '#7fd36a' : c.hp > 120 ? '#f2c14e' : '#e64a3a'; ctx.fillRect(22, vy + 38, 126 * clamp(c.hp / c.maxHp, 0, 1), 6);
+    ctx.font = font(10); ctx.fillStyle = '#c9d3de'; ctx.fillText(CAR_KINDS[c.kind].name, 22, vy + 61); ctx.textAlign = 'right'; ctx.fillText(`${Math.round(c.fuel)} L`, 148, vy + 61); ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(22, vy + 38, 126, 4); ctx.fillRect(22, vy + 46, 126, 4);
+    ctx.fillStyle = c.fuel < tank * 0.15 ? '#e64a3a' : '#e8c23a'; ctx.fillRect(22, vy + 46, 126 * clamp(c.fuel / tank, 0, 1), 4);
+    const ck = c.hp / c.maxHp; ctx.fillStyle = ck > 0.5 ? '#7fd36a' : ck > 0.25 ? '#f2c14e' : '#e64a3a'; ctx.fillRect(22, vy + 38, 126 * clamp(ck, 0, 1), 4);
   }
   // reload / heal progress
   if (player.reloadT > 0 || player.healT > 0) {
@@ -297,12 +249,9 @@ function drawHUD() {
     ctx.fillStyle = '#fff'; ctx.font = font(14, true); ctx.textAlign = 'center'; ctx.fillText('[F] / [Spasi] Lepas zipline', W / 2, H / 2 + 84);
   } else if (!isTouch && !player.vehicle && zipNear(player)) {
     ctx.fillStyle = '#ffd48a'; ctx.font = font(14, true); ctx.textAlign = 'center'; ctx.fillText('[F] Naik zipline', W / 2, H / 2 + 84);
-  } else if (!isTouch && !player.vehicle && nearestCar(player, 5)) {
-    ctx.fillStyle = '#fff'; ctx.font = font(14, true); ctx.textAlign = 'center'; ctx.fillText('[F] Naik mobil', W / 2, H / 2 + 84);
-  }
-  if (!isTouch && player.vehicle) {
-    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = font(12); ctx.textAlign = 'center';
-    ctx.fillText('W gas · S rem/mundur · A/D belok · Spasi rem tangan · F turun', W / 2, H - 120);
+  } else if (!isTouch && hudAct) {
+    const t = '[F] ' + hudAct.label; ctx.font = font(15, true); ctx.textAlign = 'center'; const tw = ctx.measureText(t).width + 26;
+    ctx.fillStyle = 'rgba(8,12,18,0.6)'; roundRect(W / 2 - tw / 2, H / 2 + 70, tw, 28, 8); ctx.fill(); ctx.fillStyle = hudAct.hot ? '#ff7a5c' : '#fff'; ctx.fillText(t, W / 2, H / 2 + 84);
   }
   // touch stick
   if (isTouch && touch.move) {
@@ -315,8 +264,16 @@ function drawHUD() {
   } else if (isTouch) {
     ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2; circle(W * 0.15, H * 0.76, 52); ctx.stroke();
   }
-  drawDropHUD();
   if (mapOpen) drawFullMap(f);
+}
+// a tap on the big map sets the GPS (on a place when one is near); a tap beside it closes the map
+function mapTap(px, py) {
+  const size = Math.min(W, H) - 40, s = size / WORLD, x = (px - (W - size) / 2) / s, y = (py - (H - size) / 2) / s;
+  if (!RP || x < 0 || y < 0 || x > WORLD || y > WORLD) { mapOpen = false; return; }
+  if (job) { toast('Selesaikan pekerjaanmu dulu'); return; }
+  let b = null, bd = (13 / s) ** 2; for (const p of places) { const d = d2(p.x, p.y, x, y); if (d < bd) { bd = d; b = p; } }
+  if (gps.goal && gps.goal.own && d2(gps.goal.x, gps.goal.y, x, y) < (12 / s) ** 2) { clearGps(); toast('Rute dihapus'); return; }
+  setGps(b ? b.x : x, b ? b.y : y, b ? b.label || b.name : 'Tujuanmu', true); toast(b ? `GPS menuju ${b.label || b.name}` : 'Tujuan GPS dipasang');
 }
 function drawFullMap(f) {
   const size = Math.min(W, H) - 40, x0 = (W - size) / 2, y0 = (H - size) / 2, s = size / WORLD;
@@ -325,17 +282,17 @@ function drawFullMap(f) {
   drawMapView(x0, y0, size, s, true);
   ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1;
   for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.moveTo(x0 + i * size / 5, y0); ctx.lineTo(x0 + i * size / 5, y0 + size); ctx.moveTo(x0, y0 + i * size / 5); ctx.lineTo(x0 + size, y0 + i * size / 5); ctx.stroke(); }
-  for (const c of cars) if (!c.wreck) { ctx.fillStyle = '#eee'; ctx.fillRect(x0 + c.x * s - 2, y0 + c.y * s - 2, 4, 4); }
+  if (RP) drawRpMap(x0, y0, s, true, x0, y0, size);
   drawPings(x0, y0, s, x0 - 10, y0 - 10, size + 20, size + 20, x0 + f.x * s, y0 + f.y * s);
   drawArrow(x0 + f.x * s, y0 + f.y * s, f.angle, 9, f.isPlayer ? '#f2c14e' : '#fff');
   ctx.fillStyle = '#fff'; ctx.font = font(12); ctx.textAlign = 'left';
-  ctx.fillText('Peta pulau. Lingkaran putih = zona aman berikutnya. Kotak putih = mobil. Titik merah = suara tembakan.', x0, y0 - 18 < 10 ? y0 + size + 16 : y0 - 18);
+  ctx.fillText(isTouch ? 'Ketuk peta untuk memasang tujuan GPS. Ketuk di luar peta untuk menutup.' : 'Klik peta untuk memasang tujuan GPS. M untuk menutup.', x0, y0 - 18 < 10 ? y0 + size + 16 : y0 - 18);
 }
 
 // ---------- enemy gunfire markers ----------
 const PING_T = 3.5;
 function addShotPing(e, wid) {
-  if (!player || e === player || state !== 'play') return;
+  if (!player || e === player || state !== 'play' || RP) return;
   const lis = player.alive ? player : focusEntity();
   const range = wid === 'sr' || wid === 'dmr' ? 420 : wid === 'p9' || wid === 'smg' ? 180 : 260;
   if (d2(e.x, e.y, lis.x, lis.y) > range * range) return;
@@ -380,14 +337,16 @@ function drawPings(ox, oy, s, rx, ry, rw, rh, cxm, cym) {
 }
 
 // ---------- HTML parts of the HUD ----------
-let htmlT = 0;
+let htmlT = 0, hudAct = null;   // hudAct = what the action key does right now
 const slotEls = [...document.querySelectorAll('#slots .slot')];
 function updateHtmlHud(dt) {
   htmlT -= dt;
   if (htmlT > 0) return;
   htmlT = 0.12;
-  const show = state === 'play' && player && player.alive;
-  $('#slots').classList.toggle('hidden', !show);
+  const show = state === 'play' && player && player.alive && !(RP && rpBusy());
+  hudAct = show && RP ? rpPrompt() : null; if (show && !hudAct && !player.vehicle && !player.seat && !player.zip) { const c = nearestCar(player, 4, !!RP); if (c) hudAct = { label: c.own ? 'Naik mobilmu' : c.job ? 'Naik mobil kerja' : c.driver ? 'Rebut mobil' : 'Naik ' + CAR_KINDS[c.kind].name, car: true }; }
+  $('#slots').classList.toggle('hidden', !show || !!player.vehicle || !player.weapons.some(Boolean));
+  document.body.classList.toggle('armed', !!(show && player.weapons.some(Boolean))); document.body.classList.toggle('incity', !!RP);
   if (!show) { $('#pick').classList.add('hidden'); return; }
   slotEls.forEach((el, i) => {
     const w = player.weapons[i];
@@ -420,14 +379,13 @@ function updateHtmlHud(dt) {
   pk.classList.toggle('hidden', !items.length);
   // car button (touch)
   document.body.classList.toggle('driving', !!player.vehicle);
-  const dr = !!(player.drop && player.alive);
-  document.body.classList.toggle('dropping', dr);
-  if (dr) { const k = player.drop === 'plane' ? 'drop' : player.drop === 'fall' ? 'chute' : ''; const b = $('#tDrop'); if (k) setIco(b, k, k === 'drop' ? 'Terjun' : 'Buka parasut'); b.classList.toggle('hidden', !k); }
+  if (isTouch && show) setIco($('#tFire'), curWeapon(player) ? 'fire' : 'fist', curWeapon(player) ? 'Tembak' : 'Pukul');
   if (isTouch) {
     { const nb = $('#tNade'), id = nadePick(); nb.classList.toggle('hidden', !id); if (id) { nb.dataset.n = player.nades[id]; nb.classList.toggle('smoke', id === 'smoke'); } }
     const cb = $('#tCar');
     const zn = player.vehicle || player.zip ? null : zipNear(player);
-    const near = player.vehicle || player.zip || zn ? null : nearestCar(player, 5);
+    const near = player.vehicle || player.zip || zn ? null : nearestCar(player, 4, !!RP);
+    { const ub = $('#tUse'), a = hudAct && !hudAct.car ? hudAct : null; ub.classList.toggle('hidden', !a); if (a) { if (ub.textContent !== a.label) ub.textContent = a.label; ub.classList.toggle('hot', !!a.hot); } }
     cb.classList.toggle('hidden', !player.vehicle && !player.zip && !zn && !near);
     if (player.vehicle) setIco(cb, 'exit', 'Turun'); else if (player.zip) setIco(cb, 'exit', 'Lepas zipline');
     else if (zn) setIco(cb, 'zip', 'Naik zipline'); else setIco(cb, 'car', 'Naik mobil');

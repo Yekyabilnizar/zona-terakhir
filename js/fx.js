@@ -368,6 +368,15 @@ function sfx(type, x, y, wid, quiet) {
     o.connect(og); og.connect(AOUT); og.gain.setValueAtTime(0.5, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.16); o.start(t); o.stop(t + 0.18);
     return;
   }
+  if (type === 'horn') {   // two-tone car horn
+    for (const f of [392, 494]) { const o = actx.createOscillator(), og = actx.createGain(), lp = actx.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = f; lp.type = 'lowpass'; lp.frequency.value = 1500; o.connect(lp); lp.connect(og); og.connect(AOUT); og.gain.setValueAtTime(0.0001, t); og.gain.linearRampToValueAtTime(0.07 * vol, t + 0.02); og.gain.setValueAtTime(0.07 * vol, t + 0.3); og.gain.exponentialRampToValueAtTime(0.001, t + 0.4); o.start(t); o.stop(t + 0.42); }
+    return;
+  }
+  if (type === 'cash' || type === 'radio' || type === 'msg') {
+    const N = type === 'cash' ? [[1320, 0], [1760, 0.07], [2217, 0.14]] : type === 'msg' ? [[880, 0], [1175, 0.1]] : [[520, 0], [520, 0.12], [390, 0.24]];
+    for (const [f, d] of N) { const o = actx.createOscillator(), og = actx.createGain(); o.type = type === 'radio' ? 'square' : 'sine'; o.frequency.value = f; o.connect(og); og.connect(AOUT); og.gain.setValueAtTime(0.0001, t + d); og.gain.linearRampToValueAtTime((type === 'radio' ? 0.03 : 0.09) * vol, t + d + 0.008); og.gain.exponentialRampToValueAtTime(0.0008, t + d + (type === 'cash' ? 0.25 : 0.1)); o.start(t + d); o.stop(t + d + 0.3); }
+    return;
+  }
   const g = actx.createGain();
   g.connect(AOUT);
   if (type === 'death' || type === 'boom' || type === 'crash') {

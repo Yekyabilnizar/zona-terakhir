@@ -49,16 +49,9 @@ function trainingLane() {
 }
 
 function startTraining() {
-  MUSIC.stop();
-  initAudio();
-  if (actx && actx.state === 'suspended') actx.resume();
-  if (isTouch) goLandscape();
-  diff = Object.assign({}, DIFFS.normal, { bots: 0 });
-  stopEngine(); endDrop();
-  matchNo++;
+  prepareSession(); RP = null;
   newWorld();
-  spawnAll(playerName());
-  initZone(); zone.r = zone.toR = zone.fromR = WORLD * 2;   // no zone on the range
+  spawnPlayer(playerName(), WORLD / 2, WORLD / 2);
   clearLoot();
   setWeather('siang');
   const L = trainingLane();
@@ -79,19 +72,11 @@ function startTraining() {
     e.angle = Math.atan2(L.y - y, L.x - x);
     entities.push(e); training.targets.push(e);
   });
-  gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.03; recoilKick = 0; dmgFlash = 0;
-  adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false; camSmooth.ai = false;
-  touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null; lookQ.x = lookQ.y = 0;
+  beginPlay(); pitch = -0.03;
   warmShaders();
-  document.querySelectorAll('#touchUI .t').forEach((x) => x.classList.remove('on'));
-  state = 'play';
-  $('#menu').classList.add('hidden'); $('#lobby').classList.add('hidden'); $('#end').classList.add('hidden');
-  closeOptions();
-  $('#touchUI').classList.toggle('hidden', !isTouch);
   $('#trainBox').classList.remove('hidden');
   updateTrainBox();
   announce('Latihan menembak: kenai sasaran sebanyak mungkin dalam 90 detik!');
-  requestLock();
 }
 
 function updateTrainBox() {
@@ -160,13 +145,11 @@ function endTraining(quit) {
   const best = T0.score > profile.trainBest;
   profile.trainBest = Math.max(profile.trainBest, T0.score); profile.trainRuns++;
   saveProfile();
-  const coins = addCoins(Math.min(150, T0.score / 40));
   const acc = T0.shots ? Math.round(Math.min(1, T0.hits / T0.shots) * 100) : 0;
   $('#endTitle').textContent = best ? 'REKOR BARU!' : 'LATIHAN SELESAI';
   $('#endTitle').style.color = '#f2c14e';
   $('#endStats').innerHTML = `Skor <b>${T0.score}</b> · rekor ${profile.trainBest}` +
-    `<div class="endGrid"><div><b>${T0.kills}</b><span>Jatuh</span></div><div><b>${T0.heads}</b><span>Headshot</span></div><div><b>${acc}%</b><span>Akurasi</span></div><div><b>${Math.round(T0.longest)} m</b><span>Terjauh</span></div></div>` +
-    `<div class="endXp">+${coins} koin</div>`;
+    `<div class="endGrid"><div><b>${T0.kills}</b><span>Jatuh</span></div><div><b>${T0.heads}</b><span>Headshot</span></div><div><b>${acc}%</b><span>Akurasi</span></div><div><b>${Math.round(T0.longest)} m</b><span>Terjauh</span></div></div>`;
   $('#againBtn').textContent = 'LATIHAN LAGI';
   $('#touchUI').classList.add('hidden');
   $('#end').classList.remove('hidden');

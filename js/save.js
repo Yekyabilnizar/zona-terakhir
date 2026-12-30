@@ -1,10 +1,10 @@
 'use strict';
-// ---------- cadangan progres: satu kode teks berisi level, koin, skin, misi, dan pengaturan ----------
+// ---------- cadangan progres: satu kode teks berisi uang, mobil, rumah, penampilan, dan pengaturan ----------
 // Tanpa server: pemain menyimpan kodenya sendiri (chat, catatan) lalu menempelkannya di HP baru.
-const SAVE_KEYS = ['zt_stats', 'zt_prof', 'zt_missions', 'zt_weekly', 'zt_opts', 'zt_name'];
+const SAVE_KEYS = ['zt_rp', 'zt_prof', 'zt_opts', 'zt_name'];
 const saveSum = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
 function makeSaveCode() {
-  saveOpts(); saveProfile(); store.set('zt_stats', stats);
+  saveOpts(); saveProfile(); saveRp();
   const d = {};
   for (const k of SAVE_KEYS) { try { const v = localStorage.getItem(k); if (v !== null) d[k] = v; } catch (e) {} }
   const body = btoa(unescape(encodeURIComponent(JSON.stringify(d))));
@@ -17,7 +17,7 @@ function readSaveCode(code) {
   try {
     const d = JSON.parse(decodeURIComponent(escape(atob(m[2])))), out = {};
     for (const k of SAVE_KEYS) if (typeof d[k] === 'string') { if (k !== 'zt_name') JSON.parse(d[k]); out[k] = d[k]; }
-    return out.zt_stats && out.zt_prof ? out : null;
+    return out.zt_rp || out.zt_prof ? out : null;
   } catch (e) { return null; }
 }
 let saveRead = null;
@@ -32,12 +32,12 @@ $('#svLoad').addEventListener('click', () => {
   if (!saveRead) {
     saveRead = readSaveCode($('#svCode').value);
     if (!saveRead) { $('#svNote').textContent = 'Kode tidak lengkap atau salah. Tempel kode secara utuh.'; return; }
-    const s = JSON.parse(saveRead.zt_stats), p = JSON.parse(saveRead.zt_prof);
-    $('#svNote').textContent = `Isi kode: level ${1 + Math.floor((s.xp || 0) / XP_LVL)}, ${p.coins || 0} koin. Progres di HP ini akan diganti.`;
+    const s = saveRead.zt_rp ? JSON.parse(saveRead.zt_rp) : null;
+    $('#svNote').textContent = s ? `Isi kode: ${rupiah((s.cash || 0) + (s.bank || 0))}, ${(s.cars || []).length} mobil, ${(s.homes || []).length} rumah. Progres di HP ini akan diganti.` : 'Kode dari versi lama: hanya pengaturan dan cat senjata yang dipulihkan.';
     $('#svLoad').textContent = 'Ya, ganti'; return;
   }
   // the page writes its own copy when it is hidden, so stop that before reloading
-  saveOpts = saveProfile = () => {};
+  saveOpts = saveProfile = saveRp = () => {};
   for (const k in saveRead) { try { localStorage.setItem(k, saveRead[k]); } catch (e) {} }
   location.reload();
 });

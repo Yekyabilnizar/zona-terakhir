@@ -4,25 +4,22 @@ const CAR_CIRCLES = [-1.45, 0, 1.45];
 const CAR_R = 0.98;
 
 function spawnCars() {
-  if (cars) for (const c of cars) { scene.remove(c.mesh); disposeTree(c.mesh); }
+  if (cars) for (const c of cars.slice()) { c.driver = null; removeCar(c); }
   cars = [];
-  // fewer cars, but every one is parked on a road, facing along it, with clear space ahead and behind
-  const want = Math.round(8 * Math.pow(MAPK, 1.1)), minGap = 70 * Math.sqrt(MAPK / 2);
+  // parked at the kerb, facing along the road, with clear space ahead and behind
+  const want = MOBILE ? 30 : 44, mid = WORLD / 2;
   let tries = 0;
-  while (cars.length < want && tries++ < 4000) {
-    const q = randomRoadSpot(), lane = Math.random() < 0.5 ? -1 : 1;
-    const x = q.x - q.dy * 2.4 * lane, y = q.y + q.dx * 2.4 * lane, angle = Math.atan2(q.dy, q.dx) + (lane > 0 ? 0 : Math.PI);
+  while (cars.length < want && tries++ < 5000) {
+    const q = randomRoadSpot(), lane = Math.random() < 0.5 ? -1 : 1, inCity = Math.hypot(q.x - mid, q.y - mid) < CITY_R2 + 90;
+    if (q.r.ramp || q.r.w > 12 || (!inCity && Math.random() < 0.6)) continue;
+    const off = q.r.w / 2 + 0.1, x = q.x + q.dy * off * lane, y = q.y - q.dx * off * lane, angle = Math.atan2(q.dy, q.dx) + (lane > 0 ? 0 : Math.PI);
     const fx0 = Math.cos(angle), fy0 = Math.sin(angle);
     if (x < 30 || y < 30 || x > WORLD - 30 || y > WORLD - 30 || inWater(x, y)) continue;
-    if (![-6, -3, 0, 3, 6, 10, 15].every((o) => circleFree(x + fx0 * o, y + fy0 * o, CAR_R + 0.5))) continue;
-    if (overDeck(x, y, 4) !== null) continue;
+    if (![-4, -2, 0, 2, 4].every((o) => circleFree(x + fx0 * o, y + fy0 * o, CAR_R + 0.1))) continue;
+    if (overDeck(x, y, 4) !== null || nodesNear(x, y, 14).some((n) => n.hop.length)) continue;
     if (Math.abs(hAt(x + fx0 * 2, y + fy0 * 2) - hAt(x - fx0 * 2, y - fy0 * 2)) > 0.9 || Math.abs(hAt(x - fy0, y + fx0) - hAt(x + fy0, y - fx0)) > 0.4) continue;
-    if (cars.some((c) => d2(c.x, c.y, x, y) < minGap * minGap)) continue;
-    const kind = weighted({ sedan: 70, pickup: 15, jeep: 15 });
-    const c = { x, y, angle, tp: 0, tr: 0, slip: 0, speed: 0, vx: 0, vy: 0, roll: 0, pitchA: 0, steer: 0, hp: 500, maxHp: 500, driver: null, kind, wreck: false, burnT: 0, lastHit: null, wheelRot: 0 };
-    c.mesh = buildCar(kind, pick(CAR_COLORS));
-    scene.add(c.mesh);
-    cars.push(c);
+    if (cars.some((c) => d2(c.x, c.y, x, y) < 26 * 26)) continue;
+    newCar(x, y, angle, weighted({ kei: 20, mpv: 26, cross: 18, suv: 14, pickup: 12, evo: 5 }), pick(CAR_COLORS));
   }
 }
 function carCircles(c) {
@@ -42,10 +39,11 @@ function carDist(e, c) {
   for (const p of carCircles(c)) m = Math.min(m, Math.hypot(e.x - p.x, e.y - p.y) - CAR_R);
   return Math.max(0, m);
 }
-function nearestCar(e, r) {
+// steal = also cars with someone at the wheel, when they are nearly standing still
+function nearestCar(e, r, steal) {
   let best = null, bd = r;
   for (const c of cars) {
-    if (c.wreck || c.driver) continue;
+    if (c.wreck || (c.driver && !(steal && c.driver.npc && Math.abs(c.speed) < 4))) continue;
     if (d2(e.x, e.y, c.x, c.y) > 100) continue;
     if (Math.abs(gH(e) - hC(c, c.x, c.y)) > 2) continue;   // not a car on the deck above you (or the road below)
     const d = carDist(e, c);
@@ -54,13 +52,15 @@ function nearestCar(e, r) {
   return best;
 }
 function enterVehicle(e, c) {
-  if (!c || c.wreck || c.driver || e.vehicle) return;
+  if (!c || c.wreck || e.vehicle) return;
+  if (e.isPlayer && RP && !rpMayEnter(c)) return;
+  if (c.driver) { if (!e.isPlayer || !c.driver.npc) return; const o = c.driver; exitVehicle(o, true); fleeFrom(o, e.x, e.y, 10); }
   // the car keeps the level it stands on (deck or the road below); the driver sits in it with no extra lift
   if (c.zr === undefined) c.zr = hLay(c.x, c.y, gH(e));
   c.driver = e; e.vehicle = c; e.posture = 'sit'; e.ads = false; e.reloadT = 0; e.healT = 0; e.sprinting = false; e.jy = 0; e.jv = 0;
   c.speed = 0; c.vx = 0; c.vy = 0;
   sfx('door', c.x, c.y);
-  if (e.isPlayer) { e.angle = c.angle; pitch = -0.12; lastLookT = 0; startEngine(); announce(isTouch ? 'Tahan panah atas untuk jalan, kiri/kanan untuk belok' : 'W gas · S rem/mundur · A/D belok · F turun'); }
+  if (e.isPlayer) { e.angle = c.angle; pitch = -0.12; lastLookT = 0; startEngine(); if (RP) rpEntered(c); }
 }
 function exitVehicle(e, force) {
   const c = e.vehicle;
@@ -68,7 +68,7 @@ function exitVehicle(e, force) {
   if (!force && Math.abs(c.speed) > 9) return;
   c.driver = null; e.vehicle = null; e.posture = 'stand';
   const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
-  const sides = [[-fy, fx], [fy, -fx], [-fx, -fy], [fx, fy]];
+  const sides = [[-fy, fx], [fy, -fx], [-fx, -fy], [fx, fy]];   // the driver sits on the right
   // step out on the car's own level (a flyover deck stays a deck, the road underneath stays the road)
   let lv = hC(c, c.x, c.y);
   for (const [sx, sy] of sides) {
@@ -91,7 +91,7 @@ function damageCar(c, amount, src) {
   if (c.hp <= 0) explodeCar(c);
 }
 function explodeCar(c) {
-  c.wreck = true; c.hp = 0; c.speed = 0; c.burnT = 8;
+  c.wreck = true; c.hp = 0; c.speed = 0; c.burnT = 8; if (c.job && typeof jobCarLost === 'function') jobCarLost(c);
   const u = c.mesh.userData;
   u.paint.color.set(0x1e1b18); u.paint.metalness = 0; u.paint.roughness = 1; u.paint.clearcoat = 0; u.paint.envMapIntensity = 0.1;
   for (let i = 0; i < 40; i++) addSpark(c.x + rand(-1, 1), c.y + rand(-1, 1), hC(c, c.x, c.y) + rand(0.5, 1.5), 1, rand(0.3, 0.7), 0.1, 1, rand(0.4, 1.0), 8);
@@ -115,6 +115,10 @@ function updateCars(dt) {
       if (Math.random() < 0.5) addSpark(c.x + rand(-1, 1), c.y + rand(-1.5, 1.5), hC(c, c.x, c.y) + 1.3, 1, rand(0.35, 0.6), 0.05, 1, rand(0.3, 0.7), 1.5);
     }
     if (c.wreck) continue;
+    // a parked car that nobody touches costs nothing
+    if (!c.driver && Math.abs(c.speed) < 0.05 && c.slip < 0.05 && c.zr !== undefined && c.rest > 0.6) continue;
+    c.rest = c.driver || Math.abs(c.speed) > 0.05 ? 0 : (c.rest || 0) + dt;
+    const K = CAR_KINDS[c.kind];
     let throttle = 0, steerIn = 0, brake = false, steerUser = false;
     const d = c.driver;
     if (d && d.isPlayer) {
@@ -132,8 +136,9 @@ function updateCars(dt) {
       if (touch.gas) throttle = 1;
       if (touch.brake) throttle = -1;
       steerUser = steerIn !== 0;
-    } else if (d) { const q = botDrive(d, c, dt); throttle = q.throttle; steerIn = q.steer; brake = q.brake; }
-    if (c.driver !== d) continue;   // the bot just got out
+      if (c.fuel <= 0) throttle = 0; else c.fuel = Math.max(0, c.fuel - (0.004 + Math.abs(c.speed) * 0.0011 * (K.acc / 8)) * dt);
+    } else if (d) { const q = npcDrive(d, c, dt); throttle = q.throttle; steerIn = q.steer; brake = q.brake; }
+    if (c.driver !== d) continue;
     // terrain under the car: pitch (nose up = +) and roll (on a flyover deck when the car is up there)
     if (c.zr === undefined) c.zr = hAt(c.x, c.y);
     const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
@@ -142,9 +147,10 @@ function updateCars(dt) {
     const tp = Math.atan2(hf - hb, 2.8), tr = Math.atan2(hl - hr, 1.6);
     c.tp += (tp - c.tp) * Math.min(1, dt * 10); c.tr += (tr - c.tr) * Math.min(1, dt * 10);
     const road = onRoad(c.x, c.y, 0.5);
-    const roadMul = road ? 1 : 0.75;
-    const maxF = 30 * roadMul, maxR = -9;
-    if (throttle > 0) c.speed += (c.speed < -0.5 ? 18 : 9 * (1 - Math.max(0, c.speed) / 40)) * throttle * dt;
+    const roadMul = road ? 1 : K.R > 0.38 ? 0.85 : 0.7;
+    const maxF = K.v * roadMul, maxR = -9;
+    c.braking = brake || (throttle < 0 && c.speed > 0.5) || (c.driver && !throttle && Math.abs(c.speed) < 0.4);
+    if (throttle > 0) c.speed += (c.speed < -0.5 ? 18 : K.acc * (1 - Math.max(0, c.speed) / (K.v * 1.18))) * throttle * dt;
     else if (throttle < 0) c.speed += (c.speed > 0.5 ? -18 : -6) * -throttle * dt;
     else c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), (road ? 2.5 : 4) * dt);
     if (brake) c.speed -= Math.sign(c.speed) * Math.min(Math.abs(c.speed), 20 * dt);
@@ -152,13 +158,13 @@ function updateCars(dt) {
     // gravity on slopes (parked cars keep their handbrake on)
     if (d) c.speed -= GRAV * Math.sin(c.tp) * 0.85 * dt;
     if (c.speed > maxF) c.speed -= Math.min(c.speed - maxF, 10 * dt);
-    c.speed = clamp(c.speed, maxR, 34);
+    c.speed = clamp(c.speed, maxR, K.v);
     // speed-sensitive steering: full lock when slow, gentle at speed, quick self-centering
     const absS = Math.abs(c.speed);
     const maxSteer = lerp(0.58, 0.1, clamp(absS / 26, 0, 1));
     const target = steerIn * maxSteer;
     c.steer += (target - c.steer) * Math.min(1, dt * (steerUser ? 5 : 9));
-    let yawRate = c.speed * Math.tan(c.steer) / 2.7;
+    let yawRate = c.speed * Math.tan(c.steer) / (K.wf - K.wr);
     const yawMax = Math.min(1.9, (brake ? 20 : 15) / Math.max(absS, 1));   // limit sideways g-force
     yawRate = clamp(yawRate, -yawMax, yawMax);
     c.angle += yawRate * dt;
@@ -175,7 +181,7 @@ function updateCars(dt) {
     c.pitchA += (clamp(-accel * 0.005, -0.05, 0.05) - c.pitchA) * Math.min(1, dt * 5);
     if ((brake || c.slip > 3) && absS > 8 && Math.random() < 0.5) addSpark(c.x - nfx * 1.4, c.y - nfy * 1.4, hC(c, c.x, c.y) + 0.1, 0.5, 0.5, 0.5, 1, 0.6, 0.5);
     // collisions with the world, in sub-steps of at most 0.35 m
-    let hit = 0;
+    let hit = 0, hitCar = null;
     const nSub = Math.max(1, Math.ceil(Math.hypot(mx, my) / 0.35));
     for (let si = 0; si < nSub; si++) {
       c.x += mx / nSub; c.y += my / nSub;
@@ -199,22 +205,22 @@ function updateCars(dt) {
     c.zr = hLay(c.x, c.y, c.zr);
     // other cars
     for (const o of cars) {
-      if (o === c) continue;
+      if (o === c || d2(o.x, o.y, c.x, c.y) > 36 || Math.abs(hC(o, o.x, o.y) - hC(c, c.x, c.y)) > 1.8) continue;
       for (const p of carCircles(c)) for (const q of carCircles(o)) {
         const dx = p.x - q.x, dy = p.y - q.y, dd = dx * dx + dy * dy, m = CAR_R * 2;
         if (dd < m * m && dd > 1e-6) {
           const dd2 = Math.sqrt(dd), push = (m - dd2) / 2;
           c.x += (dx / dd2) * push; c.y += (dy / dd2) * push;
-          if (!o.wreck) { o.x -= (dx / dd2) * push; o.y -= (dy / dd2) * push; o.speed *= 0.9; }
-          hit = Math.max(hit, 1);
+          if (!o.wreck) { o.x -= (dx / dd2) * push; o.y -= (dy / dd2) * push; o.speed *= 0.9; o.rest = 0; }
+          hit = Math.max(hit, 1); hitCar = o;
         }
       }
     }
     if (hit) {
       const impact = Math.abs(c.speed);
       if (impact > 7) {
-        damageCar(c, impact * 3, null);
-        if (d && impact > 13) damage(d, (impact - 13) * 2.5, null);
+        damageCar(c, impact * (d && d.isPlayer ? 2.2 : 1), null); if (RP && d && d.isPlayer) rpCrash(c, impact, hitCar);
+        if (d && d.isPlayer && impact > 15) damage(d, (impact - 13) * 2.5, null);
         if (d && d.isPlayer) camShake = 0.12;
         sfx('crash', c.x, c.y);
       }
@@ -226,19 +232,19 @@ function updateCars(dt) {
       if (!e.alive || e.vehicle) continue;
       for (const p of carCircles(c)) {
         if (d2(e.x, e.y, p.x, p.y) < (CAR_R + e.r) ** 2) {
-          if (Math.abs(c.speed) > 4) { damage(e, Math.abs(c.speed) * 4.5, d || null); c.speed *= 0.85; }
+          if (Math.abs(c.speed) > 4 && !(e.carT > gameTime)) { e.carT = gameTime + 0.6; damage(e, Math.abs(c.speed) * (d && d.isPlayer ? 5 : 2), d || null); c.speed *= 0.85; e.mvx = c.vx * 0.9; e.mvy = c.vy * 0.9; }
           break;
         }
       }
     }
-    if (d) { d.x = c.x - nfx * 0.2 + nfy * 0.42; d.y = c.y - nfy * 0.2 - nfx * 0.42; d.jy = 0.25 + hC(c, c.x, c.y) - hLay(d.x, d.y, c.zr); /* gH() already puts a driver on the car's level */ d.zAbs = undefined; d.moving = false; d.spd = 0; d.vx = c.vx; d.vy = c.vy; }
-    c.wheelRot += c.speed * dt / 0.38;
+    if (d) { const sz = K.sz === undefined ? -0.2 : K.sz; d.x = c.x + nfx * sz - nfy * 0.4; d.y = c.y + nfy * sz + nfx * 0.4; d.jy = K.seat + hC(c, c.x, c.y) - hLay(d.x, d.y, c.zr); /* gH() already puts a driver on the car's level */ d.zAbs = undefined; d.moving = false; d.spd = 0; d.vx = c.vx; d.vy = c.vy; }
+    c.wheelRot += c.speed * dt / K.R;
   }
 }
 function syncCars() {
   const cx = camera.position.x, cz = camera.position.z;
   for (const c of cars) {
-    const far = d2(c.x, c.y, cx, cz) > 240 * 240 && c !== (player && player.vehicle);
+    const dc = d2(c.x, c.y, cx, cz), far = dc > (MOBILE ? 200 * 200 : 260 * 260) && c !== (player && player.vehicle);
     c.mesh.visible = !far;
     if (far) continue;
     // sit on the line through the front and rear wheel contact points (no floating on slopes / crests)
@@ -249,8 +255,13 @@ function syncCars() {
     c.mesh.rotation.set(-c.tp, Math.PI / 2 - c.angle, c.tr);
     const b = c.mesh.userData.body;
     b.rotation.z = c.roll; b.rotation.x = c.pitchA;
+    const u = c.mesh.userData, tl = c.wreck ? 0 : c.braking && c.driver ? 2 : c.driver && WX.glow > 0.3 ? 1 : 0;
+    if (u.tl !== tl) { u.tl = tl; u.tail.color.setHex([0x8c0d10, 0xd01818, 0xff3a30][tl]); }
+    if (u.beacon) { const on = c.siren, k = Math.floor(performance.now() / 160) % 4; u.beacon[0].visible = !on || k < 2; u.beacon[1].visible = !on || k >= 2; }
     b.position.y = Math.abs(c.speed) > 1 && !onRoad(c.x, c.y, 0) ? Math.sin(performance.now() / 70) * 0.015 : 0;
+    const small = dc > 120 * 120;
     for (const w of c.mesh.userData.wheels) {
+      w.wheel.castShadow = !small && dc < 45 * 45;
       w.wheel.rotation.x = c.wheelRot;
       if (w.front) w.pivot.rotation.y = -c.steer;
     }
@@ -264,10 +275,10 @@ function bulletHitsCar(x, y, h, owner) {
     const dx = x - c.x, dy = y - c.y;
     if (dx * dx + dy * dy > 9) continue;
     const hh = h - hC(c, c.x, c.y);
-    if (hh > 1.65) continue;
+    if (hh > CAR_KINDS[c.kind].roof) continue;
     const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
     const along = dx * fx + dy * fy, side = -dx * fy + dy * fx;
-    if (Math.abs(along) < 2.15 && Math.abs(side) < 0.95 && hh > 0.2) return c;
+    if (Math.abs(along) < CAR_KINDS[c.kind].f && Math.abs(side) < 0.95 && hh > 0.2) return c;
   }
   return null;
 }

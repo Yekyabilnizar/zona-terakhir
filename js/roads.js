@@ -142,7 +142,7 @@ function makeFlyover(b, harbour, rampLen, peakH) {
 }
 // layout number that wins for MAP_SEED and the random numbers one layout uses. If anything above this line or in
 // buildRoadSet/genRiver changes, set ROAD_PICK to null, load the game once, and copy `roadStats` (per = calls / 70) back here.
-const ROAD_PICK = { at: 9, per: 49 };
+const ROAD_PICK = { at: 49, per: 64 };
 let roadStats = null;
 function genRoads() {
   genCoast();
@@ -222,20 +222,30 @@ function buildRoadSet() {
   roads.push(finishPath({ pts: splinePts(ring, true, 4), w: 10, closed: true, ring: true }));
   // inner ring: a smooth circular boulevard around the central district
   const inner = [], pi = rand(0, 6.3);
-  for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, r = 62 * SQK + Math.sin(a * 3 + pi) * 3; inner.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r }); }
+  for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, r = CITY_R + Math.sin(a * 3 + pi) * 3; inner.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r }); }
   roads.push(finishPath({ pts: splinePts(inner, true, 3), w: 8, closed: true, inner: true }));
-  // four curving avenues from the inner ring out to the coast road
+  // outer boulevard: the edge of the city, joined to the inner one by four short streets
+  const mid = [], pm = rand(0, 6.3);
+  for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, r = CITY_R2 + Math.sin(a * 3 + pm) * 9; mid.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r }); }
+  roads.push(finishPath({ pts: splinePts(mid, true, 4), w: 10, closed: true, inner: true }));
+  // six curving avenues from the outer boulevard to the coast road
   const snap = (road, p) => { let best = null, bd = 1e9; for (const q of road.pts) { const d = d2(q.x, q.y, p.x, p.y); if (d < bd) { bd = d; best = q; } } return { x: best.x, y: best.y }; };
   const a0 = rand(0, Math.PI / 2);
   for (let k = 0; k < 4; k++) {
-    const a = a0 + k * Math.PI / 2 + rand(-0.2, 0.2), sw = rand(0.18, 0.3) * (Math.random() < 0.5 ? -1 : 1);
+    const a = a0 + (k + 0.5) * Math.PI / 2, ctrl = [];
+    for (let j = 0; j <= 3; j++) { const ang = a + Math.sin(j / 3 * Math.PI) * 0.1, r = lerp(CITY_R, CITY_R2, j / 3); ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r }); }
+    ctrl[0] = snap(roads[1], ctrl[0]); ctrl[3] = snap(roads[2], ctrl[3]);
+    roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 9, closed: false, street: true }));
+  }
+  for (let k = 0; k < 6; k++) {
+    const a = a0 + k * Math.PI / 3 + rand(-0.12, 0.12), sw = rand(0.18, 0.3) * (Math.random() < 0.5 ? -1 : 1);
     const ctrl = [];
     for (let j = 0; j <= 5; j++) {
       const t = j / 5, ang = a + sw * Math.sin(t * Math.PI) + (j === 0 || j === 5 ? 0 : rand(-0.04, 0.04));
-      const r = lerp(62 * SQK, coastR(a) - 34, t);
+      const r = lerp(CITY_R2, coastR(a) - 34, t);
       ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r });
     }
-    ctrl[0] = snap(roads[1], ctrl[0]); ctrl[5] = snap(roads[0], ctrl[5]);
+    ctrl[0] = snap(roads[2], ctrl[0]); ctrl[5] = snap(roads[0], ctrl[5]);
     roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 9, closed: false }));
   }
   // toll road: one long, wide, sweeping highway across the island, outside the central district

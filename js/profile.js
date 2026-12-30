@@ -1,39 +1,19 @@
 'use strict';
-// ---------- profile: locker (uniform + gun skin), arsenal, career (achievements + match history), modes ----------
-const profile = Object.assign({ uniform: 0, gunSkin: 0, history: [], heads: 0, drive: 0, heals: 0, maxKills: 0, mode: 'klasik',
-  coins: 0, owned: { u: [], s: [] }, streak: { day: '', n: 0 }, trainBest: 0, trainRuns: 0 }, store.get('zt_prof', {}));
-// ---------- coins: earned in matches, missions, training and the daily login reward; spent in the locker ----------
-function addCoins(n) { n = Math.max(0, Math.round(n)); profile.coins += n; saveProfile(); return n; }
-function matchCoins(m) { return (m.kills || 0) * 12 + Math.max(0, 30 - (m.rank || 99)) * 3 + (m.win ? 150 : 0) + 10; }
-const itemPrice = (lvl) => Math.max(1, lvl - 1) * 180;
+// ---------- profile: gun paint, weapon list, citizen's record (goals and totals), panel helpers ----------
+const profile = Object.assign({ gunSkin: 0, owned: { u: [], s: [] }, trainBest: 0, trainRuns: 0 }, store.get('zt_prof', {}));
 function saveProfile() { store.set('zt_prof', profile); }
-function playerLevel() { return 1 + Math.floor(stats.xp / XP_LVL); }
-if (MODES[profile.mode]) MODE = MODES[profile.mode];
-
-// called at the end of every match (win, loss or quit)
-function profileAfterMatch(m) {
-  profile.heads += m.heads || 0;
-  profile.heals += m.heals || 0;
-  profile.drive += m.drive || 0;
-  profile.maxKills = Math.max(profile.maxKills, m.kills || 0);
-  profile.history.unshift({ t: Date.now(), rank: m.rank, kills: m.kills || 0, win: !!m.win, mode: MODE.id, diff: selectedDiff, time: Math.round(m.time || 0) });
-  profile.history.length = Math.min(profile.history.length, 20);
-  saveProfile();
-  return addCoins(matchCoins(m));
-}
 
 const ACHS = [
-  { n: 'Juara pertama', d: 'Menang satu pertandingan', v: () => stats.wins, goal: 1 },
-  { n: 'Raja pulau', d: 'Menang 10 kali', v: () => stats.wins, goal: 10 },
-  { n: 'Pemburu', d: '50 eliminasi total', v: () => stats.kills, goal: 50 },
-  { n: 'Algojo', d: '300 eliminasi total', v: () => stats.kills, goal: 300 },
-  { n: 'Mengamuk', d: '8 eliminasi dalam satu pertandingan', v: () => profile.maxKills, goal: 8 },
-  { n: 'Penembak jitu', d: '40 headshot', v: () => profile.heads, goal: 40 },
-  { n: 'Veteran', d: 'Main 30 pertandingan', v: () => stats.games, goal: 30 },
-  { n: 'Sepuluh besar', d: 'Masuk 10 besar', v: () => (stats.best && stats.best <= 10 ? 1 : 0), goal: 1 },
-  { n: 'Pengemudi', d: 'Menyetir 10 km', v: () => Math.floor(profile.drive / 1000), goal: 10 },
-  { n: 'Paramedis', d: 'Memakai 60 obat', v: () => profile.heals, goal: 60 },
-  { n: 'Naik pangkat', d: 'Capai level 10', v: () => playerLevel(), goal: 10 },
+  { n: 'Warga resmi', d: 'Punya KTP', v: () => (rp.ktp ? 1 : 0), goal: 1 },
+  { n: 'Pekerja keras', d: 'Menyelesaikan 25 tugas kerja', v: () => rp.stats.jobs, goal: 25 },
+  { n: 'Jutawan', d: 'Penghasilan total Rp 10 juta', v: () => rp.stats.earned, goal: 10000, f: (n) => rupiah(n) },
+  { n: 'Orang kaya', d: 'Penghasilan total Rp 50 juta', v: () => rp.stats.earned, goal: 50000, f: (n) => rupiah(n) },
+  { n: 'Sopir andal', d: 'Menyetir 50 km', v: () => Math.floor(rp.stats.drive / 1000), goal: 50 },
+  { n: 'Kolektor', d: 'Punya 4 mobil', v: () => rp.cars.length, goal: 4 },
+  { n: 'Juragan rumah', d: 'Punya 3 rumah', v: () => rp.homes.length, goal: 3 },
+  { n: 'Dermawan', d: 'Memberi uang jajan 10 kali', v: () => rp.stats.kind || 0, goal: 10 },
+  { n: 'Betah di kota', d: 'Hidup 14 hari', v: () => rp.day, goal: 14 },
+  { n: 'Jago tembak', d: 'Skor latihan 2.500', v: () => profile.trainBest, goal: 2500 },
 ];
 
 // ---------- thumbnails: render a gun into a small image with the main renderer ----------
@@ -74,50 +54,8 @@ function gunThumb(id, skin) {
 function openPanel(id) { $('#' + id).classList.remove('hidden'); }
 function closePanel(id) { $('#' + id).classList.add('hidden'); }
 document.querySelectorAll('.pClose').forEach((b) => b.addEventListener('click', () => closePanel(b.dataset.close)));
-for (const id of ['locker', 'arsenal', 'career']) $('#' + id).addEventListener('click', (e) => { if (e.target.id === id) closePanel(id); });
+for (const id of ['arsenal', 'career']) $('#' + id).addEventListener('click', (e) => { if (e.target.id === id) closePanel(id); });
 function setTabs(box, tab) { box.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab)); }
-const hex = (c) => '#' + c.toString(16).padStart(6, '0');
-const lockSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
-
-// ---------- locker ----------
-let lockerTab = 'uni';
-const lockTxt = (lvl) => `${lockSvg}Level ${lvl} · <span class="buy">${itemPrice(lvl)} koin</span>`;
-function renderLocker() {
-  setTabs($('#lkTabs'), lockerTab);
-  const lvl = playerLevel(), g = $('#lkGrid');
-  if (lockerTab === 'uni') {
-    g.innerHTML = UNIFORMS.map((u, i) => {
-      const lock = lvl < u.lvl && !profile.owned.u.includes(i);
-      return `<button class="lkItem${profile.uniform === i ? ' sel' : ''}${lock ? ' locked' : ''}" data-i="${i}">
-        <span class="sw"><i style="background:${hex(u.plate)}"></i><i style="background:${hex(u.cloth)}"></i><i style="background:${hex(u.acc)}"></i></span>
-        <b>${u.name}</b><small>${lock ? lockTxt(u.lvl) : profile.uniform === i ? 'Dipakai' : 'Pakai'}</small></button>`;
-    }).join('');
-  } else {
-    g.innerHTML = GUN_SKINS.map((s, i) => {
-      const lock = lvl < s.lvl && !profile.owned.s.includes(i);
-      return `<button class="lkItem gun${profile.gunSkin === i ? ' sel' : ''}${lock ? ' locked' : ''}" data-i="${i}">
-        <img alt="" src="${gunThumb('ar5', i)}"><b>${s.name}</b><small>${lock ? lockTxt(s.lvl) : profile.gunSkin === i ? 'Dipakai' : 'Pakai'}</small></button>`;
-    }).join('');
-  }
-  g.querySelectorAll('.lkItem').forEach((b) => b.addEventListener('click', () => {
-    const i = +b.dataset.i;
-    if (b.classList.contains('locked')) {
-      // buy it now with coins (tap once to see the price, the button shows "Beli")
-      const it = lockerTab === 'uni' ? UNIFORMS[i] : GUN_SKINS[i], price = itemPrice(it.lvl);
-      if (profile.coins < price) { b.querySelector('small').innerHTML = `Kurang ${price - profile.coins} koin`; return; }
-      if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.querySelector('small').innerHTML = `<span class="buy">Ketuk lagi: beli ${price}</span>`; return; }
-      profile.coins -= price; profile.owned[lockerTab === 'uni' ? 'u' : 's'].push(i); saveProfile();
-      if (typeof sfx === 'function' && actx) sfx('pick');
-      refreshLobbyUI();
-    }
-    if (lockerTab === 'uni') { profile.uniform = i; saveProfile(); buildLobbyChar(); }
-    else { profile.gunSkin = i; saveProfile(); if (lobbyEnt) lobbyEnt.mesh.userData.gunKey = null; }
-    renderLocker();
-  }));
-}
-$('#lkTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { lockerTab = b.dataset.tab; renderLocker(); }));
-$('#lbLocker').addEventListener('click', () => { openPanel('locker'); renderLocker(); });
-
 // ---------- arsenal ----------
 const WKIND = { pistol: 'Pistol', smg: 'SMG', shotgun: 'Shotgun', rifle: 'Senapan serbu', dmr: 'DMR', sniper: 'Sniper' };
 function renderArsenal() {
@@ -133,34 +71,15 @@ function renderArsenal() {
 }
 $('#lbArsenal').addEventListener('click', () => { openPanel('arsenal'); renderArsenal(); });
 
-// ---------- career ----------
-let careerTab = 'ach';
+// ---------- citizen's record ----------
 function renderCareer() {
-  setTabs($('#crTabs'), careerTab);
-  const B = $('#crBody');
-  if (careerTab === 'ach') {
-    const done = ACHS.filter((a) => a.v() >= a.goal).length;
-    B.innerHTML = `<div class="tiny">${done} dari ${ACHS.length} pencapaian selesai</div><div class="achList">` + ACHS.map((a) => {
-      const v = Math.min(a.v(), a.goal), ok = v >= a.goal;
-      return `<div class="ach${ok ? ' ok' : ''}"><span class="medal">${ok ? '★' : '☆'}</span><div><b>${a.n}</b><small>${a.d}</small><span class="bar"><i style="width:${v / a.goal * 100}%"></i></span></div><em>${v}/${a.goal}</em></div>`;
-    }).join('') + '</div>';
-  } else {
-    const H = profile.history;
-    B.innerHTML = H.length ? `<table class="hist"><tr><th>Tanggal</th><th>Mode</th><th>Peringkat</th><th>Eliminasi</th><th>Waktu</th></tr>` + H.map((h) => {
-      const d = new Date(h.t), ds = `${d.getDate()}/${d.getMonth() + 1} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-      return `<tr class="${h.win ? 'win' : ''}"><td>${ds}</td><td>${(MODES[h.mode] || MODES.klasik).name} · ${DIFFS[h.diff] ? DIFFS[h.diff].name : ''}</td><td>#${h.rank}</td><td>${h.kills}</td><td>${Math.floor(h.time / 60)}:${String(h.time % 60).padStart(2, '0')}</td></tr>`;
-    }).join('') + '</table>' : '<div class="tiny">Belum ada pertandingan. Ayo main!</div>';
-  }
+  const S = rp.stats, done = ACHS.filter((a) => a.v() >= a.goal).length, h = Math.floor(S.time / 3600), m = Math.floor(S.time / 60) % 60;
+  $('#crBody').innerHTML = `<div class="stats wideS"><div><b>${h ? h + ' jam ' : ''}${m} mnt</b><span>Waktu main</span></div><div><b>${S.jobs}</b><span>Tugas selesai</span></div><div><b>${(S.drive / 1000).toFixed(1)} km</b><span>Menyetir</span></div><div><b>${S.busted}</b><span>Ditangkap</span></div><div><b>${S.deaths}</b><span>Pingsan</span></div></div>
+    <div class="tiny">${done} dari ${ACHS.length} pencapaian selesai</div><div class="achList">` + ACHS.map((a) => {
+    const v = Math.min(a.v(), a.goal), ok = v >= a.goal, f = a.f || ((n) => n);
+    return `<div class="ach${ok ? ' ok' : ''}"><span class="medal">${ok ? '★' : '☆'}</span><div><b>${a.n}</b><small>${a.d}</small><span class="bar"><i style="width:${v / a.goal * 100}%"></i></span></div><em>${a.f ? Math.round(v / a.goal * 100) + '%' : `${f(v)}/${f(a.goal)}`}</em></div>`;
+  }).join('') + '</div>';
 }
-$('#crTabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { careerTab = b.dataset.tab; renderCareer(); }));
 $('#lbCareer').addEventListener('click', () => { openPanel('career'); renderCareer(); });
 
-// ---------- mode picker ----------
-function syncModeUI() {
-  document.querySelectorAll('#lbMode button').forEach((b) => b.classList.toggle('active', b.dataset.mode === MODE.id));
-  $('#lbModeTxt').textContent = MODE.txt;
-  if (typeof refreshLobbyUI === 'function' && state === 'lobby') refreshLobbyUI();
-}
-document.querySelectorAll('#lbMode button').forEach((b) => b.addEventListener('click', () => { MODE = MODES[b.dataset.mode]; profile.mode = MODE.id; saveProfile(); syncModeUI(); }));
-syncModeUI();
-addEventListener('keydown', (e) => { if (e.code === 'Escape') for (const id of ['locker', 'arsenal', 'career', 'feedback', 'savePanel', 'privacy']) closePanel(id); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape') for (const id of ['arsenal', 'career', 'feedback', 'savePanel', 'privacy']) closePanel(id); });
