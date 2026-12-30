@@ -21,6 +21,7 @@ Kamu baru tiba di sebuah pulau berkota dengan Rp 500.000 di dompet. Buat KTP, ca
 - **Mobil:** Kancil, Satria RS, Nusa X7, Lintas X, Rimba Sport, Badak 4x4, dan Angkut 300. Bentuknya terinspirasi gaya desain Mitsubishi, dengan nama sendiri dan tanpa logo merek.
 - **Kota hidup:** mobil dan pejalan kaki yang menepi, kabur, atau berhenti; GPS dengan rute jalan; HP untuk status, peta, pekerjaan, dan memanggil mobil.
 - **Polisi:** 1 sampai 5 bintang. Mereka menangkap di bintang rendah dan menembak di bintang tinggi. Bintang hilang kalau kamu tidak terlihat.
+- **Bot pemain:** 8 bot di PC dan 6 di HP. Mereka bekerja, makan, membeli mobil dan rumah, mengobrol di chat, dan bisa diajak ikut.
 - **Latihan menembak** tetap ada di lobby.
 
 ## Cara main
@@ -46,6 +47,7 @@ python3 -m http.server 8000
 | B | Ganti mode tembak (otomatis / tunggal) |
 | F | Aksi (masuk toko, bicara, kerja) / naik-turun mobil / zipline |
 | P | HP |
+| T | Chat |
 | E | Klakson (saat menyetir) |
 | 1 / 2 / 3, scroll | Ganti senjata |
 | X | Simpan senjata (tangan kosong) |
@@ -128,6 +130,7 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/police.js`: bintang buronan dan polisi
 - `js/places.js`: toko, SPBU, rumah, dan penandanya
 - `js/jobs.js`: lima pekerjaan
+- `js/players.js`: bot pemain, chat, dan teman yang ikut
 - `js/roleplay.js`: uang, kebutuhan, cerita, dialog, HP, jam, simpanan
 - `js/fx.js`: peluru, efek, suara
 - `js/hud.js`: HUD, peta, tas

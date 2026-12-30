@@ -22,7 +22,7 @@ function crowdHears(src, reach) {
   if (src === player) { LAW.shotT = gameTime; if (reach > 20 && witness(player.x, player.y, null, 70)) crime(0.5, 'Menembak di tempat umum', 2.5); }
 }
 function npcHurt(t, src, amount) {
-  if (!t.npc) return;
+  if (!t.npc) return; if (t.npc === 'bot') botHurt(t, src);
   if (t.npc === 'ped') fleeFrom(t, src.x, src.y, 10); else if (t.npc === 'driver' && t.ai) t.ai.scare = 8;
   if (src !== player || t.npc === 'thief') return;
   if (t.npc === 'cop') crime(1.2, 'Menyerang polisi', 4); else crime(player.vehicle ? 0.7 : 0.5, player.vehicle ? 'Menabrak orang' : 'Menyerang warga', 1.5);
@@ -32,6 +32,7 @@ function rpKilled(t, src) {
   if (t.isPlayer) { rpDeath(); return; }
   for (const e of entities) if (e.npc === 'ped' && e.alive && d2(e.x, e.y, t.x, t.y) < 30 * 30) fleeFrom(e, t.x, t.y, 9);
   if (src === player && t.npc !== 'thief') crime(t.npc === 'cop' ? 1.5 : 1.1, t.npc === 'cop' ? 'Melumpuhkan polisi' : 'Mencelakai warga', 0.1);
+  if (t.npc === 'bot') botKilled(t, src);
   if (typeof jobKilled === 'function') jobKilled(t);
 }
 function rpCrash(c, impact, o) {
@@ -123,7 +124,8 @@ function updateCop(e, dt) {
   if (e.spd < 0.4 && Math.hypot(mx, my) > 0.5) { a.sk = (a.sk || 0) + dt; if (a.sk > 0.7) { jump(e); a.sk = 0; } } else a.sk = 0;
 }
 function updateNpc(e, dt) {
-  if (e.vehicle) { if (e.vehicle.driver !== e) e.vehicle = null; return; }
+  if (e.vehicle) { if (e.vehicle.driver !== e && !e.ride) e.vehicle = null; return; }
+  if (e.npc === 'bot') { updateBot(e, dt); return; }
   if (e.npc === 'cop') updateCop(e, dt); else if (e.npc === 'ped') updatePed(e, dt); else if (e.npc === 'thief') updateThief(e, dt); else move(e, 0, 0, dt);
 }
 // ---------- siren: one sound, as loud as the nearest police car ----------

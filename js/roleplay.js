@@ -9,6 +9,7 @@ function saveRp() {
   if (RP && player) {
     const c = player.vehicle; rp.hp = Math.max(1, Math.round(player.hp)); if (player.alive && !player.seat && !player.zip) rp.pos = c ? { x: c.x, y: c.y, a: c.angle } : { x: player.x, y: player.y, a: player.angle };
     rp.guns = { w: player.weapons, a: player.ammo, h: player.heals, n: player.nades, s: player.scope, v: [player.vest, player.vestDur], hl: [player.helmet, player.helmetDur], slot: player.slot };
+    for (const b of bots) { const p = botPos(b); b.B.x = Math.round(p.x); b.B.y = Math.round(p.y); }
     for (const o of cars) if (o.own) Object.assign(o.own, { x: o.x, y: o.y, angle: o.angle, fuel: o.fuel, hp: o.hp, out: true });
   }
   store.set('zt_rp', rp);
@@ -35,6 +36,7 @@ function freeInput() { touch.move = touch.look = null; touch.fire = touch.gas = 
 function chooseOpt(i) { const q = dlg.opts[i]; if (!q || q.off) return; closeDialog(true); if (q.fn) q.fn(); if (!panelOpen()) requestLock(); }
 function closeDialog(quiet) { dlg.open = false; $('#rpDlg').classList.add('hidden'); if (!quiet) requestLock(); }
 function rpKey(e) {
+  if (e.target && e.target.tagName === 'INPUT' && e.code !== 'Escape') { keys[e.code] = false; return; }   // typing a chat message
   if (e.code === 'Escape' || (e.code === 'KeyF' && dlg.open)) { if (dlg.open) { if (dlg.opts.some((q) => q.close)) closeDialog(); } else if (phoneOpen) togglePhone(false); else closeLook(false); e.preventDefault(); return; }
   if (e.code === 'KeyP' && phoneOpen) togglePhone(false);
   if (dlg.open && /^Digit[1-9]$/.test(e.code)) chooseOpt(+e.code[5] - 1);
@@ -58,7 +60,9 @@ function rpAction() {
   if (!player.alive) return null; if (RP.rob) return null; const j = jobAction(); if (j) return j;
   const p = placeHere(); if (p) return { label: p.type === 'rumah' || p.type === 'kos' ? (rp.homes.includes(p.id) ? 'Masuk rumah' : p.label) : p.label || p.name, fn: () => openPlace(p) };
   let e = null, bd = 2.1 * 2.1; for (const o of entities) if ((o.npc === 'ped' || (o.npc === 'cop' && !stars())) && o.alive && !o.vehicle && !(o.ai && o.ai.flee > 0) && !o.job) { const d = d2(o.x, o.y, player.x, player.y); if (d < bd && Math.abs(gH(o) - gH(player)) < 1.5) { bd = d; e = o; } }
-  const c = nearestCar(player, 2.2, true); if (e && !(c && carDist(player, c) < 0.8)) return curWeapon(player) && e.npc === 'ped' ? { label: 'Rampok ' + e.name, fn: () => mugNpc(e) } : { label: 'Bicara dengan ' + e.name, fn: () => talkTo(e) };
+  for (const b of bots) { const o = b.ent; if (!o || !o.alive || o.vehicle) continue; const d = d2(o.x, o.y, player.x, player.y); if (d < bd) { bd = d; e = o; } }
+  const c = nearestCar(player, 2.2, true); if (e && e.bot && !(c && carDist(player, c) < 0.8)) return { label: 'Bicara dengan ' + e.name, fn: () => talkBot(e.bot) };
+  if (e && !(c && carDist(player, c) < 0.8)) return curWeapon(player) && e.npc === 'ped' ? { label: 'Rampok ' + e.name, fn: () => mugNpc(e) } : { label: 'Bicara dengan ' + e.name, fn: () => talkTo(e) };
   return null;
 }
 function rpCarAction() { const c = player.vehicle; if (!c || Math.abs(c.speed) > 1.5) return null; const p = placeHere(); return p ? { label: p.type === 'spbu' ? 'Isi bensin' : p.name, fn: () => openPlace(p) } : null; }
@@ -133,7 +137,8 @@ function renderPhone() {
   if (phoneTab === 'gps') h = '<div class="phGrid">' + Object.entries(PLACE_T).filter(([k]) => places.some((p) => p.type === k)).map(([k, P]) => { const p = nearestPlace(k, player.x, player.y); return `<button data-go="${k}">${P.ico}<b>${P.name}</b><small>${Math.round(Math.hypot(p.x - player.x, p.y - player.y))} m</small></button>`; }).join('') + `</div>${gps.goal && !job ? '<button data-do="nogps">Hapus rute</button>' : ''}`;
   if (phoneTab === 'kerja') h = (job ? `<div class="phCard"><b>Sedang bekerja: ${JOBS[job.id].name}</b><small>${job.label || ''}</small></div><button data-do="stop">Berhenti bekerja</button>` : '') + Object.entries(JOBS).map(([k, J]) => `<button class="phRow" data-go="${J.place}"><span>${J.ico}</span><div><b>${J.name}</b><small>${J.txt}</small></div></button>`).join('');
   if (phoneTab === 'mobil') h = rp.cars.length ? rp.cars.map((o, i) => `<button class="phRow" data-car="${i}"${o.wreck ? ' disabled' : ''}><img alt="" src="${carThumb(o.kind, o.color)}"><div><b>${CAR_KINDS[o.kind].name}</b><small>${o.wreck ? 'Hancur. Klaim asuransi di bengkel.' : `Panggil ke sini · ${rupiah(50)}`}</small></div></button>`).join('') : '<div class="phCard"><b>Belum punya mobil</b><small>Beli di Dealer Mobil. Mobil pertama mulai ' + rupiah(CAR_KINDS.kei.price) + '.</small></div><button data-go="dealer">Tunjukkan dealer</button>';
-  $('#phBody').innerHTML = h; $('#phClock').textContent = clockTxt(); document.querySelectorAll('#phTabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === phoneTab));
+  if (phoneTab === 'chat') h = chatHtml(); if (phoneTab === 'pemain') h = playersHtml();
+  $('#phBody').innerHTML = h; if (phoneTab === 'chat') wireChat(); if (phoneTab === 'pemain') wirePlayers(); $('#phClock').textContent = clockTxt(); document.querySelectorAll('#phTabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === phoneTab));
   $('#phBody').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { togglePhone(false); if (job) endJob(); goPlace(b.dataset.go); }));
   $('#phBody').querySelectorAll('[data-car]').forEach((b) => b.addEventListener('click', () => { const o = rp.cars[+b.dataset.car]; togglePhone(false); if (cars.some((c) => c.own === o && c === player.vehicle)) return; if (stars()) { toast('Pengantar tidak mau datang saat kamu buron', 'bad'); return; } if (rp.cash + rp.bank >= 50) { if (deliver(o, player)) { spend(50); toast('Mobilmu sudah diantar. Lihat GPS.', 'good'); } } else toast('Uangmu tidak cukup', 'bad'); }));
   $('#phBody').querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.do === 'stop') endJob(); else clearGps(); renderPhone(); }));
@@ -145,7 +150,7 @@ $('#phClose').addEventListener('click', () => togglePhone(false));
 function rpMayEnter(c) { return !(c.role === 'police' && !c.job && c.siren && c.driver && stars() < 1); }
 function rpEntered(c) {
   if (!opts.drvSeen) { opts.drvSeen = 1; saveOpts(); toast(isTouch ? 'GAS untuk jalan, panah kiri dan kanan untuk belok' : 'W gas · S rem · A/D belok · Spasi rem tangan · E klakson · F turun'); }
-  c.siren = c.job ? c.siren : false; if (c.own || c.job) return; if (c.taken) return; c.taken = true; c.keep = true; c.traffic = false; const r = cars.filter((o) => o.taken && o !== c); if (r.length > 1) { r[0].keep = false; r[0].traffic = true; r[0].taken = false; }
+  c.siren = c.job ? c.siren : false; if (c.own || c.job) return; if (c.bot) botCarTaken(c); if (c.taken) return; c.taken = true; c.keep = true; c.traffic = false; const r = cars.filter((o) => o.taken && o !== c); if (r.length > 1) { r[0].keep = false; r[0].traffic = true; r[0].taken = false; }
   if (c.role === 'police') crime(2, 'Mencuri mobil polisi', 1); else if (witness(c.x, c.y, null, 38)) crime(1, 'Mencuri mobil', 1); else toast('Mobil ini bukan milikmu. Jangan sampai ketahuan.');
 }
 
@@ -157,7 +162,7 @@ function rpDeath() {
   curtain('KAMU PINGSAN', `Dirawat di rumah sakit. Biaya ${rupiah(fee)}.`, () => { spend(fee, true); const p = nearestPlace('rs', player.x, player.y); revive(p); resetLaw(); });
 }
 function revive(p) { clearPeople(); Object.assign(player, { alive: true, hp: 75, posture: 'stand', deadT: 0, vehicle: null, seat: null, zip: null, stamina: 100, reloadT: 0, healT: 0, safeT: gameTime + 6 }); player.mesh.visible = true; player.mesh.userData.dead = 0; rp.food = Math.max(rp.food, 40); rp.water = Math.max(rp.water, 40); placePlayer(p); saveRp(); if (!gps.goal) storyGps(); }
-function clearPeople() { for (const e of entities.slice()) if (e.npc && !e.job && !e.vehicle) freeNpc(e); for (const c of cars.slice()) if (c.role === 'police' && c !== player.vehicle && !c.job) removeCar(c); }
+function clearPeople() { for (const b of bots) if (b.follow) endFollow(b); for (const e of entities.slice()) if (e.npc && !e.job && !e.vehicle) freeNpc(e); for (const c of cars.slice()) if (c.role === 'police' && c !== player.vehicle && !c.job) removeCar(c); }
 function rpBusted(self) {
   if (RP.busting) return; RP.busting = true; const s = Math.max(1, stars()), fine = Math.round(Math.min((rp.cash + rp.bank) * 0.5, s * (self ? 150 : 350))); rp.stats.busted++; endJob(true); RP.rob = null; if (player.vehicle) { player.vehicle.speed = 0; exitVehicle(player, true); } player.safeT = gameTime + 8;
   curtain('DITANGKAP', `Denda ${rupiah(fine)}${player.weapons.some(Boolean) && !self ? ', senjatamu disita' : ''}.`, () => { spend(fine, true); if (!self) { player.weapons = [null, null, null]; player.slot = -1; } revive(nearestPlace('polisi', player.x, player.y)); player.hp = Math.max(player.hp, 80); resetLaw(); RP.busting = false; });
@@ -191,14 +196,14 @@ function startCity(fresh) {
   spawnPlayer(name, s.x, s.y); player.angle = s.a || 0; player.hp = Math.max(30, rp.hp);
   if (rp.guns) { const G = rp.guns; player.weapons = G.w || player.weapons; Object.assign(player.ammo, G.a); Object.assign(player.heals, G.h); Object.assign(player.nades, G.n); player.scope = G.s || 0; [player.vest, player.vestDur] = G.v || [0, 0]; [player.helmet, player.helmetDur] = G.hl || [0, 0]; }
   player.slot = -1; for (const o of rp.cars) if (!o.wreck && o.out && o.x !== undefined) { const c = spawnOwn(o, o.x, o.y, o.angle); for (const q of cars.slice()) if (q !== c && d2(q.x, q.y, c.x, c.y) < 25) removeCar(q); }
-  sky.t = 0; sky.rain = sky.rainTo = 0; sky.rainT = rand(240, 500); beginPlay(); updateCamera(0.016); viewFr.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  startPlayers(); sky.t = 0; sky.rain = sky.rainTo = 0; sky.rainT = rand(240, 500); beginPlay(); updateCamera(0.016); viewFr.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   updateWorldCull(true); for (let k = 0; k < 40; k++) { CITY.t = 0; updateCity(0.01); } updateSky(0.01); storyGps(); warmShaders();
   if (!rp.seen) { rp.seen = true; dialog({ ico: '👋', title: `Selamat datang, ${name}`, sub: 'Hari pertamamu di kota ini', text: 'Kamu baru turun dari kapal dengan sedikit uang di dompet. Buat KTP, cari kerja, beli mobil, lalu cari rumah. Ikuti garis ungu di peta. Patuhi aturan, atau polisi akan mengejarmu.', opts: [], close: 'Mulai hidup baru' }); }
   saveRp();
 }
-function leaveCity() { saveRp(); endJob(true); resetLaw(); if (dlg.open) closeDialog(true); if (phoneOpen) { phoneOpen = false; $('#phone').classList.add('hidden'); } if (lookEd.open) closeLook(false); RP = null; stopEngine(); clearGps(); headL.intensity = 0; if (siren) siren.gain.value = 0; for (const e of entities.slice()) if (e.npc) freeNpc(e); enterLobby(); }
+function leaveCity() { saveRp(); stopPlayers(); endJob(true); resetLaw(); if (dlg.open) closeDialog(true); if (phoneOpen) { phoneOpen = false; $('#phone').classList.add('hidden'); } if (lookEd.open) closeLook(false); RP = null; stopEngine(); clearGps(); headL.intensity = 0; if (siren) siren.gain.value = 0; for (const e of entities.slice()) if (e.npc) freeNpc(e); enterLobby(); }
 function updateRp(dt) {
-  const p = player; updateSky(dt); updateCity(dt); updateLaw(dt); updateJob(dt); updateGps(dt); rp.stats.time += dt;
+  const p = player; updateSky(dt); updateCity(dt); updateLaw(dt); updateJob(dt); updatePlayers(dt); updateGps(dt); rp.stats.time += dt;
   if (p.vehicle) { rp.stats.drive += Math.abs(p.vehicle.speed) * dt; if (p.vehicle.fuel <= 0 && !(RP.fuelT > gameTime)) { RP.fuelT = gameTime + 12; toast('Bensin habis! Panggil mobil lain atau jalan kaki ke SPBU.', 'bad'); } else if (p.vehicle.fuel < 5 && p.vehicle.fuel > 0 && !p.vehicle.lowW) { p.vehicle.lowW = true; toast('Bensin hampir habis. Cari SPBU.', 'bad'); } }
   for (const c of cars) if (c.own && c.wreck && !c.own.wreck) { c.own.wreck = true; c.own.out = false; toast('Mobilmu hancur. Klaim asuransi di bengkel.', 'bad'); c.keep = false; }
   if (p.alive) { const run = p.sprinting ? 1.7 : 1; rp.food = Math.max(0, rp.food - dt * 0.05 * run); rp.water = Math.max(0, rp.water - dt * 0.068 * run); if (rp.food <= 0 || rp.water <= 0) { if (p.hp > 15) p.hp -= dt * 0.6; if (!(RP.hungT > gameTime)) { RP.hungT = gameTime + 45; toast(rp.food <= 0 ? 'Kamu kelaparan. Cari warung.' : 'Kamu kehausan. Cari minum.', 'bad'); } } else if (p.hp < 60 && rp.food > 50 && rp.water > 50) p.hp += dt * 0.4; if (p.sprinting && rp.water < 15) p.stamina = Math.max(0, p.stamina - dt * 8); }
@@ -229,6 +234,7 @@ $('#leOk').addEventListener('click', () => closeLook(true)); $('#leNo').addEvent
 // ---------- HUD ----------
 function rpPrompt() { if (!player.alive || rpBusy() || player.seat || player.zip) return null; return player.vehicle ? rpCarAction() : rpAction(); }
 function drawRpHud(small, m) {
+  drawBotTags();
   ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(8,12,18,0.5)'; roundRect(10, 10, 176, 70, 8); ctx.fill();
   ctx.fillStyle = '#7be08f'; ctx.font = font(17, true); ctx.fillText(rupiah(rp.cash), 20, 25); ctx.font = font(11); ctx.fillStyle = '#b9c4d0'; ctx.fillText(`Bank ${rupiah(rp.bank)}`, 20, 42);
   ctx.textAlign = 'right'; ctx.fillStyle = '#fff'; ctx.font = font(12, true); ctx.fillText(clockTxt(), 177, 42); ctx.textAlign = 'left';
@@ -246,6 +252,7 @@ function drawRpMap(ox, oy, s, full, rx, ry, rw) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const st = STORY[rp.story];
   for (const p of places) { if ((p.type === 'rumah' || p.type === 'atm') && !rp.homes.includes(p.id) && !(full && s > 0.4)) continue; const x = ox + p.x * s, y = oy + p.y * s; if (!inV(x, y, 6)) continue; const r = full ? 8 : 8; ctx.fillStyle = rp.homes.includes(p.id) ? '#2f9e4a' : 'rgba(14,20,28,0.85)'; circle(x, y, r); ctx.fill(); ctx.font = font(r * 1.25); ctx.fillStyle = '#fff'; ctx.fillText(p.ico, x, y + 0.5); }
   for (const c of cars) if (c.own && !c.wreck && c !== player.vehicle) { const x = ox + c.x * s, y = oy + c.y * s; if (inV(x, y, 4)) { ctx.fillStyle = '#4fd0ff'; circle(x, y, 4.5); ctx.fill(); ctx.strokeStyle = '#05202c'; ctx.lineWidth = 1.5; ctx.stroke(); } }
+  drawBotDots(ox, oy, s, full, inV);
   if (stars()) for (const e of entities) if (e.npc === 'cop' && e.alive) { const x = ox + e.x * s, y = oy + e.y * s; if (inV(x, y, 3)) { ctx.fillStyle = Math.floor(performance.now() / 250) % 2 ? '#ff4a3a' : '#4a8aff'; circle(x, y, 4); ctx.fill(); } }
   const g = gps.goal; if (g) { let x = ox + g.x * s, y = oy + g.y * s; const c0 = rx + rw / 2, c1 = ry + rw / 2; if (!inV(x, y, 8)) { const dx = x - c0, dy = y - c1, k = (rw / 2 - 9) / Math.max(Math.abs(dx), Math.abs(dy)); x = c0 + dx * k; y = c1 + dy * k; } ctx.fillStyle = '#c77dff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 6, y); ctx.closePath(); ctx.fill(); ctx.stroke(); }
 }

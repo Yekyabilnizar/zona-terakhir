@@ -66,7 +66,7 @@ function exitVehicle(e, force) {
   const c = e.vehicle;
   if (!c) return;
   if (!force && Math.abs(c.speed) > 9) return;
-  c.driver = null; e.vehicle = null; e.posture = 'stand';
+  if (c.driver === e) c.driver = null; e.vehicle = null; e.posture = 'stand';   // a passenger leaves the driver in place
   const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
   const sides = [[-fy, fx], [fy, -fx], [-fx, -fy], [fx, fy]];   // the driver sits on the right
   // step out on the car's own level (a flyover deck stays a deck, the road underneath stays the road)

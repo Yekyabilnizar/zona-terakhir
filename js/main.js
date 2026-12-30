@@ -252,6 +252,7 @@ function update(dt) {
     updateEntity(e, dt);
   }
   updateCars(dt);
+  if (RP) seatBots();
   updateEngine(dt);
   updateBullets(dt);
   updateNades(dt);
@@ -422,6 +423,7 @@ addEventListener('keydown', (e) => {
     case 'Tab': toggleBag(); break;
     case 'KeyV': fppView = !fppView; break;
     case 'KeyP': if (RP) togglePhone(); break;
+    case 'KeyT': if (RP) { phoneTab = 'chat'; togglePhone(true); e.preventDefault(); } break;
     case 'KeyE': if (player.vehicle) honk(); break;
     case 'KeyN': muted = !muted; if (muted) stopEngine(); break;
   }

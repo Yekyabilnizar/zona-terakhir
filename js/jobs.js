@@ -19,7 +19,7 @@ function walkSpot(lo, hi, from) {
 function doorSpot(lo, hi) { for (let k = 0; k < 300; k++) { const b = pick(buildings); if (b.tower || b.station) continue; const d = Math.hypot(b.x - player.x, b.y - player.y); if (d < lo || d > hi) continue; const f = frontOf(b); if (f && !places.some((p) => d2(p.x, p.y, f.x, f.y) < 36)) return f; } return walkSpot(lo, hi); }
 const holdNpc = (kind, x, y, look) => { const e = makeNpc(kind, x, y, look); e.job = true; e.ai = { hold: { face: player }, path: [], t: 0 }; return e; };
 function releaseNpc(e) { if (!e || e.gone || !entities.includes(e)) return; e.job = null; e.npc = 'ped'; e.posture = e.alive ? 'stand' : 'dead'; const q = nearestNode(e.x, e.y, gH(e)); e.ai = { path: [], cur: q, prev: null, hx: q.dx, hy: q.dy, sd: 1, spd: 0.3, cd: 0, t: 0, idle: 0.5, flee: 0 }; }
-function jobPay(n, txt) { n = Math.round(n / 5) * 5; earn(n, txt); rp.stats.jobs++; rp.stats.earned += n; }
+function jobPay(n, txt) { const F = followers(); if (F.length) { n *= 1.2; txt += ', bonus kerja bareng'; for (const b of F) { b.B.cash += n * 0.3; b.B.rel = Math.min(100, b.B.rel + 5); } } n = Math.round(n / 5) * 5; earn(n, txt); rp.stats.jobs++; rp.stats.earned += n; }
 function startJob(id) {
   endJob(true); const J = JOBS[id], p = nearestPlace(J.place, player.x, player.y); job = { id, n: 0, stage: 'car', prog: 0, dmg: 0, home: p };
   if (J.car) {

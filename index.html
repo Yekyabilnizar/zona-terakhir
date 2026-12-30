@@ -95,12 +95,13 @@
 </div>
 
 <div id="toasts"></div>
+<div id="chatBox"></div>
 <div id="curtain" class="hidden"><b id="cuT"></b><span id="cuS"></span></div>
 <div id="rpDlg" class="hidden"></div>
 <div id="phone" class="hidden">
   <div class="phTop"><span id="phClock">07.30</span><b>HP</b><button id="phClose" aria-label="Tutup HP">✕</button></div>
   <div id="phBody"></div>
-  <div id="phTabs"><button data-t="diri">👤<small>Diri</small></button><button data-t="gps">🧭<small>GPS</small></button><button data-t="kerja">💼<small>Kerja</small></button><button data-t="mobil">🚗<small>Mobil</small></button></div>
+  <div id="phTabs"><button data-t="diri">👤<small>Diri</small></button><button data-t="gps">🧭<small>GPS</small></button><button data-t="kerja">💼<small>Kerja</small></button><button data-t="mobil">🚗<small>Mobil</small></button><button data-t="pemain">👥<small>Pemain</small></button><button data-t="chat">💬<small>Chat</small></button></div>
 </div>
 <div id="lookEd" class="hidden">
   <h2 id="leTitle">Penampilan</h2>
@@ -130,7 +131,7 @@
       <div><b>3. Jaga diri</b>Makan dan minum di warung, isi bensin di SPBU, berobat di rumah sakit, dan simpan uang di bank.</div>
       <div><b>4. Awas polisi</b>Mencuri mobil, menabrak orang, atau menembak memberi bintang. Menjauh dan jangan terlihat supaya bintangnya hilang.</div>
     </div>
-    <div class="tutKeys pcOnly"><b>Laptop:</b> WASD gerak · Shift lari · Mouse lihat · F aksi/naik mobil · P HP · M peta (klik untuk GPS) · E klakson · Spasi lompat/rem tangan · Klik kiri pukul/tembak · Klik kanan bidik · R isi peluru · 1 2 3 senjata, X simpan · Tab tas · C jongkok · V kamera · O jeda</div>
+    <div class="tutKeys pcOnly"><b>Laptop:</b> WASD gerak · Shift lari · Mouse lihat · F aksi/naik mobil · P HP · T chat · M peta (klik untuk GPS) · E klakson · Spasi lompat/rem tangan · Klik kiri pukul/tembak · Klik kanan bidik · R isi peluru · 1 2 3 senjata, X simpan · Tab tas · C jongkok · V kamera · O jeda</div>
     <div class="tutKeys touchOnly"><b>HP:</b> joystick kiri untuk gerak, geser layar kanan untuk melihat, tombol kuning untuk aksi di depanmu, tombol HP di kanan atas. Ketuk peta kecil untuk membuka peta. Posisi tombol bisa diatur di Opsi.</div>
     <button id="tutClose" class="big">MENGERTI</button>
   </div>
@@ -270,6 +271,7 @@
 <script src="js/training.js"></script>
 <script src="js/guide.js"></script>
 <script src="js/jobs.js"></script>
+<script src="js/players.js"></script>
 <script src="js/roleplay.js"></script>
 <script src="js/save.js"></script>
 <script src="js/pwa.js"></script>
