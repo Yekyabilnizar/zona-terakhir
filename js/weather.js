@@ -33,7 +33,7 @@ function applySky(W0) {
   for (const c of clouds) c.material.color.setScalar(W0.cloud);
   // lit windows after sunset
   MAT.glass.emissive.set(0xffc878); MAT.glass.emissiveIntensity = W0.glow * 0.55;
-  MAT.tower.emissive.set(0xffe2b0); MAT.tower.emissiveMap = TEX.tower; MAT.tower.emissiveIntensity = W0.glow * 0.5;
+  MAT.tower.emissive.set(0xffe2b0); MAT.tower.emissiveMap = TEX.tower; MAT.tower.emissiveIntensity = W0.glow * 0.5; apartmentGlow(W0.glow);
   // reflections follow the light outside (they show the day sky); the list of shiny materials is refreshed now and then
   if (!wxMats || performance.now() - wxMatT > 4000) { wxMatT = performance.now(); wxMats = new Set(); scene.traverse((o) => { for (const m of o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []) if (m.envMap) wxMats.add(m); }); }
   for (const m of wxMats) { if (m.userData.env0 === undefined) m.userData.env0 = m.envMapIntensity; m.envMapIntensity = m.userData.env0 * W0.env; }

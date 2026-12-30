@@ -163,7 +163,8 @@ function updatePed(e, dt) {
 }
 
 // ---------- traffic ----------
-const lanePt = (q, hx, hy) => { const f = q.dx * hx + q.dy * hy >= 0 ? 1 : -1, off = Math.max(2.1, q.r.w * 0.25); return { x: q.x + q.dy * f * off, y: q.y - q.dx * f * off, q }; };
+// wide roads have two lanes each way: `fast` cars take the inner one
+const lanePt = (q, hx, hy, fast) => { const f = q.dx * hx + q.dy * hy >= 0 ? 1 : -1, off = q.r.w >= 13 ? q.r.w * (fast ? 0.13 : 0.355) : Math.max(2.1, q.r.w * 0.25); return { x: q.x + q.dy * f * off, y: q.y - q.dx * f * off, q }; };
 const nodeRoomy = (x, y, r) => !cars.some((c) => d2(c.x, c.y, x, y) < r * r);
 function newCar(x, y, angle, kind, color, role) {
   const K = CAR_KINDS[kind], c = { x, y, angle, tp: 0, tr: 0, slip: 0, speed: 0, vx: 0, vy: 0, roll: 0, pitchA: 0, steer: 0, hp: K.hp, maxHp: K.hp, driver: null, kind, role: role || null, color, wreck: false, burnT: 0, lastHit: null, wheelRot: 0, fuel: K.tank * rand(0.45, 0.9) };
@@ -173,7 +174,7 @@ function removeCar(c) {
   const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); if (c.driver && c.driver !== player) freeNpc(c.driver);
   scene.remove(c.mesh); c.mesh.userData.paint.dispose(); c.mesh.userData.tail.dispose(); c.gone = true;
 }
-function driveStart(c, e, q, f) { e.ai = { path: [], i: 0, cur: q, prev: null, hx: q.dx * f, hy: q.dy * f, cd: 3, cruise: rand(8.5, 12.5), t: Math.random() * 0.2, gap: 99, stuck: 0, back: 0, backs: 0 }; c.driver = e; e.vehicle = c; e.posture = 'sit'; }
+function driveStart(c, e, q, f) { e.ai = { path: [], i: 0, cur: q, prev: null, hx: q.dx * f, hy: q.dy * f, cd: 3, fast: Math.random() < 0.4, cruise: rand(9, 13), t: Math.random() * 0.2, gap: 99, stuck: 0, back: 0, backs: 0 }; c.driver = e; e.vehicle = c; e.posture = 'sit'; }
 function spawnTraffic(kind, role, far) {
   const lo = far || 75, near = nodesNear(player.x, player.y, 190).filter((q) => !q.off && !q.dead && d2(q.x, q.y, player.x, player.y) > lo * lo); if (!near.length) return null;
   const q = pick(near), f = Math.random() < 0.5 ? 1 : -1, p = lanePt(q, q.dx * f, q.dy * f);
@@ -184,12 +185,12 @@ function spawnTraffic(kind, role, far) {
 }
 function extendPath(a) {
   while (a.path.length - a.i < 7) {
-    if (a.route) { const q = a.route[a.ri++]; if (!q) { a.route = null; a.arrived = true; return; } const l = Math.hypot(q.x - a.cur.x, q.y - a.cur.y); if (l > 0.5) { a.hx = (q.x - a.cur.x) / l; a.hy = (q.y - a.cur.y) / l; } a.prev = a.cur; a.cur = q; a.path.push(lanePt(q, a.hx, a.hy)); continue; }
+    if (a.route) { const q = a.route[a.ri++]; if (!q) { a.route = null; a.arrived = true; return; } const l = Math.hypot(q.x - a.cur.x, q.y - a.cur.y); if (l > 0.5) { a.hx = (q.x - a.cur.x) / l; a.hy = (q.y - a.cur.y) / l; } a.prev = a.cur; a.cur = q; a.path.push(lanePt(q, a.hx, a.hy, a.fast)); continue; }
     const n = nextNode(a.cur, a.prev, a.hx, a.hy, true, a.cd); if (!n) return; const q = n.q, l = Math.hypot(q.x - a.cur.x, q.y - a.cur.y) || 1;
     a.hx = (q.x - a.cur.x) / l; a.hy = (q.y - a.cur.y) / l; a.cd = n.hop ? 6 : a.cd - 1; a.prev = a.cur; a.cur = q;
     // after a turn the lane follows the new road, not the short link between the two
-    if (n.hop) { const f = q.dx * a.hx + q.dy * a.hy >= 0 ? 1 : -1; if (Math.abs(q.dx * a.hx + q.dy * a.hy) < 0.75) { const o = nextNode(q, a.prev, a.hx, a.hy, true, 9); if (o) { const m = Math.hypot(o.q.x - q.x, o.q.y - q.y) || 1; a.hx = (o.q.x - q.x) / m; a.hy = (o.q.y - q.y) / m; a.prev = q; a.cur = o.q; } } a.path.push(lanePt(a.cur, a.hx, a.hy)); continue; }
-    a.path.push(lanePt(q, a.hx, a.hy));
+    if (n.hop) { const f = q.dx * a.hx + q.dy * a.hy >= 0 ? 1 : -1; if (Math.abs(q.dx * a.hx + q.dy * a.hy) < 0.75) { const o = nextNode(q, a.prev, a.hx, a.hy, true, 9); if (o) { const m = Math.hypot(o.q.x - q.x, o.q.y - q.y) || 1; a.hx = (o.q.x - q.x) / m; a.hy = (o.q.y - q.y) / m; a.prev = q; a.cur = o.q; } } a.path.push(lanePt(a.cur, a.hx, a.hy, a.fast)); continue; }
+    a.path.push(lanePt(q, a.hx, a.hy, a.fast));
   }
   if (a.i > 24) { a.path.splice(0, a.i - 4); a.i = 4; }
 }

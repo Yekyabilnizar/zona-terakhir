@@ -219,15 +219,15 @@ function buildRoadSet() {
     const a = i / 24 * Math.PI * 2, r = coastR(a) - 34 + Math.sin(a * 5 + ph2) * 5 + Math.sin(a * 3 + ph1) * 7;
     ring.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r });
   }
-  roads.push(finishPath({ pts: splinePts(ring, true, 4), w: 10, closed: true, ring: true }));
+  roads.push(finishPath({ pts: splinePts(ring, true, 4), w: 14, closed: true, ring: true }));
   // inner ring: a smooth circular boulevard around the central district
   const inner = [], pi = rand(0, 6.3);
   for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2, r = CITY_R + Math.sin(a * 3 + pi) * 3; inner.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r }); }
-  roads.push(finishPath({ pts: splinePts(inner, true, 3), w: 8, closed: true, inner: true }));
+  roads.push(finishPath({ pts: splinePts(inner, true, 3), w: 14, closed: true, inner: true }));
   // outer boulevard: the edge of the city, joined to the inner one by four short streets
   const mid = [], pm = rand(0, 6.3);
   for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, r = CITY_R2 + Math.sin(a * 3 + pm) * 9; mid.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r }); }
-  roads.push(finishPath({ pts: splinePts(mid, true, 4), w: 10, closed: true, inner: true }));
+  roads.push(finishPath({ pts: splinePts(mid, true, 4), w: 16, closed: true, inner: true }));
   // six curving avenues from the outer boulevard to the coast road
   const snap = (road, p) => { let best = null, bd = 1e9; for (const q of road.pts) { const d = d2(q.x, q.y, p.x, p.y); if (d < bd) { bd = d; best = q; } } return { x: best.x, y: best.y }; };
   const a0 = rand(0, Math.PI / 2);
@@ -235,7 +235,19 @@ function buildRoadSet() {
     const a = a0 + (k + 0.5) * Math.PI / 2, ctrl = [];
     for (let j = 0; j <= 3; j++) { const ang = a + Math.sin(j / 3 * Math.PI) * 0.1, r = lerp(CITY_R, CITY_R2, j / 3); ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r }); }
     ctrl[0] = snap(roads[1], ctrl[0]); ctrl[3] = snap(roads[2], ctrl[3]);
-    roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 9, closed: false, street: true }));
+    roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 14, closed: false, street: true }));
+  }
+  // four more streets between the boulevards, and a main street with two side streets through the middle of the city
+  for (let k = 0; k < 4; k++) {
+    const a = a0 + k * Math.PI / 2, ctrl = [];
+    for (let j = 0; j <= 3; j++) { const ang = a - Math.sin(j / 3 * Math.PI) * 0.08, r = lerp(CITY_R, CITY_R2, j / 3); ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r }); }
+    ctrl[0] = snap(roads[1], ctrl[0]); ctrl[3] = snap(roads[2], ctrl[3]);
+    roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 11, closed: false, street: true }));
+  }
+  {
+    const at = (r, a) => ({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r }), m = a0 + 0.35, main = [snap(roads[1], at(CITY_R, m)), at(CITY_R * 0.5, m + 0.12), at(CITY_R * 0.08, m + 1.6), at(CITY_R * 0.5, m + Math.PI + 0.12), snap(roads[1], at(CITY_R, m + Math.PI))];
+    const M = finishPath({ pts: splinePts(main, false, 4), w: 13, closed: false, street: true }); roads.push(M);
+    for (const [f, sd] of [[0.36, 1], [0.64, -1]]) { const p = pathAt(M, M.len * f), e = snap(roads[1], { x: p.x - p.dy * CITY_R * sd, y: p.y + p.dx * CITY_R * sd }); roads.push(finishPath({ pts: splinePts([{ x: p.x, y: p.y }, { x: (p.x + e.x) / 2, y: (p.y + e.y) / 2 }, e], false, 4), w: 11, closed: false, street: true })); }
   }
   for (let k = 0; k < 6; k++) {
     const a = a0 + k * Math.PI / 3 + rand(-0.12, 0.12), sw = rand(0.18, 0.3) * (Math.random() < 0.5 ? -1 : 1);
@@ -246,7 +258,7 @@ function buildRoadSet() {
       ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r });
     }
     ctrl[0] = snap(roads[2], ctrl[0]); ctrl[5] = snap(roads[0], ctrl[5]);
-    roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 9, closed: false }));
+    roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 14, closed: false }));
   }
   // toll road: one long, wide, sweeping highway across the island, outside the central district
   {
@@ -256,7 +268,7 @@ function buildRoadSet() {
       ctrl.push({ x: C + ex * t * 205 * MAPK + nx * bow, y: C + ey * t * 205 * MAPK + ny * bow });
     }
     ctrl[0] = snap(roads[0], ctrl[0]); ctrl[8] = snap(roads[0], ctrl[8]);
-    roads.push(finishPath({ pts: splinePts(ctrl, false, 5), w: 15, closed: false, tol: true }));
+    roads.push(finishPath({ pts: splinePts(ctrl, false, 5), w: 22, closed: false, tol: true }));
   }
   // a second toll road: a long beltway arc between the rail loop and the coast road, with two exit ramps
   {
@@ -267,13 +279,13 @@ function buildRoadSet() {
       ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r });
     }
     ctrl[0] = snap(roads[0], ctrl[0]); ctrl[11] = snap(roads[0], ctrl[11]);
-    const belt = finishPath({ pts: splinePts(ctrl, false, 5), w: 15, closed: false, tol: true });
+    const belt = finishPath({ pts: splinePts(ctrl, false, 5), w: 22, closed: false, tol: true });
     roads.push(belt);
     for (const f of [0.28, 0.72]) {
       const p = pathAt(belt, belt.len * f), outx = p.x - C, outy = p.y - C, ol = Math.hypot(outx, outy), ux = outx / ol, uy = outy / ol;
       const tgt = snap(roads[0], { x: p.x + ux * 60, y: p.y + uy * 60 });
       const mid = { x: (p.x + tgt.x) / 2 - p.dy * 14 * (f < 0.5 ? 1 : -1), y: (p.y + tgt.y) / 2 + p.dx * 14 * (f < 0.5 ? 1 : -1) };
-      roads.push(finishPath({ pts: splinePts([{ x: p.x, y: p.y }, mid, tgt], false, 4), w: 7, closed: false, ramp: true }));
+      roads.push(finishPath({ pts: splinePts([{ x: p.x, y: p.y }, mid, tgt], false, 4), w: 9, closed: false, ramp: true }));
     }
   }
   planOverpasses();
