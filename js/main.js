@@ -76,13 +76,7 @@ function updatePlayer(dt) {
 }
 
 // ---------- camera ----------
-function focusEntity() {
-  if (player.alive) return player;
-  if (spectate && spectate.alive) return spectate;
-  const alive = entities.filter((e) => e.alive);
-  spectate = alive.length ? alive[0] : null;
-  return spectate || player;
-}
+const focusEntity = () => player;
 const tmpV = new T.Vector3();
 const camSmooth = { x: 0, y: 0, h: 0, init: false };
 function updateCamera(dt) {
@@ -92,7 +86,7 @@ function updateCamera(dt) {
   const pit = isMe ? pitch : -0.12;
   const ads = isMe && player.ads;
   const inCar = isMe && player.vehicle;
-  fpMode = isMe && !inCar && !player.drop && ((ads && player.scope >= 1) || fppView);
+  fpMode = isMe && !inCar && ((ads && player.scope >= 1) || fppView);
   let targetFov = 72;
   if (ads) targetFov = player.scope >= 1 ? SCOPE_FOV[player.scope] : (fpMode ? 55 : 52);
   if (inCar) targetFov = 75;
@@ -110,12 +104,10 @@ function updateCamera(dt) {
     let headX = f.x, headY = f.y, headH = gH(f) + eyeH(f) + 0.1;
     let dist = ads ? 1.6 : 3.2, sideOff = ads ? 0.55 : 0.7, up = ads ? 0.2 : 0.35;
     if (f.posture === 'prone') { dist = 2.6; up = 0.5; }
-    if (f.vehicle) { const c = f.vehicle; headX = c.x; headY = c.y; headH = hC(c, c.x, c.y) + 1.8; dist = 7.5; sideOff = 0; up = 1.4; }
-    if (f.drop === 'plane' && drop) { const p = planePos(); headX = p.x; headY = p.y; headH = PLANE_ALT + 2; dist = 34; sideOff = 0; up = 7; }
-    else if (f.drop) { dist = 6.5; sideOff = 0; up = 1.6; }
+    if (f.vehicle) { const c = f.vehicle; headX = c.x; headY = c.y; headH = hC(c, c.x, c.y) + 1.8; const big = CAR_KINDS[c.kind].roof > 1.9; dist = big ? 9 : 7; sideOff = 0; up = big ? 2 : 1.3; }
     // on foot: smooth only the point the camera orbits (body bob, steps, landings) and the zoom distance;
     // turning is applied at once, so aiming answers the finger/mouse with no trailing lag
-    if (!f.vehicle && camSmooth.ai && !(f.drop === 'plane')) {
+    if (!f.vehicle && camSmooth.ai ) {
       const riding = f.zip || (train && f.alive && trainRiding(f));
       const ka = 1 - Math.exp(-dt * (riding ? 60 : 30)), kd = 1 - Math.exp(-dt * 12);
       headX = lerp(camSmooth.ax, headX, ka); headY = lerp(camSmooth.ay, headY, ka); headH = lerp(camSmooth.ah, headH, ka);
@@ -168,11 +160,11 @@ function syncScene(dt) {
     const far = d2(e.x, e.y, cx, cy) > 260 * 260;
     if (!e.alive) { e.deadT += dt; if (e.deadT > 12) { e.mesh.visible = false; continue; } }
     e.mesh.visible = !far;
-    if (far) { releaseChute(e); continue; }
+    if (far || (e.vehicle && e !== player && d2(e.x, e.y, cx, cy) > 70 * 70)) { e.mesh.visible = false; continue; }
     e.mesh.position.set(e.x, gH(e), e.y);
     // skinned soldiers are drawn without culling (their bind-pose bounds are wrong), so skip the ones behind the
     // camera here: saves their vertex skinning and the IK pose. Near ones stay, their shadow can fall into view.
-    if (e !== player && !e.drop && !e.chute && d2(e.x, e.y, cx, cy) > 30 * 30) {
+    if (e !== player && d2(e.x, e.y, cx, cy) > 30 * 30) {
       viewS.center.copy(e.mesh.position); viewS.center.y += 1; viewS.radius = 2.5;
       if (!viewFr.intersectsSphere(viewS)) { e.mesh.visible = false; continue; }
     }
@@ -184,7 +176,6 @@ function syncScene(dt) {
     syncGunModel(u, e);
     poseHuman(u, e, dt);
     u.head.visible = !(e === player && fpMode);
-    if (e.drop || e.dropTilt || e.chute) syncDropVisuals(e, dt);
     if (e === player && fpMode && player.ads && player.scope >= 2) e.mesh.visible = false;
   }
   const lootD = LOOT_VIEW[opts.gfx] || 75;
@@ -194,28 +185,9 @@ function syncScene(dt) {
     if (near !== !!l.shade) { l.shade = near; l.mesh.traverse((o) => { if (o.isMesh) o.castShadow = near; }); }
   }
   syncCars();
-  zoneWall.scale.set(Math.max(zone.r, 0.01), 1, Math.max(zone.r, 0.01));
-  zoneWall.position.x = zone.x; zoneWall.position.z = zone.y; zoneWall.material.uniforms.t.value = gameTime;
-  nextRing.visible = zone.stage !== 'done';
-  nextRing.scale.set(Math.max(zone.toR, 0.01), 1, Math.max(zone.toR, 0.01));
-  nextRing.position.x = zone.toX; nextRing.position.z = zone.toY;
+  if (RP) syncRp();
   syncFx();
 }
-
-// zone visuals
-// soft blue curtain that fades out upwards (no hard band across the sky)
-const zoneWall = new T.Mesh(new T.CylinderGeometry(1, 1, 120, 160, 1, true),
-  new T.ShaderMaterial({ transparent: true, side: T.DoubleSide, depthWrite: false, fog: false,
-    uniforms: { col: { value: new T.Color(0x4a7dff) }, t: { value: 0 } },
-    vertexShader: 'varying float vY; varying vec2 vUv; void main(){ vY = position.y / 120.0 + 0.5; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: 'uniform vec3 col; uniform float t; varying float vY; varying vec2 vUv; void main(){ float a = pow(1.0 - clamp(vY, 0.0, 1.0), 3.0) * 0.38; a *= 0.8 + 0.2 * sin(vUv.x * 900.0 + vY * 40.0 - t * 2.0); gl_FragColor = vec4(col, a); }' }));
-zoneWall.position.y = 59;
-scene.add(zoneWall);
-// next safe zone: thin white wall that is visible over hills
-const nextRing = new T.Mesh(new T.CylinderGeometry(1, 1, 60, 160, 1, true),
-  new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, side: T.DoubleSide, depthWrite: false, fog: false }));
-nextRing.position.y = 28;
-scene.add(nextRing);
 
 // ---------- game flow ----------
 let worldLook = null, gfxSlow = false, matchNo = 0;   // graphics the meshes were made for; the match ran slowly; number of this match (late timers check it)
@@ -224,9 +196,8 @@ function newWorld() {
   clearNades();
   bullets = []; particles = []; feed = []; announces = []; shotPings = [];
   // the island never changes, so it is made once; only the grass depends on the graphics setting
-  if (!HM) { generateMap(); buildNav(); }
+  if (!HM) { generateMap(); makePlaces(); buildNav(); buildRoadGraph(); buildPlaceMeshes(); }
   if (worldLook !== opts.gfx) { buildWorldMeshes(); worldLook = opts.gfx; }
-  spawnMapLoot();
   spawnCars();
   initTrain();
 }
@@ -239,84 +210,49 @@ function warmShaders() {
     renderer.compile(scene, camera);
   } catch (err) { console.warn(err); }
 }
-function startGame() {
-  lastTraining = false; training = null; $('#trainBox').classList.add('hidden'); $('#againBtn').textContent = 'MAIN LAGI';
+// shared start of a session (roleplay or shooting range): clean input, sound on, screens away
+function beginPlay() {
+  gameTime = 0; spectate = null; hitMarker = 0; pitch = -0.06; recoilKick = 0; dmgFlash = 0; resetAimFeel();
+  adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false; camSmooth.ai = false;
+  touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null; lookQ.x = lookQ.y = 0;
+  document.querySelectorAll('#touchUI .t').forEach((x) => x.classList.remove('on'));
+  state = 'play';
+  for (const id of ['menu', 'lobby', 'end']) $('#' + id).classList.add('hidden');
+  closeOptions();
+  $('#touchUI').classList.toggle('hidden', !isTouch);
+  requestLock();
+}
+function prepareSession() {
   MUSIC.stop();
   initAudio();
   if (actx && actx.state === 'suspended') actx.resume();
   if (isTouch) goLandscape();
-  diff = Object.assign({}, DIFFS[selectedDiff]); diff.bots = Math.round(diff.bots * MODE.botMul);
-  const name = ($('#nameInput').value || 'Pemain').trim().slice(0, 14) || 'Pemain';
-  try { localStorage.setItem('zt_name', name); } catch (e) {}
   stopEngine();
-  endDrop();
   if (gfxSlow) lowerGfx();
   gfxSlow = false; matchNo++;
   fpsLog.n = fpsLog.sum = fpsLog.low = 0;
-  newWorld();
-  spawnAll(name);
-  initZone();
-  startDrop();
-  setWeather(pickWeather());
-  resetAimFeel();
-  gameTime = 0; spectate = null; hitMarker = 0; playerRank = 0; pitch = -0.06; recoilKick = 0; dmgFlash = 0;
-  adsToggle = adsHold = false; mapOpen = false; toggleBag(false); camSmooth.init = false; camSmooth.ai = false;
-  touch.fire = touch.sprint = touch.ads = false; touch.move = touch.look = null; lookQ.x = lookQ.y = 0;
-  warmShaders();
-  coachReset();
-  document.querySelectorAll('#touchUI .t').forEach((x) => x.classList.remove('on'));
-  state = 'play';
-  $('#menu').classList.add('hidden');
-  $('#lobby').classList.add('hidden');
-  $('#end').classList.add('hidden');
-  closeOptions();
-  $('#touchUI').classList.toggle('hidden', !isTouch);
-  announce(`${entities.length} pemain naik pesawat. Pilih tempat terjun!`);
-  if (WX !== WEATHER.siang) announce('Cuaca: ' + WX.name);
-  requestLock();
-}
-function showEnd(win) {
-  if (state !== 'play') return;
-  state = win ? 'won' : 'lost';
-  const rank = win ? 1 : playerRank;
-  const xp = recordMatch(win, rank, player.kills);
-  const coins = profileAfterMatch({ win, rank, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, time: gameTime - (player.landT || 0) });
-  const fin = missionsAfterMatch({ win, rank, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, loot: player.lootCount, time: gameTime - (player.landT || 0) });
-  const mins = Math.floor(gameTime / 60), secs = Math.floor(gameTime % 60).toString().padStart(2, '0');
-  $('#endTitle').textContent = win ? 'JUARA #1!' : `PERINGKAT #${playerRank}`;
-  $('#endTitle').style.color = win ? '#f2c14e' : '#ff7a6b';
-  $('#endStats').innerHTML = (win ? 'Kamu yang terakhir bertahan di pulau.' : 'Kamu tersingkir. Coba lagi!') +
-    `<div class="endGrid"><div><b>#${rank}</b><span>Peringkat</span></div><div><b>${player.kills}</b><span>Eliminasi</span></div><div><b>${player.heads}</b><span>Headshot</span></div><div><b>${mins}:${secs}</b><span>Waktu</span></div></div>` +
-    `<div class="endXp">+${xp + fin.reduce((a, q) => a + q.xp, 0)} XP · +${coins + fin.reduce((a, q) => a + q.coins, 0)} koin</div>` +
-    (fin.length ? `<div class="endMs">${fin.map((q) => `<div>✔ Misi selesai: ${q.text} <em>+${q.xp} XP</em></div>`).join('')}</div>` : '');
-  $('#end').classList.remove('hidden');
-  $('#touchUI').classList.add('hidden');
-  touch.move = touch.look = null; touch.fire = false;
-  mouse.down = false; adsHold = adsToggle = false;
-  stopEngine();
-  if (document.exitPointerLock && pointerLocked) document.exitPointerLock();
 }
 function update(dt) {
   gameTime += dt;
   sndBudget = Math.max(0, sndBudget - dt * 40);
-  if (!dropBusy() && !training) updateZone(dt * MODE.zoneSpeed);
   updateTraining(dt);
-  navStep(2); navBudget = 3;
-  updateDrop(dt);
+  navBudget = 3;
+  if (RP) updateRp(dt);
   updateTrain(dt);
   syncZipTrolley();
   updateDetails(dt);
   if (player.vehicle) player.driveDist += Math.abs(player.vehicle.speed || 0) * dt;
   for (const l of loot) if (l.cool > 0) l.cool -= dt;
-  if (player.alive && state === 'play' && !player.drop) updatePlayer(dt);
-  for (const e of entities) {
+  if (player.alive && state === 'play') updatePlayer(dt);
+  for (const e of entities.slice()) {
     if (e.dummy) continue;
-    if (!e.alive && !e.drop && !e.vehicle) { verticalMove(e, dt); continue; }   // bodies fall to the ground / stay on their floor
-    if (!e.alive || e.drop || e.dummy) continue;
-    if (!e.isPlayer) updateBot(e, dt);
+    if (!e.alive && !e.vehicle) { verticalMove(e, dt); continue; }   // bodies fall to the ground / stay on their floor
+    if (!e.alive || e.gone) continue;
+    if (!e.isPlayer) updateNpc(e, dt);
     updateEntity(e, dt);
   }
   updateCars(dt);
+  if (RP) seatBots();
   updateEngine(dt);
   updateBullets(dt);
   updateNades(dt);
@@ -394,7 +330,6 @@ function loop(now) {
       updateWorldCull();
       syncScene(dt);
       updateViewModel(dt);
-      updateCoach(dt);
       updateWeather(dt);
     } else {
       menuT += dt * 0.04;
@@ -404,15 +339,13 @@ function loop(now) {
       skyDome.position.copy(camera.position);
       sun.position.set(WORLD / 2 + SUN_OFF.x, SUN_OFF.y, WORLD / 2 + SUN_OFF.z); sun.target.position.set(WORLD / 2, 0, WORLD / 2);
       if (cars) syncCars();
-      if (zone) { zoneWall.visible = false; nextRing.visible = false; }
     }
-    if (state !== 'menu') zoneWall.visible = true;
     if (state !== 'lobby') renderer.render(scene, camera);
     drawHUD();
     $('#tOpt').classList.toggle('hidden', state !== 'play');
     updateHtmlHud(dt);
     // the hint shows for a few seconds each time the mouse comes unlocked, then gets out of the way
-    const wantHint = state === 'play' && !isTouch && !pointerLocked && player && player.alive && !bagOpen && !mapOpen;
+    const wantHint = state === 'play' && !isTouch && !pointerLocked && player && player.alive && !bagOpen && !mapOpen && !rpBusy();
     if (!wantHint) lockHintT = -1; else if (lockHintT < 0) lockHintT = performance.now();
     $('#lockHint').classList.toggle('hidden', !wantHint || performance.now() - lockHintT > 4000);
     $('#rotate').classList.toggle('hidden', !(isTouch && innerHeight > innerWidth));
@@ -428,7 +361,7 @@ function loop(now) {
 let lastLockTry = -1e9;
 let lockHintT = -1;
 function requestLock() {
-  if (isTouch || pointerLocked || state !== 'play') return;
+  if (isTouch || pointerLocked || state !== 'play' || rpBusy()) return;
   const now = performance.now();
   if (now - lastLockTry < 1200) return;
   lastLockTry = now;
@@ -442,13 +375,15 @@ document.addEventListener('pointerlockchange', () => { pointerLocked = document.
 document.addEventListener('pointerlockerror', () => { lockFailed = true; });
 function interact() {
   if (!player.alive) return;
+  if (RP && !player.vehicle && !player.seat && !player.zip) { const a = rpAction(); if (a) { a.fn(); return; } }
+  if (RP && player.vehicle) { const a = rpCarAction(); if (a) { a.fn(); return; } }
   if (player.vehicle) { exitVehicle(player); return; }
   if (player.seat) { standFromSeat(player); return; }
   if (player.zip) { stopZip(player); return; }
   { const ts = trainSeatNear(player); if (ts) { sitOnSeat(player, ts); return; } }
   const zn = zipNear(player);
   if (zn) { startZip(player, zn); return; }
-  const c = nearestCar(player, 5);
+  const c = nearestCar(player, 4, !!RP);
   const items = nearbyLoot(player, 2.4).filter((l) => l.type === 'weapon' || !lootWanted(player, l));
   if (c && (!items.length || d2(player.x, player.y, c.x, c.y) < d2(player.x, player.y, items[0].x, items[0].y))) { enterVehicle(player, c); return; }
   if (items.length) playerTake(items[0]);
@@ -464,13 +399,10 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Tab') e.preventDefault();
   keys[e.code] = true;
   if (state !== 'play' || !player || e.repeat) return;
-  if (e.code === 'KeyM') mapOpen = !mapOpen;
+  if (rpBusy()) { rpKey(e); return; }
+  if (e.code === 'KeyM') { mapOpen = !mapOpen; if (mapOpen) { if (document.pointerLockElement) document.exitPointerLock(); } else requestLock(); }
   if (e.code === 'Escape') { mapOpen = false; toggleBag(false); }
   if (!player.alive) return;
-  if (player.drop) {
-    if (e.code === 'KeyF' || e.code === 'Space') { if (player.drop === 'plane') dropJump(player); else openChute(player); e.preventDefault(); }
-    return;
-  }
   switch (e.code) {
     case 'KeyR': startReload(player); break;
     case 'KeyF': interact(); break;
@@ -490,6 +422,9 @@ addEventListener('keydown', (e) => {
     case 'Digit0': useHeal('drink'); break;
     case 'Tab': toggleBag(); break;
     case 'KeyV': fppView = !fppView; break;
+    case 'KeyP': if (RP) togglePhone(); break;
+    case 'KeyT': if (RP) { phoneTab = 'chat'; togglePhone(true); e.preventDefault(); } break;
+    case 'KeyE': if (player.vehicle) honk(); break;
     case 'KeyN': muted = !muted; if (muted) stopEngine(); break;
   }
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
@@ -508,7 +443,7 @@ function applyTouchLook(dt) {
   look(dx, dy, 1.7);
 }
 function look(dx, dy, mul) {
-  if (state !== 'play' || !player || !player.alive || bagOpen) return;
+  if (state !== 'play' || !player || !player.alive || bagOpen || rpBusy()) return;
   if (Math.abs(dx) > 1) lastLookT = performance.now();
   lookFrameDx += dx * mul;
   const zoomMul = curFov / 72 * opts.sens * (player.ads ? opts.ads : 1) * aimSlow;
@@ -522,7 +457,7 @@ glCanvas.addEventListener('mousemove', (e) => {
 });
 glCanvas.addEventListener('mousedown', (e) => {
   if (isTouch || state !== 'play') return;
-  if (mapOpen) { mapOpen = false; return; }
+  if (mapOpen) { mapTap(e.clientX, e.clientY); return; }
   if (!pointerLocked) { const first = !lockFailed; requestLock(); if (first) return; }   // fallback while the browser refuses: aim with the visible cursor, keep asking
   if (e.button === 0) { mouse.down = true; mouse.firedThisPress = false; }
   if (e.button === 2) { adsHold = true; mouse.rightDownT = performance.now(); }
@@ -572,7 +507,7 @@ glCanvas.addEventListener('touchstart', (e) => {
   e.preventDefault();
   if (state !== 'play') return;
   for (const t of e.changedTouches) {
-    if (mapOpen) { mapOpen = false; continue; }
+    if (mapOpen) { mapTap(t.clientX, t.clientY); continue; }
     if (inMinimap(t.clientX, t.clientY)) { mapOpen = true; continue; }
     if (t.clientX < W * 0.4 && t.clientY > H * 0.3 && !touch.move) touch.move = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: t.clientX, y: t.clientY };
     else if (!touch.look) touch.look = { id: t.identifier, x: t.clientX, y: t.clientY };
@@ -608,7 +543,9 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
       case 'fire': touch.fire = true; mouse.firedThisPress = false; break;
       case 'aim': touch.ads = !touch.ads; btn.classList.toggle('on', touch.ads); break;
       case 'jump': jump(player); break;
-      case 'drop': if (player.drop === 'plane') dropJump(player); else openChute(player); break;
+      case 'use': interact(); break;
+      case 'phone': if (RP) togglePhone(); break;
+      case 'horn': honk(); break;
       case 'crouch': setPosture(player, player.posture === 'crouch' ? 'stand' : 'crouch'); break;
       case 'prone': setPosture(player, player.posture === 'prone' ? 'stand' : 'prone'); break;
       case 'reload': startReload(player); break;
@@ -650,24 +587,16 @@ function interactCar() {
   if (player.zip) { stopZip(player); return; }
   if (!player.vehicle) { const zn = zipNear(player); if (zn) { startZip(player, zn); return; } }
   if (player.vehicle) exitVehicle(player);
-  else { const c = nearestCar(player, 5); if (c) enterVehicle(player, c); }
+  else { const c = nearestCar(player, 4, !!RP); if (c) enterVehicle(player, c); }
 }
 if (MOBILE) enableTouch();
 
 // ---------- menu ----------
-for (const b of document.querySelectorAll('.diff:not(.modeSeg) button')) {
-  b.addEventListener('click', () => {
-    document.querySelectorAll('.diff:not(.modeSeg) button').forEach((x) => x.classList.remove('active'));
-    b.classList.add('active');
-    selectedDiff = b.dataset.diff;
-  });
-}
-try { $('#nameInput').value = localStorage.getItem('zt_name') || 'Pemain'; } catch (e) {}
-$('#startBtn').addEventListener('click', () => playMatch());
-$('#againBtn').addEventListener('click', () => (lastTraining ? playTraining() : playMatch()));
+try { $('#nameInput').value = localStorage.getItem('zt_name') || 'Warga'; } catch (e) {}
+$('#startBtn').addEventListener('click', () => playCity());
+$('#againBtn').addEventListener('click', () => playTraining());
 $('#menuBtn').addEventListener('click', enterLobby);
 
 // world behind the menu
 newWorld();
-zone = { x: WORLD / 2, y: WORLD / 2, r: WORLD * 0.72, toX: WORLD / 2, toY: WORLD / 2, toR: WORLD * 0.36, stage: 'wait', t: 0 };
 requestAnimationFrame(loop);

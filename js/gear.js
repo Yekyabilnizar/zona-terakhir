@@ -99,7 +99,7 @@ function explodeAt(x, y, h, src) {
   for (const c of cars) { const d = carDist({ x, y }, c); if (!c.wreck && d < 6 && Math.abs(hC(c, c.x, c.y) - h) < 4) damageCar(c, 330 * (1 - d / 6), src); }
   const pd = player ? Math.hypot(player.x - x, player.y - y) : 99;
   if (pd < 30) { camShake = Math.min(0.2, camShake + 0.2 * (1 - pd / 30)); buzz(100); }
-  botsHear({ x, y, isPlayer: src && src.isPlayer }, 70);
+  crowdHears(src && src.isPlayer ? src : { x, y }, 110);
 }
 
 // ---------- smoke: hides people from bots as well as from the player ----------
@@ -165,24 +165,4 @@ function drawNadeWarning() {
     ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 14, y + Math.sin(a) * 14); ctx.lineTo(x + Math.cos(a + 2.4) * 11, y + Math.sin(a + 2.4) * 11); ctx.lineTo(x + Math.cos(a - 2.4) * 11, y + Math.sin(a - 2.4) * 11); ctx.closePath(); ctx.stroke(); ctx.fill();
     ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.font = '700 12px system-ui, sans-serif'; ctx.strokeText('GRANAT', x, y - 18); ctx.fillStyle = '#fff'; ctx.fillText('GRANAT', x, y - 18);
   }
-}
-
-// ---------- bots ----------
-// lob a grenade at an enemy who sits still or just went out of sight; easier levels do it less often
-function botNade(b, x, y, h) {
-  if (!canThrow(b) || !(b.nades.frag > 0) || gameTime < (b.nadeT || 0)) return;
-  b.nadeT = gameTime + rand(5, 9);
-  if (Math.random() > diff.cover * 0.6) return;
-  const d = Math.hypot(x - b.x, y - b.y);
-  if (d < 12 || d > 30) return;
-  // speed that lands there with the usual upward throw (45 degrees or so), a little off
-  const p = 0.7, dh = h - gH(b) - 1.5, c = Math.cos(p + 0.22), q = d * Math.tan(p + 0.22) - dh;
-  if (q <= 0) return;
-  const v = Math.sqrt(GRAV * d * d / (2 * c * c * q)) * 0.93 * rand(0.93, 1.07);
-  throwNade(b, 'frag', Math.atan2(y - b.y, x - b.x) + rand(-0.09, 0.09), p, v);
-}
-// run from a live grenade that is close (returns a direction or null)
-function nadeFlee(b) {
-  for (const n of nades) if (n.id === 'frag' && n.t < 2.4 && d2(n.x, n.y, b.x, b.y) < 49) { const d = Math.hypot(b.x - n.x, b.y - n.y) || 1; return { x: (b.x - n.x) / d, y: (b.y - n.y) / d }; }
-  return null;
 }

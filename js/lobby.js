@@ -14,7 +14,7 @@ if (opts.gfxV === undefined) { if (MOBILE && opts.gfx === 'mid') opts.gfx = 'hig
 if (opts.gfxV === 2) { opts.gfxAuto = opts.gfx === 'high'; opts.gfxV = 3; opts.gfxFor = ''; }
 function saveOpts() { store.set('zt_opts', opts); }
 
-// ---------- automatic graphics: first a guess from the graphics chip, then lowered if matches run slowly ----------
+// ---------- automatic graphics: first a guess from the graphics chip, then lowered if the game runs slowly ----------
 const GFX_NAME = { low: 'Rendah', mid: 'Sedang', high: 'Tinggi', ultra: 'Ultra' };
 function gpuName() {
   try {
@@ -240,46 +240,23 @@ $('#oQuit').addEventListener('click', () => {
   closeOptions();
   if (state === 'play') {
     if (typeof training !== 'undefined' && training) { endTraining(true); return; }   // the shooting range is not a match: no statistics
-    const alive = entities.filter((e) => e.alive).length;
-    recordMatch(false, alive, player.kills);
-    profileAfterMatch({ win: false, rank: alive, kills: player.kills, heads: player.heads, heals: player.healsUsed, drive: player.driveDist, time: gameTime - (player.landT || 0) });
-    stopEngine();
-    enterLobby();
+    leaveCity();
   }
 });
 
-// ---------- player profile & stats ----------
-const DEFAULT_LOOK = { skin: 0xd8a47c, shirt: 0x5a6a48, pants: 0x4a4f5a, hair: 0x1a1410, hairStyle: 'short', gloves: true };
-function playerLook() { return Object.assign({}, store.get('zt_look', DEFAULT_LOOK), { isPlayerLook: true, uniform: typeof profile !== 'undefined' ? profile.uniform : 0 }); }
-let stats = Object.assign({ games: 0, wins: 0, kills: 0, best: 0, xp: 0 }, store.get('zt_stats', {}));
-const XP_LVL = 150;
-function recordMatch(win, rank, kills) {
-  stats.games++;
-  if (win) stats.wins++;
-  stats.kills += kills;
-  if (!stats.best || rank < stats.best) stats.best = rank;
-  const gain = kills * 20 + Math.max(0, 40 - rank) * 3 + (win ? 100 : 0);
-  stats.xp += gain;
-  store.set('zt_stats', stats);
-  return gain;
-}
+// ---------- the player's look and the lobby card ----------
+function playerLook() { const L = rp.look || DEFAULT_CIV; return L.uni !== undefined ? { isPlayerLook: true, uniform: L.uni } : Object.assign({}, DEFAULT_CIV, L, { civ: true, isPlayerLook: true }); }
 function refreshLobbyUI() {
-  $('#lbPlayer').textContent = playerName();
-  const lvl = 1 + Math.floor(stats.xp / XP_LVL), inLvl = stats.xp % XP_LVL;
-  $('#lbLvl').textContent = lvl;
-  $('#lbXp').textContent = `Level ${lvl} · ${inLvl} / ${XP_LVL} XP`;
-  $('#lbXpBar').style.width = (inLvl / XP_LVL * 100) + '%';
-  $('#stGames').textContent = stats.games;
-  $('#stWins').textContent = stats.wins;
-  $('#stKills').textContent = stats.kills;
-  $('#stBest').textContent = stats.best ? '#' + stats.best : '-';
-  $('#lbBots').textContent = `${Math.round(DIFFS[selectedDiff].bots * MODE.botMul)} bot + kamu`;
-  if (typeof renderMissions === 'function') renderMissions();
-  if (typeof claimLevels === 'function' && state === 'lobby') claimLevels();
+  $('#lbPlayer').textContent = playerName(); $('#lbLvl').textContent = playerName()[0].toUpperCase();
+  $('#lbJob').textContent = rp.ktp ? `Warga, hari ke-${rp.day}` : 'Pendatang baru';
+  const s = STORY[rp.story], home = rp.homes.length;
+  $('#lbLife').innerHTML = `<div><b>${rupiah(rp.cash)}</b><span>Dompet</span></div><div><b>${rupiah(rp.bank)}</b><span>Bank</span></div><div><b>${rp.cars.length}</b><span>Mobil</span></div><div><b>${home || '-'}</b><span>Rumah</span></div>`;
+  $('#lbGoal').innerHTML = s ? `<b>${s.t}</b><small>${s.prog ? s.prog() : 'Hadiah ' + rupiah(s.pay)}</small><span class="bar"><i style="width:${rp.story / STORY.length * 100}%"></i></span>` : '<b>Semua tujuan selesai</b><small>Nikmati kotamu</small>';
+  $('#startBtn span').textContent = rp.seen ? 'LANJUTKAN' : 'MULAI';
+  $('#lbNew').classList.toggle('hidden', !rp.seen);
   $('#lbMusic').classList.toggle('off', !opts.musicOn);
-  if (typeof profile !== 'undefined') $('#lbCoinN').textContent = profile.coins.toLocaleString('id-ID');
 }
-function playerName() { return ($('#nameInput').value || 'Pemain').trim().slice(0, 14) || 'Pemain'; }
+function playerName() { return ($('#nameInput').value || 'Warga').trim().slice(0, 14) || 'Warga'; }
 
 // ---------- lobby 3D scene: golden-hour airfield ----------
 const lobbyScene = new T.Scene();
@@ -350,7 +327,7 @@ let lobbyPlane = null, lobbyDust = null, lobbyRing = null, lobbyBeacons = [];
   const glow = new T.Mesh(new T.CircleGeometry(2.4, 48), new T.MeshBasicMaterial({ map: canvasTex(128, (g, sz) => { const r = g.createRadialGradient(sz / 2, sz / 2, sz * 0.3, sz / 2, sz / 2, sz / 2); r.addColorStop(0, 'rgba(95,228,255,0.35)'); r.addColorStop(1, 'rgba(95,228,255,0)'); g.fillStyle = r; g.fillRect(0, 0, sz, sz); }), transparent: true, depthWrite: false, blending: T.AdditiveBlending }));
   glow.rotation.x = -Math.PI / 2; glow.position.y = 0.01; lobbyScene.add(glow);
   // the car on display, three-quarter view
-  const car = add(buildCar('sedan', 0x8a1f2a), 3.9, 0, -5.4, -2.5);
+  const car = add(buildCar('suv', 0x9c1c22), 3.9, 0, -5.4, -2.5);
   car.userData.lobby = true;
   // hard cases and a weapon locker on the left
   const caseM = std({ color: 0x3a4148, roughness: 0.5, metalness: 0.3 }), caseL = std({ color: 0x23282e, roughness: 0.6 });
@@ -382,8 +359,7 @@ function buildLobbyChar() {
   scene.remove(lobbyEnt.mesh);
   lobbyScene.add(lobbyEnt.mesh);
   lobbyEnt.mesh.position.y = 0.165; lobbyEnt.lobby = true;
-  lobbyEnt.weapons[0] = { id: 'ar5', mag: 30, auto: true }; lobbyEnt.scope = 1;
-  lobbyEnt.slot = 0; lobbyEnt.vest = 1; lobbyEnt.helmet = 0; lobbyEnt.angle = 0; lobbyEnt.pitch = -0.1; lobbyEnt.relaxed = true;
+  lobbyEnt.slot = -1; lobbyEnt.vest = 0; lobbyEnt.helmet = 0; lobbyEnt.angle = 0; lobbyEnt.pitch = -0.1; lobbyEnt.relaxed = true;
 }
 function updateLobby(dt) {
   lobbyT += dt;
@@ -445,7 +421,11 @@ $('#loginBtn').addEventListener('click', () => {
 });
 $('#nameInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#loginBtn').click(); });
 $('#lbLogout').addEventListener('click', showLogin);
-$('#lbBonus').addEventListener('click', () => claimDailyBonus());
+$('#lbLook').addEventListener('click', () => openLook(0));
+$('#lbNew').addEventListener('click', () => {
+  const b = $('#lbNew'); if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Yakin? Uang, mobil, dan rumah hilang'; setTimeout(() => { b.dataset.ok = ''; b.textContent = 'Mulai dari awal'; }, 4000); return; }
+  b.dataset.ok = ''; b.textContent = 'Mulai dari awal'; playCity(true);
+});
 $('#lbMusic').addEventListener('click', () => {
   opts.musicOn = !opts.musicOn; saveOpts();
   initAudio(); if (actx && actx.state === 'suspended') actx.resume();
@@ -458,23 +438,22 @@ function openTutorial(then) {
 }
 $('#lbHelp').addEventListener('click', () => openTutorial());
 const LB_TIPS = [
-  'Terjun lebih awal untuk dapat barang di kota pertama, atau lebih jauh untuk tempat yang lebih sepi.',
-  'Tiarap di rumput membuatmu sulit terlihat dari jauh.',
-  'Helm level 3 menahan headshot jauh lebih baik.',
-  'Suara tembakan musuh muncul di minimap. Pakai untuk tahu posisi mereka.',
-  'Minuman energi mengisi nyawa pelan-pelan dan membuatmu lebih cepat.',
-  'Naik mobil saat zona jauh, tapi mobil yang rusak bisa meledak!',
-  'Sniper Elang bisa menjatuhkan musuh berhelm dengan satu headshot.',
-  'Kerjakan misi harian untuk naik level lebih cepat.',
+  'Buat KTP di Balai Kota dulu. Tanpa KTP kamu tidak bisa bekerja atau membeli mobil.',
+  'Simpan uang di bank. Uang di dompet berkurang kalau kamu pingsan.',
+  'Bintang polisi hilang kalau kamu tidak terlihat beberapa saat.',
+  'Cat ulang mobil di bengkel membuat polisi kehilangan jejak.',
+  'Tidur di rumah mengisi nyawa dan melewatkan 8 jam.',
+  'Buka HP untuk memanggil mobilmu ke tempat kamu berdiri.',
+  'Penumpang taksi memberi tip kalau kamu cepat dan tidak menabrak.',
+  'Ketuk peta besar untuk memasang tujuan GPS di mana saja.',
 ];
 let tipI = Math.floor(Math.random() * LB_TIPS.length);
 function nextTip() { const el = $('#lbTip'); el.classList.remove('in'); void el.offsetWidth; el.textContent = LB_TIPS[tipI++ % LB_TIPS.length]; el.classList.add('in'); }
 nextTip(); setInterval(() => { if (state === 'lobby') nextTip(); }, 7000);
-document.querySelectorAll('.diff:not(.modeSeg) button').forEach((b) => b.addEventListener('click', () => setTimeout(refreshLobbyUI, 0)));
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && editing) { closeLayoutEditor(false); return; }
   if (e.code === 'Escape' && !$('#options').classList.contains('hidden')) { closeOptions(); return; }
-  if (e.code === 'KeyO' && state === 'play' && !e.repeat) { if (optionsOpen()) closeOptions(); else openOptions(); }
+  if (e.code === 'KeyO' && state === 'play' && !e.repeat) { if (optionsOpen()) closeOptions(); else if (!rpBusy()) openOptions(); }
 });
 applyLayout();
 applyGfx();

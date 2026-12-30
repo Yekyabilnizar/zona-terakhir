@@ -1,5 +1,5 @@
 'use strict';
-// ZONA TERAKHIR — battle royale 3D (Three.js, tanpa build step)
+// ZONA TERAKHIR — roleplay kota 3D (Three.js, tanpa build step)
 // Logika permainan berjalan di bidang tanah (x, y) dalam meter; tinggi = sumbu Y Three.js.
 // Pemetaan ke 3D: three.x = x, three.y = tinggi, three.z = y.
 
@@ -57,10 +57,11 @@ function weighted(table) {
 }
 
 // ---------- data ----------
-const WORLD = 1000;      // meter
+const WORLD = 1600;      // meter
 const MAPK = WORLD / 500;   // scale of the island relative to the original layout
-const CNTK = Math.pow(MAPK, 1.6), SQK = Math.sqrt(MAPK), TIMEK = Math.pow(MAPK, 0.75);   // object counts, central-district size, zone timing
+const CNTK = Math.pow(MAPK, 1.6), SQK = Math.sqrt(MAPK);   // object counts, central-district size
 const CELL = 10;
+const CITY_R = 62 * SQK, CITY_R2 = CITY_R * 1.95;   // the two boulevards around the city centre
 const GN = WORLD / CELL;
 const GRAV = 9.8;
 
@@ -91,37 +92,11 @@ const HEALS = {
 };
 const ARMOR_RED = { 1: 0.3, 2: 0.4, 3: 0.55 };
 const ARMOR_DUR = { 1: 80, 2: 150, 3: 230 };
-// match modes: bot count multiplier and zone speed (time runs this many times faster)
-const MODES = {
-  klasik: { id: 'klasik', name: 'Klasik', botMul: 1, zoneSpeed: 1, txt: 'Solo · Pulau Berbukit · semua senjata' },
-  cepat:  { id: 'cepat', name: 'Cepat', botMul: 0.5, zoneSpeed: 1.8, txt: 'Separuh bot · zona menyusut hampir 2x lebih cepat' },
-  sniper: { id: 'sniper', name: 'Sniper', botMul: 0.7, zoneSpeed: 1.15, txt: 'Hanya pistol, DMR dan sniper · banyak scope jauh' },
-};
-let MODE = MODES.klasik;
-const DIFFS = {
-  easy:   { bots: 34, aimErr: 0.10,  react: 1.25, detect: 42, turn: 3.5, dmgMul: 0.55, cover: 0.35, name: 'Mudah' },
-  normal: { bots: 48, aimErr: 0.07,  react: 0.9,  detect: 58, turn: 5,   dmgMul: 0.7,  cover: 0.6, name: 'Normal' },
-  hard:   { bots: 60, aimErr: 0.045, react: 0.6,  detect: 78, turn: 7.5, dmgMul: 0.85, cover: 0.85, name: 'Sulit' },
-};
-const PHASES = [
-  { wait: Math.round(70 * TIMEK), shrink: Math.round(45 * TIMEK), f: 0.55, dmg: 1.5 },
-  { wait: Math.round(50 * TIMEK), shrink: Math.round(35 * TIMEK), f: 0.55, dmg: 3 },
-  { wait: Math.round(40 * TIMEK), shrink: Math.round(28 * TIMEK), f: 0.5,  dmg: 6 },
-  { wait: Math.round(30 * TIMEK), shrink: Math.round(24 * TIMEK), f: 0.45, dmg: 10 },
-  { wait: Math.round(22 * TIMEK), shrink: Math.round(20 * TIMEK), f: 0.4,  dmg: 15 },
-  { wait: Math.round(15 * TIMEK), shrink: Math.round(15 * TIMEK), f: 0,    dmg: 25 },
-];
-const BOT_NAMES = ['Elang', 'Harimau', 'Kobra', 'Badak', 'Rusa', 'Komodo', 'Gagak', 'Banteng', 'Serigala', 'Macan',
-  'Kancil', 'Buaya', 'Merak', 'Hiu', 'Paus', 'Beruang', 'Rajawali', 'Musang', 'Tapir', 'Kijang', 'Bekantan',
-  'Jalak', 'Cendrawasih', 'Anoa', 'Trenggiling', 'Kakatua', 'Landak', 'Kelelawar', 'Belibis', 'Lutung', 'Pesut',
-  'Tarsius', 'Biawak', 'Rangkong', 'Kuskus', 'Babirusa', 'Celeng', 'Walet', 'Garuda', 'Bangau', 'Cucak', 'Kutilang',
-  'Pelatuk', 'Merpati', 'Kenari'];
-
 // ---------- state ----------
 let shotPings = [];
 let obstacles, grid, buildings, bushes, roads, loot, bullets, entities, particles, feed, announces, cars;
-let player, zone, diff, state = 'menu', gameTime = 0, spectate = null, hitMarker = 0, playerRank = 0;
-let selectedDiff = 'normal';
+let player, state = 'menu', gameTime = 0, spectate = null, hitMarker = 0;
+let RP = null;   // the running city session (roleplay.js), null on the shooting range and in the menus
 let pitch = -0.08, camShake = 0, curFov = 70, recoilKick = 0;
 let fpMode = false, fppView = false, mapOpen = false, bagOpen = false;
 

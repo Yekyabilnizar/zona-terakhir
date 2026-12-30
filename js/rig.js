@@ -348,6 +348,17 @@ function poseRig(u, e, dt) {
     _q1.setFromAxisAngle(UP, -u.legYaw * 0.5); rotBoneWorld(B.spine1, _q1);
     _q1.setFromAxisAngle(UP, -u.legYaw * 0.5); rotBoneWorld(B.spine2, _q1);
   }
+  // --- unarmed and standing still: feet together under the hips, legs nearly straight (the idle clip is a fighting stance) ---
+  u.rest = lerp(u.rest || 0, !moving && posture === 'stand' && !curWeapon(e) && !((e.air || 0) > 0.05) && !(e.punchT > 0) ? 1 : 0, Math.min(1, adt * 6));
+  if (u.rest > 0.02) {
+    const L = [[B.lUp, B.lLeg, B.lFoot, -1], [B.rUp, B.rLeg, B.rFoot, 1]].map(([up, lg, ft, sd]) => {
+      const f = ft.getWorldPosition(new T.Vector3()), h = up.getWorldPosition(new T.Vector3()), k0 = lg.getWorldPosition(new T.Vector3()), len = h.distanceTo(k0) + k0.distanceTo(f);
+      return { up, lg, ft, f, h, len, t: h.clone().addScaledVector(right, sd * 0.035).addScaledVector(fwd, sd * 0.045 + 0.02), k: k0.clone().addScaledVector(fwd, 0.6).addScaledVector(right, sd * 0.06) };
+    });
+    const y = Math.min(L[0].f.y, L[1].f.y), lift = clamp(y + Math.min(L[0].len, L[1].len) * 0.992 - Math.min(L[0].h.y, L[1].h.y), 0, 0.14) * u.rest;
+    m.position.y += lift; m.updateMatrixWorld(true);
+    for (const q of L) { q.t.y = y; ik2(q.up, q.lg, q.ft, q.f.lerp(q.t, u.rest), q.k); }
+  }
   // --- crouch / sit: lower the hips, keep the feet planted with leg IK ---
   const drop = 0.42 * u.crouch + 0.5 * u.sit;
   if (drop > 0.01) {

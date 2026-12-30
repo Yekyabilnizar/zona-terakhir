@@ -6,8 +6,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="screen-orientation" content="landscape">
-<title>Zona Terakhir — Battle Royale 3D</title>
-<meta name="claude:search" content="Game battle royale 3D orang ketiga yang dimainkan di browser, di PC atau HP mode landscape. Pemain diterjunkan ke pulau berbukit bersama bot, mencari senjata, peluru, helm, rompi, scope dan obat, mengendarai mobil, lalu bertahan di dalam zona yang menyusut sampai tinggal satu yang hidup. Karakter manusia bersendi, kota dengan jalan raya, bangunan berjendela, pohon dan kontainer.">
+<title>Zona Terakhir: Roleplay Kota 3D</title>
+<meta name="claude:search" content="Game roleplay kota 3D orang ketiga di browser, untuk PC atau HP mode landscape. Pemain hidup sebagai warga: membuat KTP, bekerja sebagai sopir taksi, kurir, paramedis, polisi, atau nelayan, membeli mobil, baju, dan rumah, makan dan minum, serta dikejar polisi berbintang kalau melanggar aturan. Kota dengan lalu lintas, pejalan kaki, siang dan malam.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#141a16">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -44,7 +44,9 @@
   <button class="t round small" id="tBag" data-act="bag" data-ico="bag" title="Tas" aria-label="Tas"></button>
   <button class="t round small" id="tView" data-act="view" data-ico="view" title="Ganti kamera FPP/TPP" aria-label="Ganti kamera"></button>
   <button class="t round hidden" id="tCar" data-act="car" data-ico="car" title="Naik mobil" aria-label="Naik mobil"></button>
-  <button class="t round big dropBtn" id="tDrop" data-act="drop" data-ico="drop" title="Terjun" aria-label="Terjun"></button>
+  <button class="t round small" id="tPhone" data-act="phone" data-ico="phone" title="HP" aria-label="HP"></button>
+  <button class="t hidden" id="tUse" data-act="use" title="Pakai" aria-label="Pakai"></button>
+  <button class="t round drive" id="tHorn" data-act="horn" data-ico="horn" title="Klakson" aria-label="Klakson"></button>
   <button class="t drive steer" id="tLeft" data-act="left" data-ico="left" title="Belok kiri" aria-label="Belok kiri"></button>
   <button class="t drive steer" id="tRight" data-act="right" data-ico="right" title="Belok kanan" aria-label="Belok kanan"></button>
   <button class="t round big drive gasBtn" id="tGas" data-act="gas" data-ico="gas" title="Gas" aria-label="Gas"></button>
@@ -54,9 +56,9 @@
 <div id="menu" class="overlay">
   <div class="panel">
     <h1>ZONA TERAKHIR</h1>
-    <p class="sub">Battle royale 3D. Terjun ke pulau, cari senjata dan perlengkapan, naik mobil, bertahan di dalam zona.</p>
-    <label>Nama pemain
-      <input id="nameInput" maxlength="14" value="Pemain" autocomplete="off">
+    <p class="sub">Roleplay kota 3D. Cari kerja, beli mobil dan rumah, bangun hidup barumu, atau hidup di luar aturan.</p>
+    <label>Nama warga
+      <input id="nameInput" maxlength="14" value="Warga" autocomplete="off">
     </label>
     <button id="loginBtn" class="big">MASUK</button>
     <button id="installBtn" class="hidden">Pasang di HP / laptop</button>
@@ -66,8 +68,8 @@
 
 <div id="lobby" class="hidden">
   <div class="lbTop">
-    <div class="lbName"><span class="lvl" id="lbLvl">1</span><div><b id="lbPlayer">Pemain</b><small id="lbXp">0 / 100 XP</small><div class="xpbar"><i id="lbXpBar"></i></div></div><div class="lbCoins" id="lbCoins" title="Koin: dapat dari pertandingan, misi, latihan dan hadiah login"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1.2 1.1-2 2.5-2s2.5.8 2.5 2-1.1 1.8-2.5 2.2-2.5 1-2.5 2.3 1.1 2 2.5 2 2.5-.8 2.5-2"/></svg><b id="lbCoinN">0</b></div></div>
-    <div class="lbLogo"><div class="logoT">ZONA TERAKHIR</div><div class="logoS">Bertahan sampai yang terakhir</div></div>
+    <div class="lbName"><span class="lvl" id="lbLvl">W</span><div><b id="lbPlayer">Warga</b><small id="lbJob">Pendatang baru</small></div></div>
+    <div class="lbLogo"><div class="logoT">ZONA TERAKHIR</div><div class="logoS">Hidup barumu dimulai di sini</div></div>
     <div class="lbBtns">
       <button id="lbMusic" class="icoBtn" title="Musik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
       <button id="lbHelp" class="icoBtn" title="Cara bermain"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4.1"/><circle cx="12" cy="17.6" r=".6" fill="currentColor"/></svg></button>
@@ -76,58 +78,37 @@
     </div>
   </div>
   <div class="lbLeft">
-    <div class="card">
-      <div class="cardT">Misi <span id="msTabs"><button data-tab="day" class="active">Harian</button><button data-tab="week">Mingguan</button></span></div>
-      <div id="lbMissions"></div>
-      <button id="lbBonus" class="wideBtn bonus"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg><span>Ambil hadiah harian (+50 XP)</span></button>
-    </div>
-    <div class="card">
-      <div class="cardT">Statistik</div>
-      <div class="stats">
-        <div><b id="stGames">0</b><span>Main</span></div>
-        <div><b id="stWins">0</b><span>Juara</span></div>
-        <div><b id="stKills">0</b><span>Eliminasi</span></div>
-        <div><b id="stBest">-</b><span>Peringkat terbaik</span></div>
-      </div>
-    </div>
+    <div class="card"><div class="cardT">Hidupmu</div><div class="stats" id="lbLife"></div></div>
+    <div class="card"><div class="cardT">Tujuan</div><div id="lbGoal"></div></div>
   </div>
   <div class="lbTip"><span>TIPS</span><b id="lbTip"></b></div>
   <div class="lbRight">
     <div class="lbNav">
-      <button id="lbLocker" class="lookBtn" title="Loker: seragam dan skin senjata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg><span>Loker</span></button>
+      <button id="lbLook" class="lookBtn" title="Ubah penampilan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg><span>Penampilan</span></button>
       <button id="lbArsenal" class="lookBtn" title="Gudang senjata"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10h15l3-2h2v4h-3l-1 2h-5l-1 4H8l1-4H4l-2-2z"/></svg><span>Senjata</span></button>
       <button id="lbTrain" class="lookBtn" title="Latihan menembak"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg><span>Latihan</span></button>
-      <button id="lbCareer" class="lookBtn" title="Karier: riwayat dan pencapaian"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span>Karier</span></button>
-    </div>
-    <div class="card">
-      <div class="cardT">Mode</div>
-      <div class="diff modeSeg" id="lbMode">
-        <button data-mode="klasik" class="active">Klasik</button>
-        <button data-mode="cepat">Cepat</button>
-        <button data-mode="sniper">Sniper</button>
-      </div>
-      <div class="mode" id="lbModeTxt">Solo · Pulau Berbukit · Terjun dari pesawat</div>
-      <div class="diff">
-        <button data-diff="easy">Mudah</button>
-        <button data-diff="normal" class="active">Normal</button>
-        <button data-diff="hard">Sulit</button>
-      </div>
-      <div class="tiny" id="lbBots">48 bot</div>
+      <button id="lbCareer" class="lookBtn" title="Catatan: waktu main dan pencapaian"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg><span>Catatan</span></button>
     </div>
     <button id="startBtn" class="big play"><span>MULAI</span></button>
+    <button id="lbNew" class="linkBtn hidden">Mulai dari awal</button>
   </div>
 </div>
 
-<div id="lbToast" class="hidden"></div>
-
-<div id="locker" class="overlay hidden">
-  <div class="panel wide2">
-    <div class="pHead"><h2>Loker</h2><button class="pClose" data-close="locker" aria-label="Tutup">✕</button></div>
-    <div class="tabs" id="lkTabs"><button data-tab="uni" class="active">Seragam</button><button data-tab="skin">Skin senjata</button></div>
-    <div class="grid" id="lkGrid"></div>
-    <div class="tiny" id="lkNote">Buka seragam dan skin baru dengan naik level, atau beli langsung dengan koin.</div>
-  </div>
+<div id="toasts"></div>
+<div id="chatBox"></div>
+<div id="curtain" class="hidden"><b id="cuT"></b><span id="cuS"></span></div>
+<div id="rpDlg" class="hidden"></div>
+<div id="phone" class="hidden">
+  <div class="phTop"><span id="phClock">07.30</span><b>HP</b><button id="phClose" aria-label="Tutup HP">✕</button></div>
+  <div id="phBody"></div>
+  <div id="phTabs"><button data-t="diri">👤<small>Diri</small></button><button data-t="gps">🧭<small>GPS</small></button><button data-t="kerja">💼<small>Kerja</small></button><button data-t="mobil">🚗<small>Mobil</small></button><button data-t="pemain">👥<small>Pemain</small></button><button data-t="chat">💬<small>Chat</small></button></div>
 </div>
+<div id="lookEd" class="hidden">
+  <h2 id="leTitle">Penampilan</h2>
+  <div id="leBody"></div>
+  <div class="optBtns"><button id="leNo">Batal</button><button id="leOk" class="primary">Simpan</button></div>
+</div>
+
 <div id="arsenal" class="overlay hidden">
   <div class="panel wide2">
     <div class="pHead"><h2>Gudang senjata</h2><button class="pClose" data-close="arsenal" aria-label="Tutup">✕</button></div>
@@ -136,8 +117,7 @@
 </div>
 <div id="career" class="overlay hidden">
   <div class="panel wide2">
-    <div class="pHead"><h2>Karier</h2><button class="pClose" data-close="career" aria-label="Tutup">✕</button></div>
-    <div class="tabs" id="crTabs"><button data-tab="ach" class="active">Pencapaian</button><button data-tab="hist">Riwayat</button></div>
+    <div class="pHead"><h2>Catatan warga</h2><button class="pClose" data-close="career" aria-label="Tutup">✕</button></div>
     <div id="crBody"></div>
   </div>
 </div>
@@ -146,13 +126,13 @@
   <div class="panel tut">
     <h2>Cara bermain</h2>
     <div class="tutGrid">
-      <div><b>1. Terjun</b>Kamu mulai di pesawat. Tekan <kbd>TERJUN</kbd> (F / Spasi) di atas tempat yang kamu mau. Parasut terbuka sendiri.</div>
-      <div><b>2. Cari barang</b>Masuk rumah, ambil senjata, peluru, helm, rompi, scope dan obat. Jalan di atas barang untuk mengambilnya (F).</div>
-      <div><b>3. Ikuti zona</b>Zona biru terus mengecil. Di luar zona nyawamu berkurang. Lihat lingkaran putih di peta (M) untuk zona berikutnya.</div>
-      <div><b>4. Bertahan</b>Jongkok/tiarap di balik pelindung, pakai obat saat aman, naik mobil untuk pindah jauh. Jadilah yang terakhir!</div>
+      <div><b>1. Jadi warga</b>Ikuti garis ungu di peta ke Balai Kota dan buat KTP. Datangi lingkaran di depan pintu, lalu tekan tombol aksi (F).</div>
+      <div><b>2. Cari uang</b>Jadi sopir taksi, kurir, paramedis, polisi, atau nelayan. Uangnya untuk makan, mobil, baju, dan rumah.</div>
+      <div><b>3. Jaga diri</b>Makan dan minum di warung, isi bensin di SPBU, berobat di rumah sakit, dan simpan uang di bank.</div>
+      <div><b>4. Awas polisi</b>Mencuri mobil, menabrak orang, atau menembak memberi bintang. Menjauh dan jangan terlihat supaya bintangnya hilang.</div>
     </div>
-    <div class="tutKeys pcOnly"><b>Laptop:</b> WASD gerak · Shift lari · Mouse lihat · Klik kiri tembak · Klik kanan bidik · R isi peluru · C jongkok · Z tiarap · Spasi lompat · F ambil/mobil · G granat (tahan, H ganti) · Tab tas · M peta · V FPP/TPP · O opsi</div>
-    <div class="tutKeys touchOnly"><b>HP:</b> joystick kiri untuk gerak, geser layar kanan untuk melihat, tombol di kanan untuk tembak, bidik, lompat, jongkok. Posisi tombol bisa diatur di Opsi.</div>
+    <div class="tutKeys pcOnly"><b>Laptop:</b> WASD gerak · Shift lari · Mouse lihat · F aksi/naik mobil · P HP · T chat · M peta (klik untuk GPS) · E klakson · Spasi lompat/rem tangan · Klik kiri pukul/tembak · Klik kanan bidik · R isi peluru · 1 2 3 senjata, X simpan · Tab tas · C jongkok · V kamera · O jeda</div>
+    <div class="tutKeys touchOnly"><b>HP:</b> joystick kiri untuk gerak, geser layar kanan untuk melihat, tombol kuning untuk aksi di depanmu, tombol HP di kanan atas. Ketuk peta kecil untuk membuka peta. Posisi tombol bisa diatur di Opsi.</div>
     <button id="tutClose" class="big">MENGERTI</button>
   </div>
 </div>
@@ -182,7 +162,7 @@
     <div class="row"><span>Tombol HP</span><button id="oLayout">Atur posisi tombol</button></div>
     <div class="row"><span>Ukuran semua tombol</span><input type="range" id="oBtnSize" min="0.7" max="1.4" step="0.05"><em id="oBtnSizeV"></em></div>
     <div class="row"><span>Transparansi tombol</span><input type="range" id="oBtnAlpha" min="0.3" max="1" step="0.05"><em id="oBtnAlphaV"></em></div>
-    <div class="row"><span>Level, koin, dan skin</span><button id="oSave">Cadangan progres</button></div>
+    <div class="row"><span>Uang, mobil, dan rumah</span><button id="oSave">Cadangan progres</button></div>
     <div class="row"><span>Data pribadimu</span><button id="oPriv">Kebijakan privasi</button></div>
     <div class="row"><span>Ada masalah atau ide?</span><button id="oFeedback">Kirim masukan</button></div>
     <div class="optBtns">
@@ -245,7 +225,7 @@
   </div>
 </div>
 
-<div id="coach" class="hidden"></div>
+
 
 <div id="loading" class="overlay hidden">
   <div class="ldBox"><div class="ldSpin"></div><b id="ldText">Menyiapkan pulau...</b><small id="ldTip"></small></div>
@@ -263,8 +243,10 @@
 <script src="js/core.js"></script>
 <script src="js/models.js"></script>
 <script src="js/rig.js"></script>
+<script src="js/people.js"></script>
 <script src="js/roads.js"></script>
 <script src="js/world.js"></script>
+<script src="js/cars.js"></script>
 <script src="js/streets.js"></script>
 <script src="js/train.js"></script>
 <script src="js/solid.js"></script>
@@ -276,17 +258,21 @@
 <script src="js/nav.js"></script>
 <script src="js/weather.js"></script>
 <script src="js/vehicles.js"></script>
+<script src="js/city.js"></script>
+<script src="js/police.js"></script>
+<script src="js/places.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/lobby.js"></script>
 <script src="js/profile.js"></script>
-<script src="js/missions.js"></script>
 <script src="js/viewmodel.js"></script>
 <script src="js/music.js"></script>
-<script src="js/drop.js"></script>
 <script src="js/aim.js"></script>
 <script src="js/main.js"></script>
 <script src="js/training.js"></script>
 <script src="js/guide.js"></script>
+<script src="js/jobs.js"></script>
+<script src="js/players.js"></script>
+<script src="js/roleplay.js"></script>
 <script src="js/save.js"></script>
 <script src="js/pwa.js"></script>
 </body>

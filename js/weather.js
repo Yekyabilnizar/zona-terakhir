@@ -1,5 +1,5 @@
 'use strict';
-// ---------- waktu dan cuaca: siang, senja, malam, hujan (diacak tiap pertandingan, atau tetap siang lewat Opsi) ----------
+// ---------- waktu dan cuaca: siang, senja, malam, hujan. Jam kota (roleplay.js) mencampur keduanya pelan-pelan ----------
 // top/bottom = sky, sun = colour/strength, off = where the light comes from, see = how far bots notice people
 const WEATHER = {
   siang: { name: 'Siang cerah', w: 45, top: 0x6a95c4, bottom: 0xdfe7ea, fog: 0xd3dde2, dens: 1, sun: 0xffe9cf, sunI: 2.25, hemi: 1.25, hs: 0xd9e6ef, hg: 0x77735a, amb: 0.3, off: [55, 60, 38], env: 1, cloud: 1, glow: 0, see: 1 },
@@ -7,40 +7,42 @@ const WEATHER = {
   malam: { name: 'Malam', w: 12, top: 0x0d1a3a, bottom: 0x3a5480, fog: 0x33496e, dens: 1.35, sun: 0x9dbcf2, sunI: 1.35, hemi: 1.35, hs: 0x8fabde, hg: 0x3a4456, amb: 0.5, off: [-40, 70, 35], env: 0.22, cloud: 0.18, glow: 1.15, see: 0.75 },
   hujan: { name: 'Hujan', w: 18, top: 0x6d7a86, bottom: 0xb4bec4, fog: 0xa8b3ba, dens: 2.1, sun: 0xdbe3ea, sunI: 1.1, hemi: 1.75, hs: 0xc3ced6, hg: 0x74776a, amb: 0.5, off: [30, 75, 25], env: 0.6, cloud: 0.55, glow: 0.35, see: 0.8, rain: true },
 };
-let WX = WEATHER.siang;
+let WX = { ...WEATHER.siang, wet: 0 };
 const skyU = skyDome.material.uniforms, wxAmb = scene.children.find((o) => o.isAmbientLight);
 skyU.top.value = SKY_TOP.clone(); skyU.bottom.value = SKY_BOTTOM.clone();   // the reflection map keeps the day colours
 skyU.disc = { value: new T.Vector2(1, 1) };
 skyDome.material.fragmentShader = 'uniform vec3 top; uniform vec3 bottom; uniform vec3 sunDir; uniform vec2 disc; varying vec3 vP; void main(){ float h = clamp(vP.y*1.6, 0.0, 1.0); vec3 c = mix(bottom, top, pow(h, 0.8)); float s = max(dot(vP, sunDir), 0.0); c += vec3(1.0,0.92,0.78) * (pow(s, 900.0) * 2.2 * disc.x + pow(s, 10.0) * 0.22 * disc.y);'
   + ' if (disc.y < 0.2 && vP.y > 0.04) { vec3 q = floor(vP * 210.0); float n = fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453); c += vec3(0.85,0.9,1.0) * step(0.9975, n) * min(1.0, vP.y * 3.0) * 0.75; } gl_FragColor = vec4(c, 1.0); }';
 skyDome.material.needsUpdate = true;
-function pickWeather() { return opts.wx === 'siang' ? 'siang' : weighted(Object.fromEntries(Object.entries(WEATHER).map(([k, v]) => [k, v.w]))); }
-function setWeather(id) {
-  WX = WEATHER[id];
-  skyU.top.value.set(WX.top); skyU.bottom.value.set(WX.bottom);
-  if (id !== 'siang') { skyU.top.value.convertLinearToSRGB(); skyU.bottom.value.convertLinearToSRGB(); }   // the sky shader writes screen colours directly; the day colours were tuned without this
-  SUN_OFF.set(...WX.off); skyU.sunDir.value.copy(SUN_OFF).normalize();
-  skyU.disc.value.set(WX.rain ? 0 : id === 'malam' ? 0.45 : 1, WX.rain ? 0.3 : id === 'malam' ? 0.1 : 1);
-  scene.fog.color.set(WX.fog); scene.background.set(WX.fog);
-  sun.color.set(WX.sun); sun.intensity = WX.sunI;
-  hemi.color.set(WX.hs); hemi.groundColor.set(WX.hg); hemi.intensity = WX.hemi; wxAmb.intensity = WX.amb;
-  for (const c of clouds) c.material.color.setScalar(WX.cloud);
-  // lit windows after sunset
-  MAT.glass.emissive.set(0xffc878); MAT.glass.emissiveIntensity = WX.glow * 0.55;
-  MAT.tower.emissive.set(0xffe2b0); MAT.tower.emissiveMap = TEX.tower; MAT.tower.emissiveIntensity = WX.glow * 0.5;
-  // reflections follow the light outside (they show the day sky)
-  const seen = new Set();
-  scene.traverse((o) => {
-    for (const m of o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []) {
-      if (seen.has(m) || !m.envMap) continue; seen.add(m);
-      if (m.userData.env0 === undefined) m.userData.env0 = m.envMapIntensity;
-      m.envMapIntensity = m.userData.env0 * WX.env;
-    }
-  });
-  rain.visible = !!WX.rain;
-  // a wet road shines a little
-  MAT.road.roughness = WX.rain ? 0.45 : 0.95; MAT.road.metalness = WX.rain ? 0.15 : 0;
+// numbers ready to use for each kind of sky; the sky shader writes screen colours directly, the day colours were tuned without that
+const WXR = {};
+for (const id in WEATHER) {
+  const W0 = WEATHER[id], C = (h, conv) => { const c = new T.Color(h); return conv ? c.convertLinearToSRGB() : c; };
+  WXR[id] = { ...W0, top: C(W0.top, id !== 'siang'), bottom: C(W0.bottom, id !== 'siang'), fog: C(W0.fog), sun: C(W0.sun), hs: C(W0.hs), hg: C(W0.hg), d0: W0.rain ? 0 : id === 'malam' ? 0.45 : 1, d1: W0.rain ? 0.3 : id === 'malam' ? 0.1 : 1, wet: W0.rain ? 1 : 0 };
 }
+WXR.basah = { ...WXR.hujan }; { const a = WXR.malam, b = WXR.basah; for (const k of ['top', 'bottom', 'fog', 'sun', 'hs', 'hg']) b[k] = a[k].clone().lerp(WXR.hujan[k], 0.12); Object.assign(b, { sunI: a.sunI * 0.7, hemi: a.hemi, amb: a.amb, off: a.off, env: a.env, cloud: 0.14, glow: a.glow, see: 0.65, dens: 2, d0: 0, d1: 0.1 }); }
+const mixWX = (a, b, t) => { const o = { name: t < 0.5 ? a.name : b.name }; for (const k in a) { if (typeof a[k] === 'number') o[k] = lerp(a[k], b[k], t); else if (a[k] && a[k].isColor) o[k] = a[k].clone().lerp(b[k], t); } o.off = a.off.map((v, i) => lerp(v, b.off[i], t)); return o; };
+let wxMats = null, wxMatT = 0;
+function applySky(W0) {
+  W0.rain = W0.wet > 0.45; WX = W0;
+  skyU.top.value.copy(W0.top); skyU.bottom.value.copy(W0.bottom);
+  SUN_OFF.set(...W0.off); skyU.sunDir.value.copy(SUN_OFF).normalize(); skyU.disc.value.set(W0.d0, W0.d1);
+  scene.fog.color.copy(W0.fog); scene.background.copy(W0.fog);
+  sun.color.copy(W0.sun); sun.intensity = W0.sunI;
+  hemi.color.copy(W0.hs); hemi.groundColor.copy(W0.hg); hemi.intensity = W0.hemi; wxAmb.intensity = W0.amb;
+  for (const c of clouds) c.material.color.setScalar(W0.cloud);
+  // lit windows after sunset
+  MAT.glass.emissive.set(0xffc878); MAT.glass.emissiveIntensity = W0.glow * 0.55;
+  MAT.tower.emissive.set(0xffe2b0); MAT.tower.emissiveMap = TEX.tower; MAT.tower.emissiveIntensity = W0.glow * 0.5;
+  // reflections follow the light outside (they show the day sky); the list of shiny materials is refreshed now and then
+  if (!wxMats || performance.now() - wxMatT > 4000) { wxMatT = performance.now(); wxMats = new Set(); scene.traverse((o) => { for (const m of o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []) if (m.envMap) wxMats.add(m); }); }
+  for (const m of wxMats) { if (m.userData.env0 === undefined) m.userData.env0 = m.envMapIntensity; m.envMapIntensity = m.userData.env0 * W0.env; }
+  rain.visible = W0.rain;
+  // a wet road shines a little
+  MAT.road.roughness = lerp(0.95, 0.45, W0.wet); MAT.road.metalness = 0.15 * W0.wet;
+}
+function setWeather(id) { applySky(mixWX(WXR[id], WXR[id], 0)); }
+function blendSky(a, b, t, wet) { let W0 = mixWX(WXR[a], WXR[b], clamp(t, 0, 1)); if (wet > 0.01) W0 = mixWX(W0, mixWX(WXR.hujan, WXR.basah, clamp((W0.glow - 0.4) / 0.7, 0, 1)), wet); applySky(W0); }
 MAT.tower.emissiveMap = TEX.tower;   // set before the first shader is made, so evening needs no new one
 // ---------- rain: streaks in a box that travels with the camera ----------
 const RAIN_N = MOBILE ? 420 : 900, RAIN_R = 16, RAIN_H = 14;

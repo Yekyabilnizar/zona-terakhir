@@ -39,7 +39,7 @@ function baseHeight(x, y) {
   let h = lerp(ROAD_H, rawHeight(x, y), smooth01(1.2, 20, roadDist(x, y)));
   // the central district (inside and around the inner ring boulevard) is built on level ground, so the ring and the
   // streets around the towers stay flat instead of riding over every hill and building pad
-  const tr = 62 * SQK + 28;
+  const tr = CITY_R2 + 20;
   h = lerp(ROAD_H, h, smooth01(tr, tr + 45, Math.hypot(x - WORLD / 2, y - WORLD / 2)));
   if (estate) h = lerp(ROAD_H, h, smooth01(0, 18, distRect(x, y, estate.x0 - 4, estate.y0 - 4, estate.x1 - estate.x0 + 8, estate.y1 - estate.y0 + 8)));   // the housing estate sits on a flat pad
   return h;
@@ -48,14 +48,14 @@ function makeHills() {
   terrPh = [rand(0, 6.3), rand(0, 6.3), rand(0, 6.3), rand(0, 6.3)];
   hillList = [];
   let tries = 0;
-  while (hillList.length < Math.round(13 * CNTK) && tries++ < Math.round(400 * CNTK)) {
+  while (hillList.length < Math.round(30 * SQK) && tries++ < Math.round(400 * CNTK)) {
     const x = rand(25, WORLD - 25), y = rand(25, WORLD - 25);
     if (islandD(x, y) < 30) continue;
     if (roadDist(x, y, 2) < 26 || railDist(x, y) < 34) continue;
     if (estate && distRect(x, y, estate.x0, estate.y0, estate.x1 - estate.x0, estate.y1 - estate.y0) < 55) continue;
     if (hillList.some((k) => d2(k.x, k.y, x, y) < 55 * 55)) continue;
-    const big = hillList.length < 5;
-    const rx = big ? rand(40, 70) : rand(22, 42), a = rand(0, Math.PI);
+    const big = hillList.length < 14;
+    const rx = big ? rand(50, 95) : rand(26, 48), a = rand(0, Math.PI);
     hillList.push({ x, y, h: big ? rand(14, 26) : rand(5, 12), rx, ry: rx * rand(0.55, 1), c: Math.cos(a), s: Math.sin(a) });
   }
 }
@@ -351,7 +351,7 @@ function bridgeLamps(group) {
 // minimap background: hillshade + contour lines, drawn once per round
 let contourCanvas = null;
 function buildContourMap() {
-  const S = 512;
+  const S = MOBILE ? 768 : 1024;
   if (!contourCanvas) { contourCanvas = document.createElement('canvas'); contourCanvas.width = contourCanvas.height = S; }
   const g = contourCanvas.getContext('2d');
   const img = g.createImageData(S, S), d = img.data;
@@ -381,7 +381,7 @@ function buildContourMap() {
   // roads and buildings on top
   g.strokeStyle = '#cfc8ae'; g.lineJoin = 'round'; g.lineCap = 'round';
   for (const r of roads) {
-    g.lineWidth = Math.max(2, r.w / k);
+    g.lineWidth = Math.max(2.5, r.w / k * 1.25);
     g.beginPath(); r.pts.forEach((p, i) => (i ? g.lineTo(p.x / k, p.y / k) : g.moveTo(p.x / k, p.y / k))); if (r.closed) g.closePath(); g.stroke();
   }
   if (rail) {
@@ -391,7 +391,7 @@ function buildContourMap() {
   }
   if (typeof drawZipMap === 'function') drawZipMap(g, k);
   for (const b of buildings) { g.fillStyle = b.tower ? '#3e4a56' : b.station ? '#4b7d94' : '#6d625a'; g.fillRect(b.x / k, b.y / k, b.w / k, b.h / k); }
-  g.font = '700 9px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '700 ' + Math.round(S / 85) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const a of areas) { g.lineWidth = 2.5; g.strokeStyle = 'rgba(10,20,30,0.7)'; g.strokeText(a.name, a.x / k, a.y / k); g.fillStyle = '#fff3c4'; g.fillText(a.name, a.x / k, a.y / k); }
 }
 // ground height for an obstacle (minimum over its footprint, sunk a bit)
@@ -618,8 +618,8 @@ function generateMapRaw() {
   // futuristic towers in the middle of the island (solid, not enterable)
   let tries = 0;
   let nTow = 0;
-  while (nTow < Math.round(13 * SQK) && tries++ < 1500) {
-    const w = rand(10, 15), h = rand(10, 15), a = rand(0, Math.PI * 2), r = rand(18, 120) * SQK;
+  while (nTow < Math.round(20 * SQK) && tries++ < 3000) {
+    const w = rand(11, 18), h = rand(11, 18), a = rand(0, Math.PI * 2), r = rand(18, 118) * SQK;
     const x = WORLD / 2 + Math.cos(a) * r - w / 2, y = WORLD / 2 + Math.sin(a) * r - h / 2;
     if (rectHitsRoad(x, y, w, h, 5) || overlaps(x, y, w, h, 9) || nearRail(x, y, w, h, 8) || rectNearRiver(x, y, w, h, 12) || inEstate(x + w / 2, y + h / 2, 20)) continue;
     nTow++;
@@ -629,7 +629,7 @@ function generateMapRaw() {
   }
   // downtown: tightly packed blocks of enterable buildings along the central streets
   tries = 0; let nDown = 0;
-  while (nDown < Math.round(70 * Math.sqrt(CNTK)) && tries++ < 5000) {
+  while (nDown < Math.round(85 * Math.sqrt(CNTK)) && tries++ < 9000) {
     const w = rand(9, 15), h = rand(8, 12), q = randomRoadSpot();
     if (Math.hypot(q.x - WORLD / 2, q.y - WORLD / 2) > 135 * SQK) continue;
     const side = Math.random() < 0.5 ? -1 : 1, gap = q.r.w / 2 + rand(3.5, 6) + Math.max(w, h) / 2;
@@ -782,45 +782,6 @@ function generateMapRaw() {
   }
 }
 // loot for one match: new places and new items every time, on the same island
-function spawnMapLoot() {
-  loot = [];
-  for (const b of buildings) {
-    const n = randi(4, 7);
-    for (let i = 0; i < n; i++) {
-      let x, y, k = 0;
-      do { x = rand(b.x + 1, b.x + b.w - 1); y = rand(b.y + 1, b.y + b.h - 1); } while (blocked3(x, y, b.gz + 0.5) && k++ < 12);
-      if (!blocked3(x, y, b.gz + 0.5)) spawnRandomLoot(x, y, true);
-    }
-  }
-  let tries = 0, open = 0;
-  while (open < Math.round(200 * CNTK) && tries++ < Math.round(4000 * CNTK)) {
-    const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
-    if (!circleFree(x, y, 1)) continue;
-    spawnRandomLoot(x, y, false);
-    open++;
-  }
-}
-function spawnRandomLoot(x, y, rich) {
-  const type = weighted(rich ? { weapon: 30, ammo: 19, heal: 18, helmet: 8, vest: 8, scope: 10, nade: 9, att: 7 } : { weapon: 25, ammo: 26, heal: 20, helmet: 8, vest: 8, scope: 7, nade: 7, att: 4 });
-  const lvl = () => +weighted({ 1: 55, 2: 35, 3: 10 });
-  if (type === 'weapon') {
-    const id = MODE.id === 'sniper' ? weighted({ p9: 22, dmr: 44, sr: 34 })
-      : weighted(rich ? { p9: 8, smg: 18, sg: 14, ar5: 20, rk7: 16, dmr: 9, sr: 5 } : { p9: 18, smg: 22, sg: 16, ar5: 16, rk7: 14, dmr: 6, sr: 3 });
-    const D = WEAPONS[id];
-    addLoot({ x, y, type, id, mag: 0 });
-    addLoot({ x: x + rand(-0.8, 0.8), y: y + rand(-0.8, 0.8), type: 'ammo', ammo: D.ammo, amount: AMMO[D.ammo].box * randi(1, 2) });
-  } else if (type === 'ammo') {
-    const a = MODE.id === 'sniper' ? weighted({ '9mm': 25, '556': 45, '300': 30 }) : weighted({ '9mm': 30, '556': 28, '762': 24, '12g': 12, '300': 6 });
-    addLoot({ x, y, type, ammo: a, amount: AMMO[a].box * randi(1, 2) });
-  } else if (type === 'heal') addLoot({ x, y, type, id: weighted({ bandage: 45, fak: 25, medkit: 8, drink: 22 }), amount: 1 });
-  else if (type === 'nade') addLoot({ x, y, type, id: weighted({ frag: 65, smoke: 35 }), amount: 1 });
-  else if (type === 'att') addLoot({ x, y, type, id: weighted({ supp: 30, grip: 35, mag: 35 }) });
-  else if (type === 'helmet') addLoot({ x, y, type, level: lvl() });
-  else if (type === 'vest') addLoot({ x, y, type, level: lvl() });
-  else addLoot({ x, y, type, level: +weighted(MODE.id === 'sniper' ? { 2: 10, 3: 15, 4: 30, 6: 25, 8: 20 } : { 1: 30, 2: 22, 3: 15, 4: 18, 6: 9, 8: 6 }) });
-}
-
-// ---------- loot ----------
 function addLoot(l) {
   l.mesh = buildLootModel(l);
   l.mesh.position.set(l.x, hAt(l.x, l.y) + 0.02, l.y);
@@ -862,7 +823,7 @@ function instanced(geo, mat, list, setter, shadow) {
     dummy.updateMatrix(); mats.push(dummy.matrix.clone()); cols.push(col ? col.clone() : null);
   });
   const buckets = new Map();
-  if (list.length > 120) {
+  if (list.length > 45) {
     mats.forEach((m, i) => { _ip.setFromMatrixPosition(m); const k = Math.floor(_ip.x / INST_TILE) + ',' + Math.floor(_ip.z / INST_TILE); let b = buckets.get(k); if (!b) buckets.set(k, b = []); b.push(i); });
   } else buckets.set('all', mats.map((m, i) => i));
   for (const idx of buckets.values()) {
@@ -992,8 +953,12 @@ function buildWorldMeshes() {
   instanced(GEO.box, MAT.concrete, buildings, (b, d) => { d.position.set(b.x + b.w / 2, b.gz - 1.5, b.y + b.h / 2); d.scale.set(b.w + 0.4, 3.0, b.h + 0.4); });
   const rectSet = (o, d) => { d.position.set(o.x + o.w / 2, o.gy + (o.base + o.ht) / 2, o.y + o.h / 2); d.scale.set(o.w, o.ht - o.base, o.h); };
   const byMat = (m) => obstacles.filter((o) => o.kind === 'rect' && o.mat === m);
-  instanced(GEO.box, MAT.wall, byMat('wall'), rectSet);
-  instanced(GEO.box, MAT.brick, byMat('brick'), rectSet);
+  // each house has its own paint: soft cream, terracotta, mint, sky blue... (the wall texture is grey, so the tint shows)
+  const PAINT = [0xfff1d6, 0xf4c9a4, 0xe9b08e, 0xcfe3cf, 0xc4dcea, 0xf6e3a8, 0xe8cfd2, 0xffffff, 0xd9d2c4].map((c) => new T.Color(c));
+  const paintOf = new Map(); for (const b of buildings) if (b.obs) for (const o of b.obs) paintOf.set(o, PAINT[Math.abs(Math.floor(b.x * 7.3 + b.y * 3.1)) % PAINT.length]);
+  const paintSet = (o, d) => { rectSet(o, d); return paintOf.get(o) || WHITE_C; };
+  instanced(GEO.box, MAT.wall, byMat('wall'), paintSet);
+  instanced(GEO.box, MAT.brick, byMat('brick'), paintSet);
   instanced(GEO.box, MAT.roof, byMat('roof'), rectSet);
   instanced(GEO.box, std({ color: 0xdfe3e6, roughness: 0.8 }), byMat('slab'), rectSet);   // floor slabs between storeys: plain concrete, no roof texture on the thin edge
   instanced(GEO.box, MAT.crate, byMat('crate'), rectSet);
@@ -1165,7 +1130,7 @@ function optimiseWorld() {
       piece = o.geometry.boundingSphere.radius * sc / n;
     }
     if (sph.radius > INST_TILE * 0.9 && !o.isInstancedMesh) piece = Math.max(piece, 30);   // long ribbons (roads) stay
-    const maxD = o.userData.maxD || (piece < 0.4 ? 110 : piece < 1.2 ? 200 : piece < 3 ? 340 : piece < 8 ? 560 : 1e9);
+    const maxD = o.userData.maxD || (piece < 0.4 ? 110 : piece < 1.2 ? 200 : piece < 3 ? 340 : piece < 8 ? 560 : o.isInstancedMesh && o.material !== MAT.tower && o.material !== MAT.neon ? 820 : 1e9);
     const e = { o, c: sph.center, r: sph.radius, maxD };
     const lo = o.isInstancedMesh && (o.geometry === GEO.crown ? GEO.crownLo : o.geometry === GEO.pine ? GEO.pineLo : o.geometry === GEO.bush ? GEO.bushLo : null);
     if (lo) { e.hi = o.geometry; e.lo = lo; }
@@ -1173,9 +1138,9 @@ function optimiseWorld() {
   });
 }
 // draw distance of small things per graphics setting
-const VIEW_K = MOBILE ? { low: 0.55, mid: 0.72, high: 0.85, ultra: 1 } : { low: 0.7, mid: 0.85, high: 1, ultra: 1 };
+const VIEW_K = MOBILE ? { low: 0.42, mid: 0.56, high: 0.7, ultra: 0.9 } : { low: 0.7, mid: 0.85, high: 1, ultra: 1 };
 // how far tree crowns and bushes keep their round shape
-const LEAF_K = MOBILE ? { low: -1, mid: 50, high: 120, ultra: 200 } : { low: 60, mid: 150, high: 230, ultra: 230 };
+const LEAF_K = MOBILE ? { low: -1, mid: 25, high: 70, ultra: 160 } : { low: 60, mid: 150, high: 230, ultra: 230 };
 // tree crowns cast their shadow with the low-poly shape: the outline is the same and it is less than half the work
 {
   const draw = renderer.shadowMap.render, swapped = [];

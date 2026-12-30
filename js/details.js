@@ -778,7 +778,7 @@ function updateDetails(dt) {
   areaT = 0.6;
   let inA = null, best = 1e9;
   for (const a of areas) { const d = Math.hypot(player.x - a.x, player.y - a.y); if (d < a.r && d < best) { best = d; inA = a; } }
-  if (inA !== areaLast) { areaLast = inA; if (inA && !player.drop) areaBanner = { text: inA.name, t: 3 }; }
+  if (inA !== areaLast) { areaLast = inA; if (inA) areaBanner = { text: inA.name, t: 3 }; }
 }
 let areaBanner = null;
 function drawAreaLabels(x0, y0, s) {
@@ -796,8 +796,9 @@ function drawAreaBanner(dt) {
   if (areaBanner.t <= 0) { areaBanner = null; return; }
   const a = Math.min(1, areaBanner.t, 3 - areaBanner.t + 0.01) ;
   ctx.save(); ctx.globalAlpha = clamp(a * 1.6, 0, 1);
-  ctx.font = '800 20px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(10,20,30,0.8)'; ctx.strokeText('📍 ' + areaBanner.text, W / 2, 96);
-  ctx.fillStyle = '#ffe9a8'; ctx.fillText('📍 ' + areaBanner.text, W / 2, 96);
+  const y = (Math.min(W, H) < 500 ? 120 : 175) + 28;   // under the minimap, like a street name
+  ctx.font = '800 16px system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(10,20,30,0.8)'; ctx.strokeText(areaBanner.text, W - 12, y);
+  ctx.fillStyle = '#ffe9a8'; ctx.fillText(areaBanner.text, W - 12, y);
   ctx.restore();
 }

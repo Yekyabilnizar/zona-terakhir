@@ -1,10 +1,9 @@
 // Service worker: simpan file game di HP agar cepat dibuka dan tetap jalan tanpa internet.
-const CACHE = 'zt-v40';
+const CACHE = 'zt-v41';
 const FILES = [
   './', 'index.html', 'privasi.html', 'style.css', 'manifest.webmanifest',
   'vendor/three.min.js', 'vendor/gltf-bundle.js', 'assets/soldier.json',
-  'js/log.js', 'js/core.js', 'js/models.js', 'js/rig.js', 'js/roads.js', 'js/world.js', 'js/streets.js', 'js/train.js', 'js/solid.js', 'js/zipline.js', 'js/details.js', 'js/fx.js', 'js/gear.js', 'js/entities.js', 'js/nav.js',
-  'js/weather.js', 'js/vehicles.js', 'js/hud.js', 'js/lobby.js', 'js/profile.js', 'js/missions.js', 'js/viewmodel.js', 'js/music.js', 'js/drop.js', 'js/aim.js', 'js/main.js', 'js/training.js', 'js/guide.js', 'js/save.js', 'js/pwa.js',
+  'js/log.js', 'js/core.js', 'js/models.js', 'js/rig.js', 'js/people.js', 'js/roads.js', 'js/world.js', 'js/cars.js', 'js/streets.js', 'js/train.js', 'js/solid.js', 'js/zipline.js', 'js/details.js', 'js/fx.js', 'js/gear.js', 'js/entities.js', 'js/nav.js', 'js/weather.js', 'js/vehicles.js', 'js/city.js', 'js/police.js', 'js/places.js', 'js/hud.js', 'js/lobby.js', 'js/profile.js', 'js/viewmodel.js', 'js/music.js', 'js/aim.js', 'js/main.js', 'js/training.js', 'js/guide.js', 'js/jobs.js', 'js/players.js', 'js/roleplay.js', 'js/save.js', 'js/pwa.js',
   'icons/icon-192.png', 'icons/icon-512.png'
 ];
 self.addEventListener('install', (e) => {

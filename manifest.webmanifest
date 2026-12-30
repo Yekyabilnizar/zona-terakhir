@@ -1,7 +1,7 @@
 {
-  "name": "Zona Terakhir — Battle Royale 3D",
+  "name": "Zona Terakhir: Roleplay Kota 3D",
   "short_name": "Zona Terakhir",
-  "description": "Game battle royale 3D di browser. Bisa dimainkan di HP Android dan laptop.",
+  "description": "Game roleplay kota 3D di browser. Bisa dimainkan di HP Android dan laptop.",
   "lang": "id",
   "start_url": "./index.html",
   "scope": "./",
