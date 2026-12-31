@@ -390,7 +390,7 @@ function buildContourMap() {
     g.setLineDash([]);
   }
   if (typeof drawZipMap === 'function') drawZipMap(g, k);
-  for (const b of buildings) { g.fillStyle = b.tower ? '#3e4a56' : b.station ? '#4b7d94' : '#6d625a'; g.fillRect(b.x / k, b.y / k, b.w / k, b.h / k); }
+  for (const b of buildings) { g.fillStyle = b.apt ? '#8a7f74' : b.tower ? '#3e4a56' : b.station ? '#4b7d94' : '#6d625a'; g.fillRect(b.x / k, b.y / k, b.w / k, b.h / k); }
   g.font = '700 ' + Math.round(S / 85) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const a of areas) { g.lineWidth = 2.5; g.strokeStyle = 'rgba(10,20,30,0.7)'; g.strokeText(a.name, a.x / k, a.y / k); g.fillStyle = '#fff3c4'; g.fillText(a.name, a.x / k, a.y / k); }
 }
@@ -627,6 +627,9 @@ function generateMapRaw() {
     const ant = addObs({ kind: 'circle', x: x + w / 2, y: y + h / 2, r: 0.25, base: o.ht, ht: o.ht + 6.3, type: 'antenna' });
     buildings.push({ x, y, w, h, tower: true, mat: 'tower', obs: [o, ant], wins: [] });
   }
+  // apartment blocks fill the rest of the city, out to the first stretch of the avenues
+  const aptClash = (x, y, w, h) => islandD(x + w / 2, y + h / 2) < 40 || rectHitsRoad(x, y, w, h, 4.2) || rectNearRiver(x, y, w, h, 11) || overlaps(x, y, w, h, 4.6) || nearRail(x, y, w, h, 7) || inEstate(x + w / 2, y + h / 2, 34) || (flyBridge && flyBridge.reserve && Math.hypot(x + w / 2 - flyBridge.reserve.x, y + h / 2 - flyBridge.reserve.y) < 60);
+  let nApt = addApartments(62, CITY_R2 * 0.99, aptClash);
   // downtown: tightly packed blocks of enterable buildings along the central streets
   tries = 0; let nDown = 0;
   while (nDown < Math.round(85 * Math.sqrt(CNTK)) && tries++ < 9000) {
@@ -639,9 +642,10 @@ function generateMapRaw() {
     if (flyBridge && flyBridge.reserve && Math.hypot(x + w / 2 - flyBridge.reserve.x, y + h / 2 - flyBridge.reserve.y) < 55) continue;
     addBuilding(x, y, w, h); nDown++;
   }
+  nApt += addApartments(95, CITY_R2 * 1.5, aptClash);
   // houses: most of them line the roads (towns), some scattered
   tries = 0;
-  while (buildings.length < Math.round(50 * CNTK) + nDown && tries++ < Math.round(4000 * CNTK)) {
+  while (buildings.length < Math.round(50 * CNTK) + nDown + nApt && tries++ < Math.round(4000 * CNTK)) {
     const w = rand(8, 16), h = rand(7, 12);
     let x, y;
     if (Math.random() < 0.75) {
@@ -732,7 +736,7 @@ function generateMapRaw() {
     let w = low ? s * 2.6 : s, h = low ? 0.5 : s;
     if (low && Math.random() < 0.5) [w, h] = [h, w];
     const x = rand(5, WORLD - 5 - w), y = rand(5, WORLD - 5 - h);
-    if (rectHitsRoad(x, y, w, h, 1)) continue;
+    if (rectHitsRoad(x, y, w, h, 1) || Math.hypot(x - WORLD / 2, y - WORLD / 2) < CITY_R2 * 1.2) continue;
     if (insideBuilding(x + w / 2, y + h / 2, 3)) continue;
     if (!circleFree(x + w / 2, y + h / 2, Math.max(w, h) / 2 + 2.5)) continue;
     addRect(x, y, w, h, 0, low ? 1.1 : rand(1.0, 1.9), low ? 'cover' : 'crate', low ? 'concrete' : 'crate');
@@ -744,7 +748,7 @@ function generateMapRaw() {
     const tree = Math.random() < 0.68;
     const r = tree ? rand(0.25, 0.42) : rand(0.7, 2.3);
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
-    if (onRoad(x, y, r + 2) || insideBuilding(x, y, r + 3) || (tree && railDist(x, y) < 7)) continue;
+    if (onRoad(x, y, r + 3) || insideBuilding(x, y, r + 3) || (tree ? railDist(x, y) < 7 : Math.hypot(x - WORLD / 2, y - WORLD / 2) < CITY_R2 * 1.2)) continue;
     if (!circleFree(x, y, tree ? 2.6 : r + 2.5)) continue;
     addObs({ kind: 'circle', x, y, r, ht: tree ? 9.4 : r * 1.4, type: tree ? 'tree' : 'rock', s: tree ? rand(0.8, 1.35) : 1, pine: Math.random() < 0.45 });
     round++;
@@ -924,13 +928,12 @@ function buildWorldMeshes() {
     // pavements, kerbs and curb lights stop where they would run across another road at the same level (junctions, ramp feet)
     const cut = (x, y) => { if (roadDistEx(x, y, r) > 0.3) return false; const dk = typeof overDeck === 'function' ? overDeck(x, y) : null; return dk === null || dk - hAt(x, y) < 1.5; };
     if (!r.tol && !r.ramp && !r.estate) for (const sgn of [-1, 1]) {
-      worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.85), sgn * (r.w / 2 + 2.3), 0, sideM, { across: 1, height: H(0.075 + e), skip: cut }));
-      worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.78), sgn * (r.w / 2 + 0.88), 0, kerbM, { across: 1, height: H(0.1 + e), skip: cut }));
+      worldGroup.add(ribbon(r, sgn < 0 ? -r.w / 2 - 2.6 : r.w / 2 + 0.85, sgn < 0 ? -r.w / 2 - 0.85 : r.w / 2 + 2.6, 0, sideM, { across: 1, height: H(0.075 + e), skip: cut }));
+      worldGroup.add(ribbon(r, sgn < 0 ? -r.w / 2 - 0.88 : r.w / 2 + 0.78, sgn < 0 ? -r.w / 2 - 0.78 : r.w / 2 + 0.88, 0, kerbM, { across: 1, height: H(0.1 + e), skip: cut }));
     }
-    // toll road: double median line and lane lines
-    if (r.tol) {
+    // wide roads: double median line; the dashes below separate the two lanes each way
+    if (r.w >= 13) {
       for (const o of [-0.22, 0.22]) worldGroup.add(ribbon(r, o - 0.06, o + 0.06, 0, MAT.line, { across: 1, height: H(0.05 + e) }));
-      for (const o of [-r.w / 4, r.w / 4]) worldGroup.add(ribbon(r, o - 0.05, o + 0.05, 0, MAT.line, { across: 1, height: H(0.05 + e), vLen: 6 }));
     }
     // futuristic neon curb lights on both sides of every road
     for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.5), sgn * (r.w / 2 + 0.78), 0, MAT.neonCyan, { across: 1, height: H(0.075 + e), skip: cut }));
@@ -940,9 +943,11 @@ function buildWorldMeshes() {
   const dashes = [];
   for (const r of roads) for (let d = 3; d < r.len - 3; d += 8) {
     const p = pathAt(r, d); if (roadDistEx(p.x, p.y, r) < 0.5) { const dk0 = overDeck(p.x, p.y); if (dk0 === null || dk0 - hAt(p.x, p.y) < 1.5) continue; }
-    const dk = bridgeDeckAt(r, d), da = bridgeDeckAt(r, d - 1.6), db = bridgeDeckAt(r, d + 1.6); p.h0 = dk === null ? hAt(p.x - p.dx * 1.6, p.y - p.dy * 1.6) : (da === null ? dk : da) + 0.03; p.h1 = dk === null ? hAt(p.x + p.dx * 1.6, p.y + p.dy * 1.6) : (db === null ? dk : db) + 0.03; dashes.push(p);
+    const dk = bridgeDeckAt(r, d), da = bridgeDeckAt(r, d - 1.6), db = bridgeDeckAt(r, d + 1.6); p.h0 = dk === null ? hAt(p.x - p.dx * 1.6, p.y - p.dy * 1.6) : (da === null ? dk : da) + 0.03; p.h1 = dk === null ? hAt(p.x + p.dx * 1.6, p.y + p.dy * 1.6) : (db === null ? dk : db) + 0.03; p.w = r.w; dashes.push(p);
   }
-  instanced(GEO.box, MAT.dash, dashes, (p, o) => {
+  const lanes = [], thin = [];
+  for (const p of dashes) if (p.w >= 13) for (const s of [-1, 1]) lanes.push(Object.assign({}, p, { x: p.x - p.dy * s * p.w / 4, y: p.y + p.dx * s * p.w / 4 })); else thin.push(p);
+  for (const [mat, list] of [[MAT.dash, thin], [MAT.line, lanes]]) instanced(GEO.box, mat, list, (p, o) => {
     const h0 = p.h0, h1 = p.h1;
     o.position.set(p.x, (h0 + h1) / 2 + 0.07, p.y);
     o.rotation.order = 'YXZ'; o.rotation.y = -Math.atan2(p.dy, p.dx); o.rotation.z = Math.atan2(h1 - h0, 3.2);
@@ -976,7 +981,8 @@ function buildWorldMeshes() {
   }
   instanced(GEO.box, MAT.neon, edges, (e, d) => { d.position.set(e.x, e.h, e.y); d.scale.set(e.sx, 0.09, e.sz); return e.c; }, false);
   // towers: glass facades, glowing rings, antenna with a red light
-  const towers = buildings.filter((b) => b.tower).map((b) => b.obs[0]);
+  const towers = buildings.filter((b) => b.tower && !b.apt).map((b) => b.obs[0]);
+  buildApartments();
   instanced(GEO.box, MAT.tower, towers, (o, d) => { d.position.set(o.x + o.w / 2, o.gy + o.ht / 2, o.y + o.h / 2); d.scale.set(o.w, o.ht, o.h); });
   const rings = [];
   towers.forEach((o, i) => { for (let hh = 9; hh < o.ht - 2; hh += 9) rings.push({ o, hh, c: NEON[i % 2] }); rings.push({ o, hh: o.ht - 0.4, c: NEON[(i + 1) % 2] }); });

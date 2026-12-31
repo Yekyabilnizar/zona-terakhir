@@ -60,7 +60,7 @@ function loadRig(done) {
   if (!window.GLTFNS || !window.SkeletonUtils) { console.error('rig: loader missing', !!window.GLTFNS, !!window.SkeletonUtils); done(false); return; }
   let finished = false;
   const fin = (ok) => { if (!finished) { finished = true; done(ok); } };
-  setTimeout(() => fin(false), 25000);
+  setTimeout(() => fin(false), 60000);
   new GLTFNS.GLTFLoader().load('assets/soldier.json', (g) => {
     try { setupRig(g); fin(true); } catch (er) { console.error('rig', er); fin(false); }
   }, undefined, (er) => { console.error('rig load', er); fin(false); });

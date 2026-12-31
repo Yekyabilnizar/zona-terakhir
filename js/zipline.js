@@ -39,7 +39,7 @@ function genZiplines() {
   ziplines = [];
   const groundOk = (x, y) => x > 10 && y > 10 && x < WORLD - 10 && y < WORLD - 10 && islandD(x, y) > 16 && !onRoad(x, y, 1.5) && circleFree(x, y, 2.2);
   // towers: one line from each roof down to the ground
-  for (const b of buildings.filter((q) => q.tower)) {
+  for (const b of buildings.filter((q) => q.tower && !q.apt)) {
     const o = b.obs[0], top = o.gy + o.ht, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
     for (let k = 0; k < 40; k++) {
       const a = rand(0, Math.PI * 2), L = rand(110, 175), ex = Math.cos(a), ey = Math.sin(a);
