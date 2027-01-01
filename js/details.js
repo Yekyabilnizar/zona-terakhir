@@ -262,7 +262,7 @@ function genDetails() {
       if (ok) for (let k = 10; k < pts.length && ok; k++) for (let j = 0; j < Math.min(6, k - 8); j++) if (d2(pts[k].x, pts[k].y, pts[j].x, pts[j].y) < 16 * 16) { ok = false; break; }
       if (ok) for (let k = 1; k < pts.length - 1 && ok; k++) { const a = pts[k - 1], b = pts[k], c2 = pts[k + 1], t1 = Math.atan2(b.y - a.y, b.x - a.x), t2 = Math.atan2(c2.y - b.y, c2.x - b.x); let da = Math.abs(t2 - t1); if (da > Math.PI) da = 2 * Math.PI - da; if (da > 0.5) ok = false; }
       if (!ok || crossesOther(pts.slice(2, -7), c.r)) continue;
-          const rd = finishPath({ pts, w: 11, closed: false, access: true });
+          const rd = finishPath({ pts, w: 7, closed: false, access: true });
           roads.push(rd); buildRoadGrid();
           for (let k = 0; k < pts.length; k += 3) clearArea(pts[k].x, pts[k].y, 9);
           for (let k = 0; k < pts.length; k += 2) { const p = pts[k], x0 = Math.floor((p.x - 14) / HM_STEP), x1 = Math.ceil((p.x + 14) / HM_STEP), y0 = Math.floor((p.y - 14) / HM_STEP), y1 = Math.ceil((p.y + 14) / HM_STEP);
