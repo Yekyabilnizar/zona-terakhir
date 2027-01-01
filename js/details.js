@@ -497,7 +497,7 @@ function genDetails() {
     if (f === 0) areas.push({ name: 'LADANG SURYA', x: s.x, y: s.y, r: 18 });
   }
   // ---- wind turbines on the biggest hills ----
-  hillList.slice().sort((a, b) => b.h - a.h).slice(0, 4).forEach((h) => {
+  hillList.filter((h) => !h.sign).sort((a, b) => b.h - a.h).slice(0, 4).forEach((h) => {
     const x = h.x + rand(-6, 6), y = h.y + rand(-6, 6);
     if (!circleFree(x, y, 2) || onRoad(x, y, 6)) return;
     const o = addObs({ kind: 'circle', x, y, r: 0.45, base: 0, ht: 26, type: 'turbine' });
@@ -769,6 +769,7 @@ function buildDetailMeshes(group) {
 function updateDetails(dt) {
   if (riverTex) { riverTex.a.offset.y -= dt * 0.05; riverTex.a.offset.x = Math.sin(performance.now() / 3500) * 0.03; riverTex.b.offset.y += dt * 0.032; riverTex.b.offset.x += dt * 0.012; }
   for (const r of turbines) r.rotation.x += dt * 0.9;
+  updateLuxury(dt);
   areaT -= dt;
   if (areaT > 0 || !player || !player.alive || typeof announce !== 'function') return;
   areaT = 0.6;

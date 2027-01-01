@@ -83,6 +83,7 @@ function shorePt(a, d) {
 // push a point back onto the island (keeps people and cars out of deep water)
 function keepOnIsland(e, m) {
   let d = islandD(e.x, e.y); if (d >= -m) return false;
+  if (LUX && LUX.pier && LUX.pier.parts.some((q) => e.x > q[0] && e.x < q[2] && e.y > q[1] && e.y < q[3])) return false;   // the pier reaches out over the sea
   for (let k = 0; k < 3 && d < -m; k++) { const gx = islandD(e.x + 3, e.y) - islandD(e.x - 3, e.y), gy = islandD(e.x, e.y + 3) - islandD(e.x, e.y - 3), g = Math.hypot(gx, gy) || 1, s = -m - d + 0.01; e.x += gx / g * s; e.y += gy / g * s; d = islandD(e.x, e.y); }
   return true;
 }

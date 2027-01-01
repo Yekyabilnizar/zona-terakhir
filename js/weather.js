@@ -2,8 +2,8 @@
 // ---------- waktu dan cuaca: siang, senja, malam, hujan. Jam kota (roleplay.js) mencampur keduanya pelan-pelan ----------
 // top/bottom = sky, sun = colour/strength, off = where the light comes from, see = how far bots notice people
 const WEATHER = {
-  siang: { name: 'Siang cerah', w: 45, top: 0x6a95c4, bottom: 0xdfe7ea, fog: 0xd3dde2, dens: 1, sun: 0xffe9cf, sunI: 2.25, hemi: 1.25, hs: 0xd9e6ef, hg: 0x77735a, amb: 0.3, off: [55, 60, 38], env: 1, cloud: 1, glow: 0, see: 1 },
-  senja: { name: 'Senja', w: 25, top: 0x41598f, bottom: 0xf2b78c, fog: 0xe0b093, dens: 1.15, sun: 0xffa866, sunI: 2.1, hemi: 1.25, hs: 0xd8c0cc, hg: 0x6d5a4c, amb: 0.28, off: [78, 34, 30], env: 0.7, cloud: 0.85, glow: 0.55, see: 0.95 },
+  siang: { name: 'Siang cerah', w: 45, top: 0x6d9fd4, bottom: 0xece7dd, fog: 0xdbdfdf, dens: 1, sun: 0xffe9cf, sunI: 2.25, hemi: 1.25, hs: 0xd9e6ef, hg: 0x77735a, amb: 0.3, off: [55, 60, 38], env: 1, cloud: 1, glow: 0, see: 1 },
+  senja: { name: 'Senja', w: 25, top: 0x4b4a90, bottom: 0xffa27c, fog: 0xe6a48f, dens: 1.1, sun: 0xff9f63, sunI: 2.3, hemi: 1.25, hs: 0xd8c0cc, hg: 0x6d5a4c, amb: 0.28, off: [78, 34, 30], env: 0.7, cloud: 0.85, glow: 0.55, see: 0.95 },
   malam: { name: 'Malam', w: 12, top: 0x0d1a3a, bottom: 0x3a5480, fog: 0x33496e, dens: 1.35, sun: 0x9dbcf2, sunI: 1.35, hemi: 1.35, hs: 0x8fabde, hg: 0x3a4456, amb: 0.5, off: [-40, 70, 35], env: 0.22, cloud: 0.18, glow: 1.15, see: 0.75 },
   hujan: { name: 'Hujan', w: 18, top: 0x6d7a86, bottom: 0xb4bec4, fog: 0xa8b3ba, dens: 2.1, sun: 0xdbe3ea, sunI: 1.1, hemi: 1.75, hs: 0xc3ced6, hg: 0x74776a, amb: 0.5, off: [30, 75, 25], env: 0.6, cloud: 0.55, glow: 0.35, see: 0.8, rain: true },
 };

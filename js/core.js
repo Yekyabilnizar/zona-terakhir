@@ -292,7 +292,7 @@ TEX.fabric.repeat.set(3, 3); TEX.camo.repeat.set(1.5, 1.5); TEX.skin.repeat.set(
 const sea = new T.Mesh(new T.PlaneGeometry(6000, 6000), new T.MeshStandardMaterial({ color: 0x3d6f88, map: TEX.waves, roughness: 0.12, metalness: 0.25, envMap: ENV, envMapIntensity: 0.9 }));
 sea.rotation.x = -Math.PI / 2; sea.position.set(WORLD / 2, -0.8, WORLD / 2);
 scene.add(sea);
-const sand = new T.Mesh(new T.PlaneGeometry(WORLD + 60, WORLD + 60), new T.MeshStandardMaterial({ color: 0xe0cf98, roughness: 1 }));   // reshaped to the coastline each round
+const sand = new T.Mesh(new T.PlaneGeometry(WORLD + 60, WORLD + 60), new T.MeshStandardMaterial({ color: 0xefdfb2, roughness: 1 }));   // reshaped to the coastline each round
 sand.rotation.x = -Math.PI / 2; sand.position.set(WORLD / 2, -0.3, WORLD / 2);
 sand.receiveShadow = true;
 scene.add(sand);

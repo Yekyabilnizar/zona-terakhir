@@ -62,7 +62,8 @@ python3 -m http.server 8000
 Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan untuk melihat. Tombol TEMBAK ada di kanan dan kiri. Tombol lainnya: BIDIK, Lompat, Jongkok, Tiarap, Isi, Obat, Lari, Tas, FPP/TPP, dan Naik mobil / Zipline (muncul saat dekat mobil atau tiang zipline). Saat menyetir: tombol ◀ ▶ di kiri untuk belok (joystick juga bisa), tombol GAS dan REM/MUNDUR di kanan. Kamera otomatis kembali ke belakang mobil. Ketuk minimap untuk membuka peta besar.
 
 ## Fitur
-- Pulau berbentuk mirip Bali (ujung barat panjang, semenanjung di selatan) di peta 2000 x 2000 m, seluruhnya kota: sekitar 1.600 gedung sampai tepi pantai (apartemen, ruko, menara kaca, rumah beratap genteng) di sepanjang 26 km jalan empat sampai enam lajur yang saling terhubung, dua jalan lingkar, bukit, sungai, pantai, kereta, dan zipline
+- Pulau berbentuk mirip Bali (ujung barat panjang, semenanjung di selatan) di peta 2000 x 2000 m, seluruhnya kota: sekitar 1.480 gedung sampai tepi pantai (apartemen, menara kaca bermahkota emas, vila putih berkolam renang, ruko, rumah beratap genteng) di sepanjang 26 km jalan empat sampai enam lajur yang saling terhubung, dua jalan lingkar, bukit, sungai, pantai, kereta, dan zipline
+- Suasana mewah ala Los Angeles: papan nama raksasa "ZONA TERAKHIR" di bukit, pohon palem tinggi di sepanjang jalan utama, trotoar bintang, papan iklan di atap (merek karangan), air mancur, lampu sorot malam hari, pos penjaga pantai, dan Dermaga Bintang dengan bianglala
 - Warga dengan tubuh, wajah, rambut, dan baju bertekstur (3 pilihan wajah, pria dan wanita, 3 tingkat detail)
 - Karakter manusia bersendi (kepala, badan, lengan, kaki) dengan helm, rompi, tas, dan animasi jalan, lari, jongkok, tiarap, mengemudi
 - 7 senjata dengan 5 jenis peluru: Pistol P9, SMG Kilat, Shotgun S12, Senapan AR-5, Senapan RK-7, DMR Garuda, Sniper Elang
@@ -120,6 +121,7 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/rig.js`: karakter 3D realistis dengan kerangka (skeleton): animasi diam/jalan/lari, IK tangan untuk memegang dan membidik senjata, jongkok, tiarap, reload, heal, duduk di mobil
 - `js/roads.js`: jalan berkelok, jalan lingkar, rel kereta layang
 - `js/apartments.js`: gedung apartemen dan toko di lantai dasarnya
+- `js/luxury.js`: ornamen ala Los Angeles (papan nama bukit, dermaga, vila, air mancur, palem, papan iklan)
 - `js/world.js`: pembuatan peta, gedung, tabrakan, loot
 - `js/shapes.js`: bentuk pohon, palem, semak, trotoar, dan atap genteng
 - `js/train.js`: kereta dan stasiun
