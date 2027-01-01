@@ -11,7 +11,7 @@ function spawnCars() {
   let tries = 0;
   while (cars.length < want && tries++ < 5000) {
     const q = randomRoadSpot(), lane = Math.random() < 0.5 ? -1 : 1, inCity = Math.hypot(q.x - mid, q.y - mid) < CITY_R2 + 90;
-    if (q.r.ramp || q.r.w > 12 || (!inCity && Math.random() < 0.6)) continue;
+    if (q.r.ramp || q.r.tol || q.r.ring || (!inCity && Math.random() < 0.6)) continue;
     const off = q.r.w / 2 + 0.1, x = q.x + q.dy * off * lane, y = q.y - q.dx * off * lane, angle = Math.atan2(q.dy, q.dx) + (lane > 0 ? 0 : Math.PI);
     const fx0 = Math.cos(angle), fy0 = Math.sin(angle);
     if (x < 30 || y < 30 || x > WORLD - 30 || y > WORLD - 30 || inWater(x, y)) continue;
@@ -65,16 +65,24 @@ function enterVehicle(e, c) {
 function exitVehicle(e, force) {
   const c = e.vehicle;
   if (!c) return;
-  if (!force && Math.abs(c.speed) > 9) return;
+  // too fast to step out: the car brakes by itself and the door opens as soon as it is slow (see updateCars)
+  if (!force && !c.gone && Math.abs(c.speed) > 3) { if (e.isPlayer) { if (c.driver === e && !c.outT) announce('Mengerem, lalu turun'); c.outT = c.driver === e ? 5 : 0; if (c.driver === e) return; } if (Math.abs(c.speed) > 9) { if (e.isPlayer) announce('Tunggu mobilnya pelan'); return; } }
+  c.outT = 0;
   if (c.driver === e) c.driver = null; e.vehicle = null; e.posture = 'stand';   // a passenger leaves the driver in place
   const fx = Math.cos(c.angle), fy = Math.sin(c.angle);
   const sides = [[-fy, fx], [fy, -fx], [-fx, -fy], [fx, fy]];   // the driver sits on the right
   // step out on the car's own level (a flyover deck stays a deck, the road underneath stays the road)
   let lv = hC(c, c.x, c.y);
-  for (const [sx, sy] of sides) {
-    const x = c.x + sx * 2.1, y = c.y + sy * 2.1, h = hC(c, x, y);
-    if (Math.abs(h - lv) < 1.2 && !blocked3(x, y, h + 0.5) && x > 1 && y > 1 && x < WORLD - 1 && y < WORLD - 1) { e.x = x; e.y = y; lv = h; break; }
-  }
+  // the four sides first, then wider and wider rings: a car wedged between walls never keeps anyone inside
+  let out = false;
+  const roomAt = (x, y, dz) => {
+    const h = hC(c, x, y); if (Math.abs(h - lv) > dz || x < 3 || y < 3 || x > WORLD - 3 || y > WORLD - 3) return false;
+    for (const [ax, ay] of [[0, 0], [0.32, 0], [-0.32, 0], [0, 0.32], [0, -0.32]]) if (blocked3(x + ax, y + ay, h + 0.5) || blocked3(x + ax, y + ay, h + 1.4)) return false;
+    if (cars.some((o) => o !== c && d2(o.x, o.y, x, y) < 16 && Math.abs(hC(o, o.x, o.y) - h) < 2 && carCircles(o).some((p) => d2(p.x, p.y, x, y) < (CAR_R + 0.4) ** 2))) return false;
+    e.x = x; e.y = y; lv = h; return true;
+  };
+  for (const [i, [sx, sy]] of sides.entries()) if ((out = roomAt(c.x + sx * (i < 2 ? 1.75 : 3), c.y + sy * (i < 2 ? 1.75 : 3), 1.2))) break;
+  for (let r = 3; r < 26 && !out; r += r < 8 ? 1 : 2) for (let k = 0; k < 16 && !out; k++) { const a = c.angle + Math.PI / 2 + k * Math.PI / 8; out = roomAt(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, 1.2 + r * 0.15); }
   e.jy = Math.max(0, lv - hAt(e.x, e.y)); e.jv = 0; e.zAbs = hAt(e.x, e.y) + e.jy; e.zx = e.x; e.zy = e.y;
   if (Math.abs(c.speed) > 3) damage(e, Math.abs(c.speed) * 2, null);
   sfx('door', c.x, c.y);
@@ -84,14 +92,18 @@ function exitVehicle(e, force) {
     document.querySelectorAll('#touchUI .drive').forEach((b) => b.classList.remove('on'));
   }
 }
-function damageCar(c, amount, src) {
+function damageCar(c, amount, src, crash) {
   if (c.wreck) return;
-  c.hp -= amount;
+  const k0 = c.hp / c.maxHp, mine = player && player.vehicle === c;
+  if (crash && RP) c.hp = Math.min(c.hp, Math.max(c.maxHp * 0.04, c.hp - amount)); else c.hp -= amount;   // a bump wrecks the engine, it never blows the car up
   if (src) c.lastHit = src;
-  if (c.hp <= 0) explodeCar(c);
+  const k1 = c.hp / c.maxHp; if (RP && mine) for (const [k, t] of [[0.5, 'Mobil mulai rusak. Bengkel bisa memperbaikinya.'], [LIMP, 'Mesin rusak! Mobil cuma bisa jalan pelan ke bengkel.']]) if (k0 >= k && k1 < k) toast(t, 'bad');
+  if (c.hp > 0) return;
+  if (RP && mine) { if (!(c.fuse > 0)) { c.hp = 0; c.fuse = 5; sfx('crash', c.x, c.y); buzz(120); } } else explodeCar(c);   // time to get out first
 }
+const LIMP = 0.15;
 function explodeCar(c) {
-  c.wreck = true; c.hp = 0; c.speed = 0; c.burnT = 8; if (c.job && typeof jobCarLost === 'function') jobCarLost(c);
+  c.wreck = true; c.fuse = 0; c.hp = 0; c.speed = 0; c.burnT = 8; if (c.job && typeof jobCarLost === 'function') jobCarLost(c);
   const u = c.mesh.userData;
   u.paint.color.set(0x1e1b18); u.paint.metalness = 0; u.paint.roughness = 1; u.paint.clearcoat = 0; u.paint.envMapIntensity = 0.1;
   for (let i = 0; i < 40; i++) addSpark(c.x + rand(-1, 1), c.y + rand(-1, 1), hC(c, c.x, c.y) + rand(0.5, 1.5), 1, rand(0.3, 0.7), 0.1, 1, rand(0.4, 1.0), 8);
@@ -115,6 +127,7 @@ function updateCars(dt) {
       if (Math.random() < 0.5) addSpark(c.x + rand(-1, 1), c.y + rand(-1.5, 1.5), hC(c, c.x, c.y) + 1.3, 1, rand(0.35, 0.6), 0.05, 1, rand(0.3, 0.7), 1.5);
     }
     if (c.wreck) continue;
+    if (c.fuse > 0) { c.fuse -= dt; if (Math.random() < 0.4) addSpark(c.x + rand(-1, 1), c.y + rand(-1, 1), hC(c, c.x, c.y) + 1.1, 1, rand(0.35, 0.6), 0.05, 1, rand(0.3, 0.7), 1.5); if (c.fuse <= 0) { explodeCar(c); continue; } }
     // a parked car that nobody touches costs nothing
     if (!c.driver && Math.abs(c.speed) < 0.05 && c.slip < 0.05 && c.zr !== undefined && c.rest > 0.6) continue;
     c.rest = c.driver || Math.abs(c.speed) > 0.05 ? 0 : (c.rest || 0) + dt;
@@ -136,6 +149,7 @@ function updateCars(dt) {
       if (touch.gas) throttle = 1;
       if (touch.brake) throttle = -1;
       steerUser = steerIn !== 0;
+      if (c.outT > 0) { c.outT -= dt; throttle = 0; brake = true; if (Math.abs(c.speed) <= 3 || c.outT <= 0) { c.speed = clamp(c.speed, -3, 3); exitVehicle(d); continue; } }
       if (c.fuel <= 0) throttle = 0; else c.fuel = Math.max(0, c.fuel - (0.004 + Math.abs(c.speed) * 0.0011 * (K.acc / 8)) * dt);
     } else if (d) { const q = npcDrive(d, c, dt); throttle = q.throttle; steerIn = q.steer; brake = q.brake; }
     if (c.driver !== d) continue;
@@ -148,7 +162,7 @@ function updateCars(dt) {
     c.tp += (tp - c.tp) * Math.min(1, dt * 10); c.tr += (tr - c.tr) * Math.min(1, dt * 10);
     const road = onRoad(c.x, c.y, 0.5);
     const roadMul = road ? 1 : K.R > 0.38 ? 0.85 : 0.7;
-    const maxF = K.v * roadMul, maxR = -9;
+    const maxF = K.v * roadMul * (RP && c.hp < c.maxHp * LIMP ? 0.28 : 1), maxR = -9;
     c.braking = brake || (throttle < 0 && c.speed > 0.5) || (c.driver && !throttle && Math.abs(c.speed) < 0.4);
     if (throttle > 0) c.speed += (c.speed < -0.5 ? 18 : K.acc * (1 - Math.max(0, c.speed) / (K.v * 1.18))) * throttle * dt;
     else if (throttle < 0) c.speed += (c.speed > 0.5 ? -18 : -6) * -throttle * dt;
@@ -219,8 +233,9 @@ function updateCars(dt) {
     if (hit) {
       const impact = Math.abs(c.speed);
       if (impact > 7) {
-        damageCar(c, impact * (d && d.isPlayer ? 2.2 : 1), null); if (RP && d && d.isPlayer) rpCrash(c, impact, hitCar);
-        if (d && d.isPlayer && impact > 15) damage(d, (impact - 13) * 2.5, null);
+        if (!(c.hitT > gameTime)) { c.hitT = gameTime + 0.35; damageCar(c, impact * (d && d.isPlayer ? 1.5 : 1), null, true); } if (RP && d && d.isPlayer) rpCrash(c, impact, hitCar);
+        // a hard crash hurts, but a crash alone never knocks anyone out
+        if (d && d.isPlayer && impact > 17 && !(d.crashT > gameTime)) { d.crashT = gameTime + 1.2; const hurt = Math.min((impact - 15) * 1.3, d.hp - 12); if (hurt > 0) { damage(d, hurt, null); dmgFlash = 0.25; } }
         if (d && d.isPlayer) camShake = 0.12;
         sfx('crash', c.x, c.y);
       }

@@ -8,6 +8,7 @@ const PLACE_T = {
   kurir: { name: 'Gudang Kurir', ico: '📦', c: 0xb07a45 }, ikan: { name: 'Dermaga Nelayan', ico: '🎣', c: 0x3aa0c8 }, rumah: { name: 'Rumah', ico: '🏠', c: 0x5fc26a }, kos: { name: 'Kamar Kos', ico: '🛏️', c: 0x5fc26a },
 };
 const HOUSE_NAMES = ['Permata 1', 'Permata 2', 'Permata 3', 'Permata 4', 'Permata 5', 'Permata 6', 'Permata 7', 'Permata 8', 'Permata 9', 'Permata 10'];
+const SIGN_D = MOBILE ? 150 : 260;   // wall signs are unreadable further away
 let places = [], placeGroup = null, placeRings = [], jobRing = null, pumps = [];
 const dirOf = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
 // the spot in front of a building on the side that faces the nearest street
@@ -23,6 +24,18 @@ function frontOf(b, only) {
     }
   }
   return best;
+}
+// petrol stations need open ground beside a road: the sites are kept free while the blocks around them fill up
+let pumpSites = [];
+function planPumps() {
+  pumpSites = []; const rnd = mulberry32(77), C = WORLD / 2;
+  for (let k = 0; k < 9000 && pumpSites.length < 5; k++) {
+    const r = roads[Math.floor(rnd() * roads.length)], s = rnd() * r.len, p = pathAt(r, s), sd = rnd() < 0.5 ? 1 : -1, off = r.w / 2 + 6.6, x = p.x - p.dy * off * sd, y = p.y + p.dx * off * sd, dc = Math.hypot(x - C, y - C);
+    if (r.ramp || r.estate || bridges.some((b) => b.r === r && b.pts.some((u) => d2(u.x, u.y, x, y) < 400)) || (pumpSites.length < 2 ? dc > CITY_R2 * 1.25 : dc < CITY_R2 * 1.3) || islandD(x, y) < 25 || riverD(x, y) < 25 || railDist(x, y) < 13 || inEstate(x, y, 14) || pumpSites.some((q) => d2(q.x, q.y, x, y) < 260 * 260)) continue;
+    const L = (u, v) => ({ x: x + p.dx * u - p.dy * v * sd, y: y + p.dy * u + p.dx * v * sd }); let ok = true, h0 = hAt(x, y);
+    for (let u = -9; u <= 9 && ok; u += 3) for (let v = -4.5; v <= 4.5; v += 3) { const q = L(u, v); if (roadDist(q.x, q.y, 1) < 0.6 || !circleFree(q.x, q.y, 1.6) || Math.abs(hAt(q.x, q.y) - h0) > 0.45) { ok = false; break; } }
+    if (!ok) continue; const S = { x, y, a: Math.atan2(p.dy, p.dx), h: h0, L, sd, dx: p.dx, dy: p.dy }; pumpSites.push(S);
+  }
 }
 function makePlaces() {
   places = []; const C = WORLD / 2, grd = new Map(), key = (i, j) => i * 1000 + j;
@@ -47,16 +60,12 @@ function makePlaces() {
   const pt = areas.find((a) => a.name === 'PELABUHAN LAUT') || { x: C + 500, y: C };
   for (const a0 of [Math.atan2(pt.y - C, pt.x - C) + 0.12, Math.atan2(pt.y - C, pt.x - C) + Math.PI]) for (let k = 0; k < 80; k++) { const a = a0 + (k & 1 ? 1 : -1) * k * 0.008, r = coastR(a) - 5, x = C + Math.cos(a) * r, y = C + Math.sin(a) * r; if (riverD(x, y) < 20 || obstacles.near(x, y).some((q) => q.kind === 'circle' && d2(x, y, q.x, q.y) < 9)) continue; add('ikan', null, { x, y, nx: Math.cos(a), ny: Math.sin(a), L: 4 }); break; }
   // petrol stations need open ground beside a road; the roof, columns and pumps are real obstacles
-  pumps = []; const rnd = mulberry32(77), clear = (x, y, r) => obstacles.near(x, y).every((q) => (q.kind === 'circle' ? d2(x, y, q.x, q.y) > (r + q.r) ** 2 : d2(x, y, clamp(x, q.x, q.x + q.w), clamp(y, q.y, q.y + q.h)) > r * r));
-  for (let k = 0; k < 9000 && pumps.length < 5; k++) {
-    const r = roads[Math.floor(rnd() * roads.length)], s = rnd() * r.len, p = pathAt(r, s), sd = rnd() < 0.5 ? 1 : -1, off = r.w / 2 + 6.6, x = p.x - p.dy * off * sd, y = p.y + p.dx * off * sd, dc = Math.hypot(x - C, y - C);
-    if (r.ramp || (pumps.length < 2 ? dc > CITY_R2 * 1.25 : dc < CITY_R2 * 1.3) || islandD(x, y) < 25 || riverD(x, y) < 25 || railDist(x, y) < 13 || inEstate(x, y, 14) || pumps.some((q) => d2(q.x, q.y, x, y) < 260 * 260)) continue;
-    const L = (u, v) => ({ x: x + p.dx * u - p.dy * v * sd, y: y + p.dy * u + p.dx * v * sd }); let ok = true, h0 = hAt(x, y);
-    for (let u = -9; u <= 9 && ok; u += 3) for (let v = -4.5; v <= 4.5; v += 3) { const q = L(u, v); if (roadDist(q.x, q.y, 1) < 0.6 || !clear(q.x, q.y, 1.6) || Math.abs(hAt(q.x, q.y) - h0) > 0.45) { ok = false; break; } }
-    if (!ok) continue; const S = { x, y, a: Math.atan2(p.dy, p.dx), h: h0, L, sd }; pumps.push(S);
+  pumps = [];
+  for (const S of pumpSites) {
+    const { L, sd, dx, dy } = S; S.h = hAt(S.x, S.y); pumps.push(S);
     for (const u of [-5, 5]) { const q = L(u, 0); addObs({ kind: 'circle', x: q.x, y: q.y, r: 0.28, base: 0, ht: 4.4, type: 'column' }); }
     for (const u of [-2, 2]) { const q = L(u, 0); addObs({ kind: 'circle', x: q.x, y: q.y, r: 0.42, base: 0, ht: 1.6, type: 'column' }); }
-    add('spbu', null, { x: L(0, 2.4).x, y: L(0, 2.4).y, nx: -p.dy * sd, ny: p.dx * sd, L: 4 }, { S });
+    add('spbu', null, { x: L(0, 2.4).x, y: L(0, 2.4).y, nx: -dy * sd, ny: dx * sd, L: 4 }, { S });
   }
   for (const p of places) p.h = hAt(p.x, p.y);
 }
@@ -82,8 +91,8 @@ function buildPlaceMeshes() {
     const sp = new T.Sprite(icons[p.type] || (icons[p.type] = new T.SpriteMaterial({ map: iconSprite(p), transparent: true, depthWrite: false }))); sp.scale.setScalar(0.62); sp.position.y = 2.35; g.add(sp); p.g = g; p.sp = sp; placeRings.push(g);
     if (p.b && p.type !== 'rumah') {   // sign on the wall
       const w = Math.min(5.4, p.L - 0.8), t = p.type === 'atm' ? 2.6 : w, h = t * 0.219, hor = p.ny !== 0, off = 0.12, bx = p.nx ? (p.nx > 0 ? p.b.x + p.b.w + off : p.b.x - off) : p.b.x + p.b.w / 2, by = p.ny ? (p.ny > 0 ? p.b.y + p.b.h + off : p.b.y - off) : p.b.y + p.b.h / 2;
-      const m = new T.Mesh(plane, new T.MeshBasicMaterial({ map: signTex(p) })); m.scale.set(t, h, 1); m.position.set(bx + p.nx * 0.06, p.b.gz + 3.35, by + p.ny * 0.06); m.rotation.y = Math.atan2(p.nx, p.ny); placeGroup.add(m);
-      const fr = new T.Mesh(GEO.box, frame); fr.scale.set(hor ? t + 0.16 : 0.1, h + 0.16, hor ? 0.1 : t + 0.16); fr.position.set(bx, p.b.gz + 3.35, by); placeGroup.add(fr);
+      const m = new T.Mesh(plane, new T.MeshBasicMaterial({ map: signTex(p) })); m.scale.set(t, h, 1); m.position.set(bx + p.nx * 0.06, p.b.gz + 3.35, by + p.ny * 0.06); m.rotation.y = Math.atan2(p.nx, p.ny); placeGroup.add(m); p.wall = [m];
+      const fr = new T.Mesh(GEO.box, frame); fr.scale.set(hor ? t + 0.16 : 0.1, h + 0.16, hor ? 0.1 : t + 0.16); fr.position.set(bx, p.b.gz + 3.35, by); placeGroup.add(fr); p.wall.push(fr);
     }
     if (p.type === 'atm') { const m = new T.Mesh(GEO.box, frame), s = new T.Mesh(plane, new T.MeshBasicMaterial({ color: 0x59d6a4 })); m.scale.set(p.ny ? 0.8 : 0.4, 1.7, p.ny ? 0.4 : 0.8); m.position.set(p.x - p.nx * 1.45, p.h + 0.85, p.y - p.ny * 1.45); s.scale.set(0.42, 0.3, 1); s.position.set(p.x - p.nx * 1.24, p.h + 1.3, p.y - p.ny * 1.24); s.rotation.y = Math.atan2(p.nx, p.ny); placeGroup.add(m, s); }
     if (p.S) buildStation(p);
@@ -108,5 +117,5 @@ function kerbSpot(x, y) {
 }
 function syncPlaces() {
   const cx = camera.position.x, cz = camera.position.z, t = performance.now() / 1000;
-  for (const p of places) { const d = d2(p.x, p.y, cx, cz), on = d < 120 * 120; if (p.g.visible !== on) p.g.visible = on; if (on) p.sp.position.y = 2.35 + Math.sin(t * 2 + p.x) * 0.08; }
+  for (const p of places) { const d = d2(p.x, p.y, cx, cz), on = d < 120 * 120; if (p.g.visible !== on) p.g.visible = on; if (p.wall) for (const m of p.wall) m.visible = d < SIGN_D * SIGN_D; if (on) p.sp.position.y = 2.35 + Math.sin(t * 2 + p.x) * 0.08; }
 }

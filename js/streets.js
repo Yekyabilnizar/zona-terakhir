@@ -38,7 +38,7 @@ function buildStreetProps(group) {
   };
   const { box, cyl, dish, ico } = SP_GEO;
   const wood = C(0x8a5a33), iron = C(0x2f3337), steel = C(0x8d949a), conc = C(0xa7a59f), white = C(0xe9ebe8);
-  const inB = (x, y, m) => buildings.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
+  const inB = (x, y, m) => nearBld(x, y).some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
   const free = (x, y, r) => circleFree(x, y, r) && !onRoad(x, y, 0.5) && !inB(x, y, r + 0.4) && railDist(x, y) > r + 3 && islandD(x, y) > 6;
 
   // ---- along the streets ----
@@ -135,6 +135,7 @@ function buildStreetProps(group) {
         for (const sx of [-len / 2, len / 2]) a(box, iron, sx, 0.05, -0.05, 0.03, 0.03, 1.1, 0.3);
       }
     }
+    if (pitched(b)) continue;   // tiled roofs carry no tanks or railings
     // roof clutter
     const rt = gy + b.rh + 0.3, rp = () => ({ x: b.x + 1.3 + Math.random() * Math.max(0.1, b.w - 2.6), y: b.y + 1.3 + Math.random() * Math.max(0.1, b.h - 2.6) });
     if (Math.random() < 0.55) {

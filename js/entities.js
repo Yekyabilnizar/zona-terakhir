@@ -165,9 +165,10 @@ function damage(t, amount, src, head) {
 }
 let dmgFlash = 0, dmgDir = 0;
 function kill(t, src, head) {
+  if (!t.alive) return;
+  t.alive = false; t.hp = 0;   // first, so leaving the car below cannot hurt (and count) a second time
   if (t.vehicle) exitVehicle(t, true);
-  t.zip = null;
-  t.alive = false; t.hp = 0; t.deadT = 0; t.posture = 'dead';
+  t.zip = null; t.deadT = 0; t.posture = 'dead';
   if (RP) { rpKilled(t, src); if (t.isPlayer) { t.lastAttacker = null; sfx('death', t.x, t.y); return; } }
   // loot crate with everything they carried
   const drop = (o) => addLoot(Object.assign({ x: t.x + rand(-1.1, 1.1), y: t.y + rand(-1.1, 1.1) }, o));

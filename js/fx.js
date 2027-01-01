@@ -138,8 +138,8 @@ function syncFx() {
   let s = 0;
   const t = performance.now() / 1000;
   for (const c of cars) {
-    if (c.burnT <= 0) continue;
-    for (let i = 0; i < 25 && s < 200; i++) {
+    const puffs = c.burnT > 0 || c.fuse > 0 ? 25 : RP && !c.wreck && c.hp < c.maxHp * LIMP && d2(c.x, c.y, player.x, player.y) < 6400 ? 9 : 0;
+    for (let i = 0; i < puffs && s < 200; i++) {
       const ph = (t * 0.4 + i / 25) % 1;
       smokePos[s * 3] = c.x + Math.sin(i * 7.1 + t) * (0.4 + ph * 1.5);
       smokePos[s * 3 + 1] = hC(c, c.x, c.y) + 1.2 + ph * 7;

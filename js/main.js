@@ -376,7 +376,6 @@ document.addEventListener('pointerlockerror', () => { lockFailed = true; });
 function interact() {
   if (!player.alive) return;
   if (RP && !player.vehicle && !player.seat && !player.zip) { const a = rpAction(); if (a) { a.fn(); return; } }
-  if (RP && player.vehicle) { const a = rpCarAction(); if (a) { a.fn(); return; } }
   if (player.vehicle) { exitVehicle(player); return; }
   if (player.seat) { standFromSeat(player); return; }
   if (player.zip) { stopZip(player); return; }
@@ -424,7 +423,7 @@ addEventListener('keydown', (e) => {
     case 'KeyV': fppView = !fppView; break;
     case 'KeyP': if (RP) togglePhone(); break;
     case 'KeyT': if (RP) { phoneTab = 'chat'; togglePhone(true); e.preventDefault(); } break;
-    case 'KeyE': if (player.vehicle) honk(); break;
+    case 'KeyE': if (player.vehicle) carAction(true); break;   // F always means getting out
     case 'KeyN': muted = !muted; if (muted) stopEngine(); break;
   }
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
@@ -543,7 +542,7 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
       case 'fire': touch.fire = true; mouse.firedThisPress = false; break;
       case 'aim': touch.ads = !touch.ads; btn.classList.toggle('on', touch.ads); break;
       case 'jump': jump(player); break;
-      case 'use': interact(); break;
+      case 'use': if (player.vehicle) carAction(); else interact(); break;
       case 'phone': if (RP) togglePhone(); break;
       case 'horn': honk(); break;
       case 'crouch': setPosture(player, player.posture === 'crouch' ? 'stand' : 'crouch'); break;
@@ -581,6 +580,7 @@ for (const btn of document.querySelectorAll('#touchUI .t')) {
     btn.addEventListener('touchcancel', stop);
   }
 }
+function carAction(horn) { const a = RP && rpCarAction(); if (a) a.fn(); else if (horn) honk(); }
 function interactCar() {
   if (player.seat) { standFromSeat(player); return; }
   { const ts = !player.vehicle && trainSeatNear(player); if (ts) { sitOnSeat(player, ts); return; } }

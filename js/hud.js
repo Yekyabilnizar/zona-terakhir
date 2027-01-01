@@ -230,6 +230,11 @@ function drawHUD() {
     ctx.fillStyle = c.fuel < tank * 0.15 ? '#e64a3a' : '#e8c23a'; ctx.fillRect(22, vy + 46, 126 * clamp(c.fuel / tank, 0, 1), 4);
     const ck = c.hp / c.maxHp; ctx.fillStyle = ck > 0.5 ? '#7fd36a' : ck > 0.25 ? '#f2c14e' : '#e64a3a'; ctx.fillRect(22, vy + 38, 126 * clamp(ck, 0, 1), 4);
   }
+  if (player.vehicle) {   // what is wrong with the car, and how to get out
+    const c = player.vehicle, y = H * 0.3, warn = c.fuse > 0 ? 'Mobil terbakar! Cepat turun!' : c.hp < c.maxHp * LIMP ? 'Mesin rusak, mobil cuma bisa pelan. Bawa ke bengkel.' : null;
+    if (warn) { ctx.font = font(15, true); ctx.textAlign = 'center'; const tw = ctx.measureText(warn).width + 26; ctx.fillStyle = 'rgba(8,12,18,0.6)'; roundRect(W / 2 - tw / 2, y - 14, tw, 28, 8); ctx.fill(); ctx.fillStyle = c.fuse > 0 ? '#ff7a5c' : '#f2c14e'; ctx.fillText(warn, W / 2, y); }
+    if (!isTouch && Math.abs(c.speed) < 2) { ctx.font = font(13, true); ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillText('[F] Turun', W / 2, H / 2 + 116); }
+  }
   // reload / heal progress
   if (player.reloadT > 0 || player.healT > 0) {
     const total = player.healT > 0 ? HEALS[player.healId].time : WEAPONS[w.id].reload;
@@ -250,7 +255,7 @@ function drawHUD() {
   } else if (!isTouch && !player.vehicle && zipNear(player)) {
     ctx.fillStyle = '#ffd48a'; ctx.font = font(14, true); ctx.textAlign = 'center'; ctx.fillText('[F] Naik zipline', W / 2, H / 2 + 84);
   } else if (!isTouch && hudAct) {
-    const t = '[F] ' + hudAct.label; ctx.font = font(15, true); ctx.textAlign = 'center'; const tw = ctx.measureText(t).width + 26;
+    const t = (player.vehicle ? '[E] ' : '[F] ') + hudAct.label; ctx.font = font(15, true); ctx.textAlign = 'center'; const tw = ctx.measureText(t).width + 26;
     ctx.fillStyle = 'rgba(8,12,18,0.6)'; roundRect(W / 2 - tw / 2, H / 2 + 70, tw, 28, 8); ctx.fill(); ctx.fillStyle = hudAct.hot ? '#ff7a5c' : '#fff'; ctx.fillText(t, W / 2, H / 2 + 84);
   }
   // touch stick

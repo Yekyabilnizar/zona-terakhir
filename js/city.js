@@ -123,7 +123,7 @@ function nextNode(cur, prev, hx, hy, forCar, cd) {
   return { q: c[0][0], hop: false };
 }
 const seenByPlayer = (x, y, h) => { viewS.center.set(x, h + 1, y); viewS.radius = 3; return viewFr.intersectsSphere(viewS); };
-function cityDensity() { const d = Math.hypot(player.x - WORLD / 2, player.y - WORLD / 2); return clamp(1.25 - d / (CITY_R2 * 3.2), 0.4, 1) * (typeof nightK === 'function' ? 1 - nightK() * 0.45 : 1); }
+function cityDensity() { const d = Math.hypot(player.x - WORLD / 2, player.y - WORLD / 2); return clamp(1.25 - d / (CITY_R2 * 6), 0.7, 1) * (typeof nightK === 'function' ? 1 - nightK() * 0.45 : 1); }
 function spawnPed() {
   const near = nodesNear(player.x, player.y, 95).filter((q) => !q.off && d2(q.x, q.y, player.x, player.y) > 28 * 28 && !q.r.ramp && !bridges.some((b) => b.r === q.r && bridgeDeckAt(q.r, q.s) !== null)); if (!near.length) return;
   const q = pick(near), sd = Math.random() < 0.5 ? 1 : -1, off = q.r.w / 2 + 0.9, x = q.x - q.dy * off * sd, y = q.y + q.dx * off * sd;
@@ -164,13 +164,14 @@ function updatePed(e, dt) {
 
 // ---------- traffic ----------
 // wide roads have two lanes each way: `fast` cars take the inner one
-const lanePt = (q, hx, hy, fast) => { const f = q.dx * hx + q.dy * hy >= 0 ? 1 : -1, off = q.r.w >= 13 ? q.r.w * (fast ? 0.13 : 0.355) : Math.max(2.1, q.r.w * 0.25); return { x: q.x + q.dy * f * off, y: q.y - q.dx * f * off, q }; };
+const lanePt = (q, hx, hy, fast) => { const f = q.dx * hx + q.dy * hy >= 0 ? 1 : -1, off = q.r.w >= 19 ? q.r.w * (fast ? 0.25 : 0.415) : q.r.w >= 13 ? q.r.w * (fast ? 0.13 : 0.355) : Math.max(2.1, q.r.w * 0.25); return { x: q.x + q.dy * f * off, y: q.y - q.dx * f * off, q }; };
 const nodeRoomy = (x, y, r) => !cars.some((c) => d2(c.x, c.y, x, y) < r * r);
 function newCar(x, y, angle, kind, color, role) {
   const K = CAR_KINDS[kind], c = { x, y, angle, tp: 0, tr: 0, slip: 0, speed: 0, vx: 0, vy: 0, roll: 0, pitchA: 0, steer: 0, hp: K.hp, maxHp: K.hp, driver: null, kind, role: role || null, color, wreck: false, burnT: 0, lastHit: null, wheelRot: 0, fuel: K.tank * rand(0.45, 0.9) };
   c.mesh = buildCar(kind, color, role); scene.add(c.mesh); cars.push(c); return c;
 }
 function removeCar(c) {
+  if (player && player.vehicle === c) exitVehicle(player, true);   // nobody stays behind in a car that is gone
   const i = cars.indexOf(c); if (i >= 0) cars.splice(i, 1); if (c.driver && c.driver !== player) freeNpc(c.driver);
   scene.remove(c.mesh); c.mesh.userData.paint.dispose(); c.mesh.userData.tail.dispose(); c.gone = true;
 }

@@ -45,10 +45,10 @@ python3 -m http.server 8000
 | Klik kanan | Bidik / scope (klik = tetap, tahan = sementara) |
 | R | Isi peluru |
 | B | Ganti mode tembak (otomatis / tunggal) |
-| F | Aksi (masuk toko, bicara, kerja) / naik-turun mobil / zipline |
+| F | Aksi (masuk toko, bicara, kerja) / naik-turun mobil / zipline. Di dalam mobil F selalu turun |
 | P | HP |
 | T | Chat |
-| E | Klakson (saat menyetir) |
+| E | Klakson (saat menyetir), atau pakai SPBU/bengkel tanpa turun |
 | 1 / 2 / 3, scroll | Ganti senjata |
 | X | Simpan senjata (tangan kosong) |
 | 7 / 8 / 9 / 0 | Perban / P3K / Medkit / Minuman energi |
@@ -62,7 +62,7 @@ python3 -m http.server 8000
 Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan untuk melihat. Tombol TEMBAK ada di kanan dan kiri. Tombol lainnya: BIDIK, Lompat, Jongkok, Tiarap, Isi, Obat, Lari, Tas, FPP/TPP, dan Naik mobil / Zipline (muncul saat dekat mobil atau tiang zipline). Saat menyetir: tombol ◀ ▶ di kiri untuk belok (joystick juga bisa), tombol GAS dan REM/MUNDUR di kanan. Kamera otomatis kembali ke belakang mobil. Ketuk minimap untuk membuka peta besar.
 
 ## Fitur
-- Peta 1600 x 1600 m dengan kota padat di tengah (sekitar 150 gedung apartemen dengan toko di lantai dasar, menara kaca, jalan empat lajur), dua jalan lingkar, bukit, sungai, pantai, kereta, dan zipline
+- Peta 1600 x 1600 m yang seluruhnya kota: sekitar 1.500 gedung (apartemen, ruko, menara kaca, rumah beratap genteng) di sepanjang 27 km jalan empat sampai enam lajur yang saling terhubung, dua jalan lingkar, bukit, sungai, pantai, kereta, dan zipline
 - Warga dengan tubuh, wajah, rambut, dan baju bertekstur (3 pilihan wajah, pria dan wanita, 3 tingkat detail)
 - Karakter manusia bersendi (kepala, badan, lengan, kaki) dengan helm, rompi, tas, dan animasi jalan, lari, jongkok, tiarap, mengemudi
 - 7 senjata dengan 5 jenis peluru: Pistol P9, SMG Kilat, Shotgun S12, Senapan AR-5, Senapan RK-7, DMR Garuda, Sniper Elang
@@ -121,6 +121,7 @@ Joystick kiri untuk gerak (dorong jauh ke atas untuk lari), geser layar kanan un
 - `js/roads.js`: jalan berkelok, jalan lingkar, rel kereta layang
 - `js/apartments.js`: gedung apartemen dan toko di lantai dasarnya
 - `js/world.js`: pembuatan peta, gedung, tabrakan, loot
+- `js/shapes.js`: bentuk pohon, palem, semak, trotoar, dan atap genteng
 - `js/train.js`: kereta dan stasiun
 - `js/solid.js`: permukaan yang bisa diinjak, gravitasi, tabrakan bertinggi
 - `js/aim.js`: recoil, bantuan bidik, crosshair, tanda kena

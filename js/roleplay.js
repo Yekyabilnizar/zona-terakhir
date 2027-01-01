@@ -196,11 +196,13 @@ function startCity(fresh) {
   spawnPlayer(name, s.x, s.y); player.angle = s.a || 0; player.hp = Math.max(30, rp.hp);
   if (rp.guns) { const G = rp.guns; player.weapons = G.w || player.weapons; Object.assign(player.ammo, G.a); Object.assign(player.heals, G.h); Object.assign(player.nades, G.n); player.scope = G.s || 0; [player.vest, player.vestDur] = G.v || [0, 0]; [player.helmet, player.helmetDur] = G.hl || [0, 0]; }
   player.slot = -1; for (const o of rp.cars) if (!o.wreck && o.out && o.x !== undefined) { const k = navFree(o.x, o.y) ? { x: o.x, y: o.y, angle: o.angle } : kerbSpot(o.x, o.y), c = spawnOwn(o, k.x, k.y, k.angle); for (const q of cars.slice()) if (q !== c && d2(q.x, q.y, c.x, c.y) < 25) removeCar(q); }
-  startPlayers(); sky.t = 0; sky.rain = sky.rainTo = 0; sky.rainT = rand(240, 500); beginPlay(); updateCamera(0.016); viewFr.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  clearOfCars(); startPlayers(); sky.t = 0; sky.rain = sky.rainTo = 0; sky.rainT = rand(240, 500); beginPlay(); updateCamera(0.016); viewFr.setFromProjectionMatrix(viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   updateWorldCull(true); for (let k = 0; k < 40; k++) { CITY.t = 0; updateCity(0.01); } updateSky(0.01); storyGps(); warmShaders();
   if (!rp.seen) { rp.seen = true; dialog({ ico: '👋', title: `Selamat datang, ${name}`, sub: 'Hari pertamamu di kota ini', text: 'Kamu baru turun dari kapal dengan sedikit uang di dompet. Buat KTP, cari kerja, beli mobil, lalu cari rumah. Ikuti garis ungu di peta. Patuhi aturan, atau polisi akan mengejarmu.', opts: [], close: 'Mulai hidup baru' }); }
   saveRp();
 }
+// the save keeps the car's own spot while driving, so step out beside the car instead of waking up inside it
+function clearOfCars() { const c = cars.find((o) => d2(o.x, o.y, player.x, player.y) < 9 && carCircles(o).some((p) => d2(p.x, p.y, player.x, player.y) < (CAR_R + 0.5) ** 2)); if (!c) return; const a = player.angle; player.vehicle = c; exitVehicle(player, true); player.angle = a; player.zAbs = undefined; }
 function leaveCity() { saveRp(); stopPlayers(); endJob(true); resetLaw(); if (dlg.open) closeDialog(true); if (phoneOpen) { phoneOpen = false; $('#phone').classList.add('hidden'); } if (lookEd.open) closeLook(false); RP = null; stopEngine(); clearGps(); headL.intensity = 0; if (siren) siren.gain.value = 0; for (const e of entities.slice()) if (e.npc) freeNpc(e); enterLobby(); }
 function updateRp(dt) {
   const p = player; updateSky(dt); updateCity(dt); updateLaw(dt); updateJob(dt); updatePlayers(dt); updateGps(dt); rp.stats.time += dt;
