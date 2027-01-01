@@ -152,7 +152,7 @@ function genDetails() {
   // ---- harbour: two rows of stacked containers near the coast ----
   let port = null;
   for (let k = 0; k < 400 && !port; k++) {
-    const a = rand(0, Math.PI * 2), r = coastR(a) - 62, x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
+    const a = rand(0, Math.PI * 2), { x, y } = shorePt(a, 92);
     if (islandD(x, y) < 30 || onRoad(x, y, 16) || riverD(x, y) < 18 || railDist(x, y) < 24 || insideB(x, y, 14) || !flat(x, y, 10)) continue;
     port = { x, y, a };
   }
@@ -365,7 +365,7 @@ function genDetails() {
   {
     const a = port ? port.a + Math.PI + rand(-0.4, 0.4) : rand(0, 6.28);
     for (let k = 0; k < 40 && !areaDeco.light; k++) {
-      const aa = a + rand(-0.5, 0.5), r = coastR(aa) - 16, x = C + Math.cos(aa) * r, y = C + Math.sin(aa) * r;
+      const aa = a + rand(-0.5, 0.5), { x, y } = shorePt(aa, 20);
       if (!circleFree(x, y, 3.5) || onRoad(x, y, 6) || riverD(x, y) < 10) continue;
       const o = addObs({ kind: 'circle', x, y, r: 1.7, base: 0, ht: 19, type: 'lighthouse' });
       areaDeco.light = o; areas.push({ name: 'MERCU SUAR', x, y, r: 26 });
@@ -508,19 +508,19 @@ function genDetails() {
   // ---- palms and beach rocks along the coast ----
   let n = 0;
   for (let k = 0; k < 400 && n < Math.round(60 * MAPK); k++) {
-    const a = rand(0, Math.PI * 2), d = rand(8, 24), r = coastR(a) - d, x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
+    const a = rand(0, Math.PI * 2), d = rand(8, 24), { x, y } = shorePt(a, d);
     if (onRoad(x, y, 2) || riverD(x, y) < 3 || insideB(x, y, 3) || hAt(x, y) > 2.2) continue;
     if (obstacles.some((o) => o.kind === 'circle' && d2(o.x, o.y, x, y) < 9)) continue;
     areaDeco.palms.push(addObs({ kind: 'circle', x, y, r: 0.22, base: 0, ht: 7, type: 'palm' })); n++;
   }
   for (let k = 0, m = 0; k < 300 && m < Math.round(26 * MAPK); k++) {
-    const a = rand(0, Math.PI * 2), r = coastR(a) - rand(5, 14), x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
+    const a = rand(0, Math.PI * 2), { x, y } = shorePt(a, rand(5, 14));
     if (onRoad(x, y, 3) || riverD(x, y) < 3 || obstacles.some((o) => o.kind === 'circle' && d2(o.x, o.y, x, y) < 12)) continue;
     const rr = rand(0.6, 1.6); addObs({ kind: 'circle', x, y, r: rr, ht: rr * 1.4, type: 'rock', s: 1 }); m++;
   }
   // beach umbrellas (decorative)
   for (let k = 0; k < 120 && areaDeco.umbrellas.length < Math.round(8 * MAPK); k++) {
-    const a = rand(0, Math.PI * 2), r = coastR(a) - rand(5, 9), x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
+    const a = rand(0, Math.PI * 2), { x, y } = shorePt(a, rand(5, 9));
     if (onRoad(x, y, 3) || riverD(x, y) < 4 || obstacles.some((o) => d2(o.x, o.y, x, y) < 10)) continue;
     areaDeco.umbrellas.push({ x, y, c: pick([0xd8483a, 0xf2f2e8, 0x2d8fd0, 0xe9b72c]) });
   }

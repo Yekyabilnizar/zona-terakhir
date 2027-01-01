@@ -34,15 +34,15 @@ function fillIsland() {
   const elev = []; for (const b of bridges) b.pts.forEach((p, i) => { if (i % 3 === 0) elev.push({ x: p.x, y: p.y, r: b.w / 2 + 3 }); });
   const clash = (x, y, w, h, m) => {
     const cx = x + w / 2, cy = y + h / 2, R = Math.hypot(w, h) / 2;
-    if (islandD(cx, cy) < R + 15 || Math.hypot(cx - C, cy - C) < CITY_R || rectHitsRoad(x, y, w, h, 4) || !rectFree(x, y, w, h, m) || riverD(cx, cy) < R + 5 || railDist(cx, cy) < R + 4 || inEstate(cx, cy, R + 3)) return true;
+    if (islandD(cx, cy) < R + 9 || Math.hypot(cx - C, cy - C) < CITY_R || rectHitsRoad(x, y, w, h, 4) || !rectFree(x, y, w, h, m) || riverD(cx, cy) < R + 5 || railDist(cx, cy) < R + 4 || inEstate(cx, cy, R + 3)) return true;
     if (keep.some((k) => d2(k.x, k.y, cx, cy) < (k.r + R * 0.8) ** 2) || stairs.some((k) => d2(k.x, k.y, cx, cy) < (R + 5) ** 2) || elev.some((k) => distRect(k.x, k.y, x, y, w, h) < k.r)) return true;
-    let lo = 1e9, hi = -1e9; for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [cx, cy]]) { const g = hAt(px, py); lo = Math.min(lo, g); hi = Math.max(hi, g); } return hi - lo > 2.2 || lo < 0.2;
+    let lo = 1e9, hi = -1e9; for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [cx, cy]]) { const g = hAt(px, py); lo = Math.min(lo, g); hi = Math.max(hi, g); } return hi - lo > 2.2 || lo < 0.35;
   };
   const near = (x, y) => clamp(1 - (Math.hypot(x - C, y - C) - CITY_R2) / 420, 0, 1);
   const put = (x, y, w, h) => {
-    const k = near(x + w / 2, y + h / 2), u = Math.random(), low = u < 0.5 - k * 0.3, fl = low ? randi(1, 3) : Math.round(rand(3, 6) + k * rand(0, 6) + (u > 0.94 ? 4 : 0)), ht = APT_G + fl * APT_FLOOR;
+    const k = near(x + w / 2, y + h / 2), u = Math.random(), low = u < 0.2 - k * 0.1, fl = low ? randi(1, 3) : Math.round(rand(4, 8) + k * rand(0, 6) + (u > 0.9 ? 5 : 0)), ht = APT_G + fl * APT_FLOOR;
     const o = addRect(x, y, w, h, 0, ht, 'apartment', 'apartment'); let g = -1e9; for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) g = Math.max(g, hAt(px, py)); o.gy = g;
-    buildings.push({ x, y, w, h, gz: g, tower: true, mat: 'apartment', obs: [o], wins: [], apt: { fl, style: randi(0, 2), tint: pick(APT_TINT), balc: !low && Math.random() < 0.6, step: fl > 8 && Math.random() < 0.4, seed: randi(0, 999), low, off: !low && fl > 5 && Math.random() < 0.28 } });
+    buildings.push({ x, y, w, h, gz: g, tower: true, mat: 'apartment', obs: [o], wins: [], apt: { fl, style: randi(0, 2), tint: pick(APT_TINT), balc: !low && Math.random() < 0.45, step: fl > 8 && Math.random() < 0.4, seed: randi(0, 999), low, off: !low && fl > 5 && Math.random() < 0.28 } });
   };
   const size = () => [randi(3, 6) * APT_BAY, randi(3, 4) * APT_BAY];
   // rows along the roads: each side is walked from end to end
@@ -52,13 +52,13 @@ function fillIsland() {
       const p = pathAt(r, s), hor = Math.abs(p.dx) > Math.abs(p.dy), [l, t] = size(); let done = false;
       for (const [L, D] of [[l, t], [3 * APT_BAY, 3 * APT_BAY]]) {
         const w = hor ? L : D, h = hor ? D : L, q = pathAt(r, s + L / 2), gap = r.w / 2 + 4.3 + (r.tol ? 3 : 0) + (Math.abs(q.dy) * w + Math.abs(q.dx) * h) / 2, x = q.x - q.dy * gap * sd - w / 2, y = q.y + q.dx * gap * sd - h / 2;
-        if (!clash(x, y, w, h, 2.6)) { put(x, y, w, h); s += L + 3; done = true; break; }
+        if (!clash(x, y, w, h, 2.1)) { put(x, y, w, h); s += L + 2.4; done = true; break; }
       }
       if (!done) s += 4;
     }
   }
   // what is left behind the rows
-  for (let k = 0; k < 9000; k++) { const [l, t] = k % 2 ? size() : [3 * APT_BAY, 3 * APT_BAY], w = k & 2 ? l : t, h = k & 2 ? t : l, x = rand(30, WORLD - 30 - w), y = rand(30, WORLD - 30 - h); if (!clash(x, y, w, h, 3.4)) put(x, y, w, h); }
+  for (let k = 0; k < 16000; k++) { const [l, t] = k % 2 ? size() : [3 * APT_BAY, 3 * APT_BAY], w = k & 2 ? l : t, h = k & 2 ? t : l, x = rand(30, WORLD - 30 - w), y = rand(30, WORLD - 30 - h); if (!clash(x, y, w, h, 2.8)) put(x, y, w, h); }
 }
 // one facade texture = 4 windows x 4 storeys; the matching glow map lights some of the windows in the evening
 const APT_TEX = [0, 1, 2].map((st) => {

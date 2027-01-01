@@ -48,7 +48,7 @@ function makeHills() {
   terrPh = [rand(0, 6.3), rand(0, 6.3), rand(0, 6.3), rand(0, 6.3)];
   hillList = [];
   let tries = 0;
-  while (hillList.length < 9 && tries++ < Math.round(400 * CNTK)) {
+  while (hillList.length < 6 && tries++ < Math.round(400 * CNTK)) {
     const x = rand(25, WORLD - 25), y = rand(25, WORLD - 25);
     if (islandD(x, y) < 30) continue;
     const rd = roadDist(x, y, 4); if (rd < 34 || railDist(x, y) < 34) continue;
@@ -71,6 +71,7 @@ function nearBld(x, y) {
 const RIVER_WADE = -1.3;
 function hmNode(ix, iy) {
   const x = ix * HM_STEP, y = iy * HM_STEP;
+  if (islandD(x, y) < -30) { const i = iy * HM_N + ix; HM[i] = HM_RAW[i] = -3.2; WMASK[i] = 0; return; }   // open sea
   let h = baseHeight(x, y);
   let bw = 0, bz = 0;
   for (const b of nearBld(x, y)) {
@@ -256,11 +257,11 @@ function buildGroundMesh() {
 }
 // sand sheet shaped like the coastline + a band of shallow turquoise water around it
 function coastShape(off, holeOff) {
-  const sh = new T.Shape(), N = 240;
-  for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, r = coastR(a) + off; const px = Math.cos(a) * r, py = -Math.sin(a) * r; i ? sh.lineTo(px, py) : sh.moveTo(px, py); }
+  const sh = new T.Shape(), N = 480, C = WORLD / 2;
+  for (let i = 0; i <= N; i++) { const q = shorePt(i / N * Math.PI * 2, -off), px = q.x - C, py = C - q.y; i ? sh.lineTo(px, py) : sh.moveTo(px, py); }
   if (holeOff !== undefined) {
     const hp = new T.Path();
-    for (let i = N; i >= 0; i--) { const a = i / N * Math.PI * 2, r = coastR(a) + holeOff; const px = Math.cos(a) * r, py = -Math.sin(a) * r; i === N ? hp.moveTo(px, py) : hp.lineTo(px, py); }
+    for (let i = N; i >= 0; i--) { const q = shorePt(i / N * Math.PI * 2, -holeOff), px = q.x - C, py = C - q.y; i === N ? hp.moveTo(px, py) : hp.lineTo(px, py); }
     sh.holes.push(hp);
   }
   return sh;
@@ -660,7 +661,7 @@ function generateMapRaw() {
   nApt += addApartments(95, CITY_R2 * 1.5, aptClash);
   // houses: most of them line the roads (towns), some scattered
   tries = 0;
-  while (buildings.length < Math.round(50 * CNTK) + nDown + nApt && tries++ < Math.round(4000 * CNTK)) {
+  while (buildings.length < Math.round(28 * CNTK) + nDown + nApt && tries++ < Math.round(4000 * CNTK)) {
     const w = rand(8, 16), h = rand(7, 12);
     let x, y;
     if (Math.random() < 0.75) {

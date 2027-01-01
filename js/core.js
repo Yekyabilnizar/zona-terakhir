@@ -57,8 +57,8 @@ function weighted(table) {
 }
 
 // ---------- data ----------
-const WORLD = 1600;      // meter
-const MAPK = WORLD / 500;   // scale of the island relative to the original layout
+const WORLD = 2000;      // meter
+const MAPK = 3.2;   // scale of the city, rail line and object counts relative to the original layout (the long peninsulas add map, not scale)
 const CNTK = Math.pow(MAPK, 1.6), SQK = Math.sqrt(MAPK);   // object counts, central-district size
 const CELL = 10;
 const CITY_R = 62 * SQK, CITY_R2 = CITY_R * 1.95;   // the two boulevards around the city centre

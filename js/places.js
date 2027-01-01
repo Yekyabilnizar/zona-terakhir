@@ -58,7 +58,7 @@ function makePlaces() {
   buildings.filter((b) => b.estate).forEach((b, i) => { const f = frontOf(b); if (f && places.filter((p) => p.type === 'rumah').length < 10) add('rumah', b, f, { price: 38000 + Math.round(b.w * b.h * 180 / 500) * 500, label: 'Rumah ' + HOUSE_NAMES[places.filter((p) => p.type === 'rumah').length] }); });
   // fishing spots: the beach nearest to the sea harbour, and one on the other side of the island
   const pt = areas.find((a) => a.name === 'PELABUHAN LAUT') || { x: C + 500, y: C };
-  for (const a0 of [Math.atan2(pt.y - C, pt.x - C) + 0.12, Math.atan2(pt.y - C, pt.x - C) + Math.PI]) for (let k = 0; k < 80; k++) { const a = a0 + (k & 1 ? 1 : -1) * k * 0.008, r = coastR(a) - 5, x = C + Math.cos(a) * r, y = C + Math.sin(a) * r; if (riverD(x, y) < 20 || obstacles.near(x, y).some((q) => q.kind === 'circle' && d2(x, y, q.x, q.y) < 9)) continue; add('ikan', null, { x, y, nx: Math.cos(a), ny: Math.sin(a), L: 4 }); break; }
+  for (const a0 of [Math.atan2(pt.y - C, pt.x - C) + 0.12, Math.atan2(pt.y - C, pt.x - C) + Math.PI]) for (let k = 0; k < 80; k++) { const a = a0 + (k & 1 ? 1 : -1) * k * 0.008, { x, y, nx, ny } = shorePt(a, 5); if (riverD(x, y) < 20 || obstacles.near(x, y).some((q) => q.kind === 'circle' && d2(x, y, q.x, q.y) < 9)) continue; add('ikan', null, { x, y, nx, ny, L: 4 }); break; }
   // petrol stations need open ground beside a road; the roof, columns and pumps are real obstacles
   pumps = [];
   for (const S of pumpSites) {

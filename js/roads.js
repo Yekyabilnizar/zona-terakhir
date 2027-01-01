@@ -40,37 +40,57 @@ function pathAt(r, s) {
   const dx = (b.x - a.x) / seg, dy = (b.y - a.y) / seg;
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dx, dy, i: lo, t };
 }
-// ---------- natural coastline: wobbly radius around the centre ----------
-const COAST_N = 720;
-let coastTab = null;
+// ---------- coastline: an island in the shape of Bali (long western tip, wide east, the Bukit peninsula in the south) ----------
+// one row = direction from the centre (degrees, 0 = east, 90 = south) and distance to the shore in metres
+const COAST_SHAPE = [[1, 865], [10, 805], [18, 745], [27, 670], [40, 605], [54, 585], [64, 600], [71, 690], [76, 830], [84, 895], [93, 900], [101, 865], [106, 735], [112, 615], [122, 570], [136, 565], [150, 605], [162, 690], [172, 795], [180, 905], [188, 925], [196, 965], [202, 925], [208, 865], [215, 735], [224, 650], [238, 600], [254, 570], [266, 600], [276, 620], [290, 595], [306, 605], [322, 660], [338, 745], [350, 825]];
+const COAST_N = 720, SHORE_STEP = 10, SHORE_N = Math.ceil(WORLD / SHORE_STEP) + 1, RING_IN = 62;   // RING_IN: room for a row of buildings between coast road and beach
+let coastTab = null, shoreTab = null, ringTab = null;
+const smoothLoop = (t, n, half) => { const o = new Float32Array(n + 1); for (let i = 0; i < n; i++) { let v = 0, w = 0; for (let k = -half; k <= half; k++) { const q = half + 1 - Math.abs(k); v += t[(i + k + n) % n] * q; w += q; } o[i] = v / w; } o[n] = o[0]; return o; };
 function genCoast() {
-  const p = [rand(0, 6.3), rand(0, 6.3), rand(0, 6.3), rand(0, 6.3)];
-  coastTab = new Float32Array(COAST_N + 1);
+  const p = [rand(0, 6.3), rand(0, 6.3), rand(0, 6.3), rand(0, 6.3)], raw = new Float32Array(COAST_N), S = COAST_SHAPE, C = WORLD / 2;
   for (let i = 0; i < COAST_N; i++) {
-    const a = i / COAST_N * Math.PI * 2;
-    coastTab[i] = Math.min(243 * MAPK, (226 + 10 * Math.sin(2 * a + p[0]) + 7 * Math.sin(3 * a + p[1]) + 4 * Math.sin(5 * a + p[2]) + 2 * Math.sin(9 * a + p[3])) * MAPK);
+    const a = i / COAST_N * 360; let k = S.findIndex((q) => q[0] > a); if (k < 0) k = 0; const A = S[(k - 1 + S.length) % S.length], B = S[k], span = (B[0] - A[0] + 360) % 360;
+    raw[i] = lerp(A[1], B[1], ((a - A[0] + 360) % 360) / span);
   }
+  coastTab = smoothLoop(raw, COAST_N, 7);
+  for (let i = 0; i < COAST_N; i++) { const a = i / COAST_N * Math.PI * 2; coastTab[i] += 7 * Math.sin(7 * a + p[0]) + 5 * Math.sin(13 * a + p[1]) + 3 * Math.sin(23 * a + p[2]) + 2 * Math.sin(37 * a + p[3]); }
   coastTab[COAST_N] = coastTab[0];
+  // true distance to the shore on a grid: on a peninsula the nearest water is sideways, not straight out
+  const X = [], Y = []; for (let i = 0; i <= COAST_N; i++) { const a = i / COAST_N * Math.PI * 2; X.push(C + Math.cos(a) * coastTab[i]); Y.push(C + Math.sin(a) * coastTab[i]); }
+  shoreTab = new Float32Array(SHORE_N * SHORE_N);
+  for (let j = 0; j < SHORE_N; j++) for (let i = 0; i < SHORE_N; i++) {
+    const x = i * SHORE_STEP, y = j * SHORE_STEP; let bd = 1e18;
+    for (let k = 0; k < COAST_N; k++) { const vx = X[k + 1] - X[k], vy = Y[k + 1] - Y[k], wx = x - X[k], wy = y - Y[k], t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / (vx * vx + vy * vy))), dx = wx - vx * t, dy = wy - vy * t, d = dx * dx + dy * dy; if (d < bd) bd = d; }
+    shoreTab[j * SHORE_N + i] = Math.hypot(x - C, y - C) < coastR(Math.atan2(y - C, x - C)) ? Math.sqrt(bd) : -Math.sqrt(bd);
+  }
+  // the coast road: a line that keeps RING_IN from the water all around
+  const t = new Float32Array(COAST_N); for (let i = 0; i < COAST_N; i++) { const a = i / COAST_N * Math.PI * 2; let r = coastTab[i] - RING_IN + 4; while (r > 300 && islandD(C + Math.cos(a) * r, C + Math.sin(a) * r) < RING_IN) r -= 4; t[i] = r; }
+  ringTab = smoothLoop(t, COAST_N, 9);
 }
-function coastR(a) {
-  if (!coastTab) return 240;
-  let u = a / (Math.PI * 2); u -= Math.floor(u); u *= COAST_N;
-  const i = Math.floor(u);
-  return coastTab[i] + (coastTab[i + 1] - coastTab[i]) * (u - i);
+const loopAt = (tab, a) => { let u = a / (Math.PI * 2); u -= Math.floor(u); u *= COAST_N; const i = Math.floor(u); return tab[i] + (tab[i + 1] - tab[i]) * (u - i); };
+function coastR(a) { return coastTab ? loopAt(coastTab, a) : 240; }
+// signed distance to the shoreline: > 0 on land, < 0 at sea
+function islandD(x, y) {
+  if (!shoreTab) return 1e3 - Math.hypot(x - WORLD / 2, y - WORLD / 2);
+  const u = clamp(x / SHORE_STEP, 0, SHORE_N - 1.001), v = clamp(y / SHORE_STEP, 0, SHORE_N - 1.001), i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j, k = j * SHORE_N + i;
+  return (shoreTab[k] * (1 - fx) + shoreTab[k + 1] * fx) * (1 - fy) + (shoreTab[k + SHORE_N] * (1 - fx) + shoreTab[k + SHORE_N + 1] * fx) * fy;
 }
-// signed distance-ish to the shoreline: > 0 on land, < 0 at sea
-function islandD(x, y) { const dx = x - WORLD / 2, dy = y - WORLD / 2; return coastR(Math.atan2(dy, dx)) - Math.hypot(dx, dy); }
+// the shore point in direction a, moved d metres inland (square to the shoreline); nx, ny points out to sea
+function shorePt(a, d) {
+  const C = WORLD / 2, e = 0.012, p = (q) => { const r = coastR(q); return { x: C + Math.cos(q) * r, y: C + Math.sin(q) * r }; }, A = p(a - e), B = p(a + e), m = p(a), L = Math.hypot(B.x - A.x, B.y - A.y), nx = (B.y - A.y) / L, ny = -(B.x - A.x) / L;
+  return { x: m.x - nx * d, y: m.y - ny * d, nx, ny };
+}
 // push a point back onto the island (keeps people and cars out of deep water)
 function keepOnIsland(e, m) {
-  const dx = e.x - WORLD / 2, dy = e.y - WORLD / 2, d = Math.hypot(dx, dy) || 1, lim = coastR(Math.atan2(dy, dx)) + m;
-  if (d > lim) { e.x = WORLD / 2 + dx / d * lim; e.y = WORLD / 2 + dy / d * lim; return true; }
-  return false;
+  let d = islandD(e.x, e.y); if (d >= -m) return false;
+  for (let k = 0; k < 3 && d < -m; k++) { const gx = islandD(e.x + 3, e.y) - islandD(e.x - 3, e.y), gy = islandD(e.x, e.y + 3) - islandD(e.x, e.y - 3), g = Math.hypot(gx, gy) || 1, s = -m - d + 0.01; e.x += gx / g * s; e.y += gy / g * s; d = islandD(e.x, e.y); }
+  return true;
 }
 // ---------- river: meanders across the island from coast to coast; roads cross it on bridges ----------
 let river = null, bridges = [];
 const RIVER_BED = -1.6, WATER_Y = -0.25;
 function genRiver() {
-  const C = WORLD / 2, a0 = rand(0, Math.PI * 2), a1 = a0 + Math.PI + rand(-0.5, 0.5);
+  const C = WORLD / 2, a0 = -Math.PI / 2 + rand(-0.55, 0.35), a1 = a0 + Math.PI + rand(0.1, 0.6);   // north coast to the south-west bay
   const A = { x: C + Math.cos(a0) * (coastR(a0) + 8), y: C + Math.sin(a0) * (coastR(a0) + 8) };
   const B = { x: C + Math.cos(a1) * (coastR(a1) + 8), y: C + Math.sin(a1) * (coastR(a1) + 8) };
   const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy), nx = -dy / L, ny = dx / L;
@@ -141,25 +161,27 @@ function makeFlyover(b, harbour, rampLen, peakH) {
   b.fly = true;
 }
 // layout number that wins for MAP_SEED and the random numbers one layout uses. If anything above this line or in
-// buildRoadSet/genRiver changes, set ROAD_PICK to null, load the game once, and copy `roadStats` (per = calls / 70) back here.
-const ROAD_PICK = { at: 49, per: 64 };
+// buildRoadSet/genRiver changes, set ROAD_PICK to null, load the game once, and copy `roadStats` (per = calls / 240) back here.
+const ROAD_PICK = { at: 80, per: 76 };
 let roadStats = null;
 function genRoads() {
   genCoast();
   let best = null;
-  const N = 70, c0 = mapRng && mapRng.calls;
-  // the default island always ends up with the same layout: jump the random stream straight to it instead of building all 70
+  const N = 240, c0 = mapRng && mapRng.calls;
+  // the default island always ends up with the same layout: jump the random stream straight to it instead of building all 240
   const known = mapRng && mapRng.seed === MAP_SEED && ROAD_PICK ? ROAD_PICK : null;
   if (known) mapRng.skip(known.at * known.per);
   for (let attempt = known ? known.at : 0; attempt < N; attempt++) {
     genRiver(); buildRoadSet(); genBridges();
     // penalty: another road meeting or crossing a bridge, bridges too long, too few / many
     let bad = 0;
+    if (river.pts.filter((p) => islandD(p.x, p.y) < 30).length > 42) bad += 12;   // a river runs into the sea, not along the beach
     for (const b of bridges) {
       if (b.len > 80) bad += 2;
       for (const q of roads) if (q !== b.r && b.pts.some((p) => q.pts.some((u) => d2(p.x, p.y, u.x, u.y) < (b.w / 2 + q.w / 2 + 5) ** 2))) bad += 3;
     }
     if (bridges.length < 2) bad += 4; if (bridges.length > 6) bad += 2;
+    for (const r of roads) if (!r.ring) for (let k = 0; k < r.pts.length; k += 4) if (islandD(r.pts[k].x, r.pts[k].y) < RING_IN - 14) { bad += 4; break; }
     // one bridge near a straight river stretch becomes the flyover in front of the harbour
     let fly = null;
     const roadClear = (q) => roads.every((r) => { for (let k = 0; k < r.pts.length; k += 2) { const p = r.pts[k]; if ((p.x - q.x) ** 2 + (p.y - q.y) ** 2 < 38 * 38 && !(r === bridgeRoad)) return false; } return true; });
@@ -215,9 +237,9 @@ function buildRoadSet() {
   const C = WORLD / 2;
   // ring road around the island
   const ph1 = rand(0, 6.3), ph2 = rand(0, 6.3), ring = [];
-  for (let i = 0; i < 24; i++) {
-    const a = i / 24 * Math.PI * 2, r = coastR(a) - 34 + Math.sin(a * 5 + ph2) * 5 + Math.sin(a * 3 + ph1) * 7;
-    ring.push({ x: C + Math.cos(a) * r, y: C + Math.sin(a) * r });
+  for (let i = 0, last = null; i < COAST_N; i++) {   // a control point about every 45 m, so the tips of the peninsulas keep their curve
+    const a = i / COAST_N * Math.PI * 2, r = ringTab[i], q = { x: C + Math.cos(a) * r, y: C + Math.sin(a) * r };
+    if (last && (d2(q.x, q.y, last.x, last.y) < 45 * 45 || (i > COAST_N / 2 && d2(q.x, q.y, ring[0].x, ring[0].y) < 32 * 32))) continue; ring.push(q); last = q;
   }
   roads.push(finishPath({ pts: splinePts(ring, true, 4), w: 20, closed: true, ring: true }));
   // inner ring: a smooth circular boulevard around the central district
@@ -249,23 +271,28 @@ function buildRoadSet() {
     const M = finishPath({ pts: splinePts(main, false, 4), w: 18, closed: false, street: true }); roads.push(M);
     for (const [f, sd] of [[0.36, 1], [0.64, -1]]) { const p = pathAt(M, M.len * f), e = snap(roads[1], { x: p.x - p.dy * CITY_R * sd, y: p.y + p.dx * CITY_R * sd }); roads.push(finishPath({ pts: splinePts([{ x: p.x, y: p.y }, { x: (p.x + e.x) / 2, y: (p.y + e.y) / 2 }, e], false, 4), w: 15, closed: false, street: true })); }
   }
-  for (let k = 0; k < 6; k++) {
-    const a = a0 + k * Math.PI / 3 + rand(-0.12, 0.12), sw = rand(0.18, 0.3) * (Math.random() < 0.5 ? -1 : 1);
+  const inland = (ang, r, m) => Math.min(r, loopAt(ringTab, ang) - m);
+  // two of them always run out to the western tip and down the southern peninsula
+  const avs = [3.42, Math.PI / 2 + 0.01]; for (let k = 0; k < 6; k++) { const a = a0 + k * Math.PI / 3; if (avs.length < 7 && avs.slice(0, 2).every((b) => Math.abs(angDiff(a, b)) > 0.42)) avs.push(a + rand(-0.1, 0.1)); else rand(0, 1); }
+  for (const a of avs) {
+    const long = avs.indexOf(a) < 2, sw = rand(0.18, 0.3) * (Math.random() < 0.5 ? -1 : 1) * (long ? 0.35 : 1);
     const ctrl = [];
     for (let j = 0; j <= 5; j++) {
       const t = j / 5, ang = a + sw * Math.sin(t * Math.PI) + (j === 0 || j === 5 ? 0 : rand(-0.04, 0.04));
-      const r = lerp(CITY_R2, coastR(a) - 34, t);
+      const r = j === 5 ? loopAt(ringTab, a) : inland(ang, lerp(CITY_R2, loopAt(ringTab, a), t), 36);
       ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r });
     }
     ctrl[0] = snap(roads[2], ctrl[0]); ctrl[5] = snap(roads[0], ctrl[5]);
     roads.push(finishPath({ pts: splinePts(ctrl, false, 4), w: 20, closed: false }));
   }
+  for (let k = avs.length * 6; k < 48; k++) Math.random();   // every layout uses the same amount of random numbers (see ROAD_PICK)
   // toll road: one long, wide, sweeping highway across the island, outside the central district
   {
     const a = a0 + Math.PI / 4 + rand(-0.15, 0.15), ex = Math.cos(a), ey = Math.sin(a), nx = -ey, ny = ex, off = (Math.random() < 0.5 ? -1 : 1) * rand(95, 125) * MAPK, ctrl = [];
     for (let j = 0; j <= 8; j++) {
       const t = -1 + j / 4, bow = off * (1 - t * t * 0.45) + (j === 0 || j === 8 ? 0 : Math.sin(j * 1.7 + ph1) * 22 * MAPK);
-      ctrl.push({ x: C + ex * t * 205 * MAPK + nx * bow, y: C + ey * t * 205 * MAPK + ny * bow });
+      let x = ex * t * 205 * MAPK + nx * bow, y = ey * t * 205 * MAPK + ny * bow; const r = Math.hypot(x, y), lim = inland(Math.atan2(y, x), r, 50); x *= lim / r; y *= lim / r;
+      ctrl.push({ x: C + x, y: C + y });
     }
     ctrl[0] = snap(roads[0], ctrl[0]); ctrl[8] = snap(roads[0], ctrl[8]);
     roads.push(finishPath({ pts: splinePts(ctrl, false, 5), w: 28, closed: false, tol: true }));
@@ -274,7 +301,7 @@ function buildRoadSet() {
   {
     const R = rand(0.8, 0.88), a1 = rand(0, 6.3), span = rand(3.0, 3.8), ctrl = [];
     for (let j = 0; j <= 11; j++) {
-      const t = j / 11, ang = a1 + span * t, rr = coastR(ang) - 34, bump = Math.pow(Math.abs(2 * t - 1), 5);
+      const t = j / 11, ang = a1 + span * t, rr = Math.min(loopAt(ringTab, ang), 640), bump = Math.pow(Math.abs(2 * t - 1), 5);
       const r = lerp(rr * R + Math.sin(t * 9 + ph2) * 9 * MAPK, rr, bump);
       ctrl.push({ x: C + Math.cos(ang) * r, y: C + Math.sin(ang) * r });
     }
@@ -463,7 +490,7 @@ function addTownStreets(blocked) {
     }
     end(WORLD - 30, null);
   };
-  for (let k = -9; k <= 9; k++) { line(true, C + (k + 0.5) * GRID_Y); line(false, C + (k + 0.5) * GRID_X); }
+  for (let k = -13; k <= 13; k++) { line(true, C + (k + 0.5) * GRID_Y); line(false, C + (k + 0.5) * GRID_X); }
   // cut loose ends back to the last crossing; streets that lead nowhere go
   for (let it = 0, ch = true; ch && it < 12; it++) {
     ch = false;
@@ -557,7 +584,7 @@ function genRail() {
     const ph = rand(0, 6.3), ph2 = rand(0, 6.3), NC = 42, ang = [], rr = [];
     for (let i = 0; i < NC; i++) {
       const a = i / NC * Math.PI * 2;
-      ang.push(a + Math.sin(a * 4 + ph2 * 1.7) * 0.03); rr.push((122 + Math.sin(a * 2 + ph) * 20 + Math.sin(a * 6 + ph2) * 13) * MAPK);
+      ang.push(a + Math.sin(a * 4 + ph2 * 1.7) * 0.03); rr.push((110 + Math.sin(a * 2 + ph) * 15 + Math.sin(a * 6 + ph2) * 11) * MAPK);
     }
     const rr0 = rr.slice();
     const at = (i, q) => ({ x: C + Math.cos(ang[i]) * q * 1.08, y: C + Math.sin(ang[i]) * q * 0.92 });
