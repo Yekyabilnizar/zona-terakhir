@@ -3,7 +3,7 @@
 // Gedungnya padat (tidak bisa dimasuki): satu kotak untuk tabrakan, dinding dengan jendela berulang, balkon, toko di
 // lantai dasar, dan toren air di atap. Dinding digabung per bahan dan per petak peta, balkon digambar sebagai instance.
 const APT_FLOOR = 3.1, APT_BAY = 3.6, APT_G = 4.2;   // storey height, window spacing, height of the shop floor
-const APT_TINT = [0xf3ead8, 0xe6d2bb, 0xd9b59a, 0xc9d3d6, 0xe9e4dc, 0xb9c6b4, 0xd8c3a0, 0xbfc7d2, 0xe2c7bd, 0xf5f2ec];
+const APT_TINT = [0xfff6e6, 0xfbe3c8, 0xf5c9ad, 0xfdfbf6, 0xf7ddd6, 0xcfe6dc, 0xf3dcae, 0xd6e4f0, 0xf2c4bb, 0xffffff];   // cream, peach, coral, mint: sunny coast colours
 function addApartments(n, near, blocked) {
   let k = 0, tries = 0; const C = WORLD / 2;
   while (k < n && tries++ < 16000) {
@@ -29,7 +29,7 @@ function fillIsland() {
     }
     return true;
   };
-  const keep = areas.filter((a) => /PELABUHAN|MERCU/.test(a.name)).map((a) => ({ x: a.x, y: a.y, r: a.r + 6 })).concat(pumpSites.map((p) => ({ x: p.x, y: p.y, r: 15 })));
+  const keep = areas.filter((a) => /PELABUHAN|MERCU/.test(a.name)).map((a) => ({ x: a.x, y: a.y, r: a.r + 6 })).concat(pumpSites.map((p) => ({ x: p.x, y: p.y, r: 15 })), LUX.keep);
   const stairs = []; for (const st of rail.stations) { const f = railAt(st.s); for (let lx = -24 - (st.run || 24); lx <= 24; lx += 5) stairs.push({ x: f.x + f.dx * lx - f.dy * 4.3 * st.side, y: f.y + f.dy * lx + f.dx * 4.3 * st.side }); }
   const elev = []; for (const b of bridges) b.pts.forEach((p, i) => { if (i % 3 === 0) elev.push({ x: p.x, y: p.y, r: b.w / 2 + 3 }); });
   const clash = (x, y, w, h, m) => {
@@ -44,6 +44,7 @@ function fillIsland() {
     const o = addRect(x, y, w, h, 0, ht, 'apartment', 'apartment'); let g = -1e9; for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) g = Math.max(g, hAt(px, py)); o.gy = g;
     buildings.push({ x, y, w, h, gz: g, tower: true, mat: 'apartment', obs: [o], wins: [], apt: { fl, style: randi(0, 2), tint: pick(APT_TINT), balc: !low && Math.random() < 0.45, step: fl > 8 && Math.random() < 0.4, seed: randi(0, 999), low, off: !low && fl > 5 && Math.random() < 0.28 } });
   };
+  placeVillas(clash);
   const size = () => [randi(3, 6) * APT_BAY, randi(3, 4) * APT_BAY];
   // rows along the roads: each side is walked from end to end
   for (const r of roads.slice().sort((a, b) => (b.town ? 1 : 0) - (a.town ? 1 : 0))) {
@@ -100,10 +101,16 @@ const APT_SHOP = (() => {
 })();
 const APT_MAT = APT_TEX.map((t) => new T.MeshStandardMaterial({ map: t.map, vertexColors: true, roughness: 0.85, emissive: 0xffffff, emissiveMap: t.glow, emissiveIntensity: 0 }));
 APT_MAT.push(new T.MeshStandardMaterial({ map: APT_SHOP.map, roughness: 0.75, emissive: 0xffffff, emissiveMap: APT_SHOP.glow, emissiveIntensity: 0 }));
+// glass curtain wall for the office blocks around downtown
+{
+  const mk = (glow) => canvasTex(256, (g, s) => { const u = s / 4; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const v = (i * 7 + j * 13) % 5; if (glow) g.fillStyle = v < 2 ? '#ffdfa6' : '#0a0d10'; else { const q = g.createLinearGradient(i * u, j * u, i * u + u, j * u + u); q.addColorStop(0, ['#8fc0d8', '#7db2cf', '#a3cfe0', '#6fa5c4', '#93c4d6'][v]); q.addColorStop(1, '#3c6d8c'); g.fillStyle = q; } g.fillRect(i * u, j * u, u, u); g.fillStyle = glow ? '#000' : '#e8edf0'; g.fillRect(i * u, j * u, u, 7); g.fillRect(i * u, j * u, 4, u); } });
+  APT_MAT.push(new T.MeshStandardMaterial({ map: mk(false), roughness: 0.14, metalness: 0.45, envMap: ENV, emissive: 0xffffff, emissiveMap: mk(true), emissiveIntensity: 0 }));
+}
 function apartmentGlow(k) { APT_MAT.forEach((m, i) => { m.emissiveIntensity = k * (i === 3 ? 0.8 : 0.62); }); }
 function buildApartments() {
   const list = buildings.filter((b) => b.apt); if (!list.length) return;
   for (const b of list) b.apt.style = (Math.floor(b.x / INST_TILE) * 7 + Math.floor(b.y / INST_TILE) * 5) % 3;   // one facade per map tile keeps the draw calls down
+  for (const b of list) if (b.apt.off && Math.hypot(b.x - WORLD / 2, b.y - WORLD / 2) < CITY_R2 * 2.4) { b.apt.style = 4; b.apt.balc = false; }
   const B = new Map(), slab = [], rail = [], roof = [], tank = [], col = new T.Color();
   const quad = (mat, bx, by, p, n, uv, c) => {
     const key = mat + ':' + Math.floor(bx / INST_TILE) + ',' + Math.floor(by / INST_TILE); let q = B.get(key); if (!q) B.set(key, q = { mat, P: [], N: [], U: [], C: [], I: [] });
@@ -136,7 +143,7 @@ function buildApartments() {
   }
   for (const q of B.values()) {
     const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(q.P, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(q.N, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(q.U, 2)); if (q.mat < 3) geo.setAttribute('color', new T.Float32BufferAttribute(q.C, 3)); geo.setIndex(q.I);
-    const m = new T.Mesh(geo, APT_MAT[q.mat]); m.castShadow = q.mat < 3; m.receiveShadow = true; m.userData.own = true; worldGroup.add(m);
+    const m = new T.Mesh(geo, APT_MAT[q.mat]); m.castShadow = q.mat !== 3; m.receiveShadow = true; m.userData.own = true; worldGroup.add(m);
   }
   const put = (r, d) => { d.position.set(r.x, r.z, r.y); d.scale.set(r.w, r.t, r.h); return r.c; }, plain = std({ color: 0xffffff, roughness: 0.85 });
   instanced(GEO.box, std({ color: 0x9a9c9c, roughness: 0.95 }), roof, put); instanced(GEO.box, plain, slab, put, false); instanced(GEO.box, plain, rail, put, false);

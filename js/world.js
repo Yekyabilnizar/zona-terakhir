@@ -58,6 +58,8 @@ function makeHills() {
     const rx = Math.min(rd * 0.9, big ? rand(50, 80) : rand(28, 44)), a = rand(0, Math.PI);
     hillList.push({ x, y, h: big ? rand(11, 17) : rand(4, 8), rx, ry: rx * rand(0.55, 1), c: Math.cos(a), s: Math.sin(a) });
   }
+  // the biggest one carries the city's name in giant letters (luxury.js)
+  const top = hillList.slice().sort((a, b) => b.rx * b.ry - a.rx * a.ry)[0]; if (top) { top.h = Math.max(top.h, 22); top.sign = true; }
 }
 // buildings around a point (within 36 m), from a grid that follows the building list while the map is being made
 const bldGrid = { src: null, n: 0, c: 40, m: new Map() };
@@ -399,7 +401,8 @@ function buildContourMap() {
     g.setLineDash([]);
   }
   if (typeof drawZipMap === 'function') drawZipMap(g, k);
-  for (const b of buildings) { g.fillStyle = b.apt ? '#8a7f74' : b.tower ? '#3e4a56' : b.station ? '#4b7d94' : '#6d625a'; g.fillRect(b.x / k, b.y / k, b.w / k, b.h / k); }
+  if (LUX && LUX.pier) { g.fillStyle = '#b98f62'; for (const q of LUX.pier.parts) g.fillRect(q[0] / k, q[1] / k, (q[2] - q[0]) / k, (q[3] - q[1]) / k); }
+  for (const b of buildings) { g.fillStyle = b.villa ? '#e9e2d4' : b.apt ? '#8a7f74' : b.tower ? '#3e4a56' : b.station ? '#4b7d94' : '#6d625a'; g.fillRect(b.x / k, b.y / k, b.w / k, b.h / k); }
   g.font = '700 ' + Math.round(S / 85) + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const a of areas) { g.lineWidth = 2.5; g.strokeStyle = 'rgba(10,20,30,0.7)'; g.strokeText(a.name, a.x / k, a.y / k); g.fillStyle = '#fff3c4'; g.fillText(a.name, a.x / k, a.y / k); }
 }
@@ -742,7 +745,9 @@ function generateMapRaw() {
   genDetails();
   // petrol stations get their ground first, then apartments, shop houses and offices fill every block on the island
   planPumps();
+  genLuxury();
   fillIsland();
+  finishLuxury();
   // shipping containers
   tries = 0; let cont = 0;
   while (cont < 24 && tries++ < Math.round(1500 * CNTK)) {
@@ -776,6 +781,7 @@ function generateMapRaw() {
     const tree = Math.random() < 0.68;
     const r = tree ? rand(0.25, 0.42) : rand(0.7, 2.3);
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
+    if (LUX.keep.some((q) => d2(q.x, q.y, x, y) < q.r * q.r)) continue;   // nothing in front of the landmarks
     if (onRoad(x, y, r + 3) || insideBuilding(x, y, r + 2.6) || pumpSites.some((q) => d2(x, y, q.x, q.y) < 15 * 15) || (tree ? railDist(x, y) < 7 : Math.hypot(x - WORLD / 2, y - WORLD / 2) < CITY_R2 * 1.2)) continue;
     if (!circleFree(x, y, tree ? 2.6 : r + 2.5)) continue;
     addObs({ kind: 'circle', x, y, r, ht: tree ? 9.4 : r * 1.4, type: tree ? 'tree' : 'rock', s: tree ? rand(0.8, 1.35) : 1, pine: Math.random() < 0.45 });
@@ -799,7 +805,7 @@ function generateMapRaw() {
     const r = rand(0.9, 1.7);
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
     if (onRoad(x, y, r) || insideBuilding(x, y, r)) continue;
-    if (!circleFree(x, y, 0.5)) continue;
+    if (!circleFree(x, y, 0.5) || LUX.keep.some((q) => q.r < 12 && d2(q.x, q.y, x, y) < q.r * q.r)) continue;
     if (bushes.some((b) => d2(b.x, b.y, x, y) < (b.r + r) ** 2)) continue;
     if (pumpSites.some((s) => d2(s.x, s.y, x, y) < 196)) continue;
     bushes.push({ x, y, r });
@@ -1010,7 +1016,7 @@ function buildWorldMeshes() {
   }
   instanced(GEO.box, MAT.neon, edges, (e, d) => { d.position.set(e.x, e.h, e.y); d.scale.set(e.sx, 0.09, e.sz); return e.c; }, false);
   // towers: glass facades, glowing rings, antenna with a red light
-  const towers = buildings.filter((b) => b.tower && !b.apt).map((b) => b.obs[0]);
+  const towers = buildings.filter((b) => b.tower && !b.apt && !b.villa).map((b) => b.obs[0]);
   buildApartments();
   instanced(GEO.box, MAT.tower, towers, (o, d) => { d.position.set(o.x + o.w / 2, o.gy + o.ht / 2, o.y + o.h / 2); d.scale.set(o.w, o.ht, o.h); });
   const rings = [];
@@ -1134,6 +1140,7 @@ function buildWorldMeshes() {
     instanced(WG.flower, std({ color: 0xffffff, roughness: 0.8 }), flowers, (f, d) => { d.position.set(f.x, hAt(f.x, f.y) + 0.3, f.y); return f.c; }, false);
   }
   buildStreetProps(worldGroup);
+  buildLuxury();
   optimiseWorld();
 }
 // ---------- draw-call and distance optimisation for the static world ----------
@@ -1143,7 +1150,7 @@ function buildWorldMeshes() {
 const _ws = new T.Sphere(), _wsv = new T.Vector3();
 let worldCull = [];
 function optimiseWorld() {
-  const dyn = new Set([...(typeof turbines !== 'undefined' ? turbines : []), zipTrolley].filter(Boolean));
+  const dyn = new Set([...(typeof turbines !== 'undefined' ? turbines : []), zipTrolley, ...luxDyn].filter(Boolean));
   bakeStatic(worldGroup, (c) => dyn.has(c), (c) => {
     if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere();
     _wsv.copy(c.geometry.boundingSphere.center).applyMatrix4(c.matrixWorld);
