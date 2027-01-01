@@ -71,7 +71,7 @@ function loadHDTextures() {
   hdSet = set;
   const load = (name, apply) => { const img = new Image(); img.onload = () => apply(img); img.src = 'assets/tex/' + set + name + '.jpg'; };
   const swap = (tex) => (img) => { tex.image = img; tex.needsUpdate = true; };
-  for (const k of ['grass', 'asphalt', 'wall', 'brick', 'floor', 'roof', 'crate', 'leaves']) load(k, swap(TEX[k]));
+  for (const k of ['grass', 'asphalt', 'floor', 'roof', 'crate']) load(k, swap(TEX[k]));
   const useNormals = opts.gfx !== 'low' && (!MOBILE || opts.gfx === 'ultra');
   const nmap = (name, from, mats, k) => load(name, (img) => {
     const t = new T.Texture(img); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.copy(from.repeat); t.anisotropy = from.anisotropy; t.needsUpdate = true;
@@ -445,6 +445,7 @@ const LB_TIPS = [
   'Tidur di rumah mengisi nyawa dan melewatkan 8 jam.',
   'Buka HP untuk memanggil mobilmu ke tempat kamu berdiri.',
   'Penumpang taksi memberi tip kalau kamu cepat dan tidak menabrak.',
+  'Mobil yang rusak berat cuma bisa jalan pelan. Perbaiki di bengkel sebelum mogok.',
   'Ketuk peta besar untuk memasang tujuan GPS di mana saja.',
 ];
 let tipI = Math.floor(Math.random() * LB_TIPS.length);

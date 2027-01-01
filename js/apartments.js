@@ -18,6 +18,48 @@ function addApartments(n, near, blocked) {
   }
   return k;
 }
+// the rest of the island: rows of buildings along every street, then the gaps behind them
+function fillIsland() {
+  const C = WORLD / 2, cell = (v) => clamp(Math.floor(v / CELL), 0, GN - 1);
+  const rectFree = (x, y, w, h, m) => {
+    syncFreeGrid();
+    for (let j = cell(y - m); j <= cell(y + h + m); j++) for (let i = cell(x - m); i <= cell(x + w + m); i++) for (const o of freeGrid.cells[j * GN + i] || []) {
+      const ox = clamp(x + w / 2, o.kind === 'circle' ? o.x - o.r : o.x, o.kind === 'circle' ? o.x + o.r : o.x + o.w), oy = clamp(y + h / 2, o.kind === 'circle' ? o.y - o.r : o.y, o.kind === 'circle' ? o.y + o.r : o.y + o.h);
+      if (ox > x - m && ox < x + w + m && oy > y - m && oy < y + h + m) return false;
+    }
+    return true;
+  };
+  const keep = areas.filter((a) => /PELABUHAN|MERCU/.test(a.name)).map((a) => ({ x: a.x, y: a.y, r: a.r + 6 })).concat(pumpSites.map((p) => ({ x: p.x, y: p.y, r: 15 })));
+  const stairs = []; for (const st of rail.stations) { const f = railAt(st.s); for (let lx = -24 - (st.run || 24); lx <= 24; lx += 5) stairs.push({ x: f.x + f.dx * lx - f.dy * 4.3 * st.side, y: f.y + f.dy * lx + f.dx * 4.3 * st.side }); }
+  const elev = []; for (const b of bridges) b.pts.forEach((p, i) => { if (i % 3 === 0) elev.push({ x: p.x, y: p.y, r: b.w / 2 + 3 }); });
+  const clash = (x, y, w, h, m) => {
+    const cx = x + w / 2, cy = y + h / 2, R = Math.hypot(w, h) / 2;
+    if (islandD(cx, cy) < R + 9 || Math.hypot(cx - C, cy - C) < CITY_R || rectHitsRoad(x, y, w, h, 4) || !rectFree(x, y, w, h, m) || riverD(cx, cy) < R + 5 || railDist(cx, cy) < R + 4 || inEstate(cx, cy, R + 3)) return true;
+    if (keep.some((k) => d2(k.x, k.y, cx, cy) < (k.r + R * 0.8) ** 2) || stairs.some((k) => d2(k.x, k.y, cx, cy) < (R + 5) ** 2) || elev.some((k) => distRect(k.x, k.y, x, y, w, h) < k.r)) return true;
+    let lo = 1e9, hi = -1e9; for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [cx, cy]]) { const g = hAt(px, py); lo = Math.min(lo, g); hi = Math.max(hi, g); } return hi - lo > 2.2 || lo < 0.35;
+  };
+  const near = (x, y) => clamp(1 - (Math.hypot(x - C, y - C) - CITY_R2) / 420, 0, 1);
+  const put = (x, y, w, h) => {
+    const k = near(x + w / 2, y + h / 2), u = Math.random(), low = u < 0.2 - k * 0.1, fl = low ? randi(1, 3) : Math.round(rand(4, 8) + k * rand(0, 6) + (u > 0.9 ? 5 : 0)), ht = APT_G + fl * APT_FLOOR;
+    const o = addRect(x, y, w, h, 0, ht, 'apartment', 'apartment'); let g = -1e9; for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) g = Math.max(g, hAt(px, py)); o.gy = g;
+    buildings.push({ x, y, w, h, gz: g, tower: true, mat: 'apartment', obs: [o], wins: [], apt: { fl, style: randi(0, 2), tint: pick(APT_TINT), balc: !low && Math.random() < 0.45, step: fl > 8 && Math.random() < 0.4, seed: randi(0, 999), low, off: !low && fl > 5 && Math.random() < 0.28 } });
+  };
+  const size = () => [randi(3, 6) * APT_BAY, randi(3, 4) * APT_BAY];
+  // rows along the roads: each side is walked from end to end
+  for (const r of roads.slice().sort((a, b) => (b.town ? 1 : 0) - (a.town ? 1 : 0))) {
+    if (r.estate) continue;
+    for (const sd of [-1, 1]) for (let s = 6; s < r.len - 4;) {
+      const p = pathAt(r, s), hor = Math.abs(p.dx) > Math.abs(p.dy), [l, t] = size(); let done = false;
+      for (const [L, D] of [[l, t], [3 * APT_BAY, 3 * APT_BAY]]) {
+        const w = hor ? L : D, h = hor ? D : L, q = pathAt(r, s + L / 2), gap = r.w / 2 + 4.3 + (r.tol ? 3 : 0) + (Math.abs(q.dy) * w + Math.abs(q.dx) * h) / 2, x = q.x - q.dy * gap * sd - w / 2, y = q.y + q.dx * gap * sd - h / 2;
+        if (!clash(x, y, w, h, 2.1)) { put(x, y, w, h); s += L + 2.4; done = true; break; }
+      }
+      if (!done) s += 4;
+    }
+  }
+  // what is left behind the rows
+  for (let k = 0; k < 16000; k++) { const [l, t] = k % 2 ? size() : [3 * APT_BAY, 3 * APT_BAY], w = k & 2 ? l : t, h = k & 2 ? t : l, x = rand(30, WORLD - 30 - w), y = rand(30, WORLD - 30 - h); if (!clash(x, y, w, h, 2.8)) put(x, y, w, h); }
+}
 // one facade texture = 4 windows x 4 storeys; the matching glow map lights some of the windows in the evening
 const APT_TEX = [0, 1, 2].map((st) => {
   const S = 512, c = document.createElement('canvas'), e = document.createElement('canvas'); c.width = c.height = e.width = e.height = S; const g = c.getContext('2d'), q = e.getContext('2d'), u = S / 4;
@@ -61,6 +103,7 @@ APT_MAT.push(new T.MeshStandardMaterial({ map: APT_SHOP.map, roughness: 0.75, em
 function apartmentGlow(k) { APT_MAT.forEach((m, i) => { m.emissiveIntensity = k * (i === 3 ? 0.8 : 0.62); }); }
 function buildApartments() {
   const list = buildings.filter((b) => b.apt); if (!list.length) return;
+  for (const b of list) b.apt.style = (Math.floor(b.x / INST_TILE) * 7 + Math.floor(b.y / INST_TILE) * 5) % 3;   // one facade per map tile keeps the draw calls down
   const B = new Map(), slab = [], rail = [], roof = [], tank = [], col = new T.Color();
   const quad = (mat, bx, by, p, n, uv, c) => {
     const key = mat + ':' + Math.floor(bx / INST_TILE) + ',' + Math.floor(by / INST_TILE); let q = B.get(key); if (!q) B.set(key, q = { mat, P: [], N: [], U: [], C: [], I: [] });

@@ -57,8 +57,8 @@ function weighted(table) {
 }
 
 // ---------- data ----------
-const WORLD = 1600;      // meter
-const MAPK = WORLD / 500;   // scale of the island relative to the original layout
+const WORLD = 2000;      // meter
+const MAPK = 3.2;   // scale of the city, rail line and object counts relative to the original layout (the long peninsulas add map, not scale)
 const CNTK = Math.pow(MAPK, 1.6), SQK = Math.sqrt(MAPK);   // object counts, central-district size
 const CELL = 10;
 const CITY_R = 62 * SQK, CITY_R2 = CITY_R * 1.95;   // the two boulevards around the city centre
@@ -373,12 +373,16 @@ const GEO = {
 {
   const hillMat = std({ color: 0x5f7f4a, flatShading: true, roughness: 1 });
   const rockMat = std({ color: 0x7d7a72, flatShading: true, roughness: 1 });
-  const geo = new T.IcosahedronGeometry(1, 2);
+  const geo = new T.IcosahedronGeometry(1, 3), gp = geo.attributes.position;
+  for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i), k = 1 + 0.13 * Math.sin(x * 5 + z * 3) + 0.1 * Math.sin(z * 7 - y * 4 + x * 2); gp.setXYZ(i, x * k, y * k, z * k); }
+  geo.computeVertexNormals();
   for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2 + Math.random() * 0.3, d = rand(700, 950);
+    const a = (i / 14) * Math.PI * 2 + Math.random() * 0.3;
     const m = new T.Mesh(geo, Math.random() < 0.7 ? hillMat : rockMat);
     const s = rand(60, 140);
     m.scale.set(s * rand(1.2, 2.2), s * rand(0.35, 0.6), s * rand(1.0, 1.8));
+    // always out at sea: the whole hill stays clear of the map, whatever size the map has
+    const d = WORLD / 2 + Math.max(m.scale.x, m.scale.z) * 1.25 + rand(40, 160);
     m.position.set(WORLD / 2 + Math.cos(a) * d, -s * 0.12, WORLD / 2 + Math.sin(a) * d);
     m.rotation.y = rand(0, 3);
     scene.add(m);

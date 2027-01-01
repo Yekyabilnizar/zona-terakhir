@@ -45,7 +45,7 @@ function genEstate() {
   E.gateSide = side;
   const line = (x0, y0, x1, y1, step) => { const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / step)), pts = []; for (let i = 0; i <= n; i++) pts.push({ x: lerp(x0, x1, i / n), y: lerp(y0, y1, i / n) }); return pts; };
   const street = (x0, y0, x1, y1, wd) => { const r = finishPath({ pts: line(x0, y0, x1, y1, 6), w: wd, closed: false, estate: true }); roads.push(r); E.deco.walks.push({ x0, y0, x1, y1, w: wd }); return r; };
-  const SPW = 9, CRW = 7;
+  const SPW = 11, CRW = 9;
   street(E.x0 + 2, cy, E.x1 - 2, cy, SPW);
   const xs = [cx - 34, cx + 34];
   street(xs[0], cy - 50, xs[0], cy, CRW); street(xs[1], cy, xs[1], cy + 50, CRW);   // two T junctions, no four-way crossing
@@ -56,7 +56,7 @@ function genEstate() {
       const mid = { x: (outP.x + tgt.x) / 2, y: (outP.y + tgt.y) / 2 }, pts = splinePts([{ x: gx - side * 2, y: cy }, outP, mid, { x: tgt.x, y: tgt.y }], false, 4);
       let ok = true;
       for (let k = 0; k < pts.length && ok; k += 2) { const p = pts[k]; if (riverD(p.x, p.y) < 8 || railDist(p.x, p.y) < 8 || islandD(p.x, p.y) < 8 || bridges.some((b) => b.pts.some((bp) => d2(bp.x, bp.y, p.x, p.y) < 14 * 14))) ok = false; }
-      if (ok) { roads.push(finishPath({ pts, w: 9, closed: false, estate: true })); E.access = true; }
+      if (ok) { roads.push(finishPath({ pts, w: 12, closed: false, estate: true })); E.access = true; }
     }
     E.gate = gate;
   }
@@ -152,7 +152,7 @@ function genDetails() {
   // ---- harbour: two rows of stacked containers near the coast ----
   let port = null;
   for (let k = 0; k < 400 && !port; k++) {
-    const a = rand(0, Math.PI * 2), r = coastR(a) - 62, x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
+    const a = rand(0, Math.PI * 2), { x, y } = shorePt(a, 92);
     if (islandD(x, y) < 30 || onRoad(x, y, 16) || riverD(x, y) < 18 || railDist(x, y) < 24 || insideB(x, y, 14) || !flat(x, y, 10)) continue;
     port = { x, y, a };
   }
@@ -262,7 +262,7 @@ function genDetails() {
       if (ok) for (let k = 10; k < pts.length && ok; k++) for (let j = 0; j < Math.min(6, k - 8); j++) if (d2(pts[k].x, pts[k].y, pts[j].x, pts[j].y) < 16 * 16) { ok = false; break; }
       if (ok) for (let k = 1; k < pts.length - 1 && ok; k++) { const a = pts[k - 1], b = pts[k], c2 = pts[k + 1], t1 = Math.atan2(b.y - a.y, b.x - a.x), t2 = Math.atan2(c2.y - b.y, c2.x - b.x); let da = Math.abs(t2 - t1); if (da > Math.PI) da = 2 * Math.PI - da; if (da > 0.5) ok = false; }
       if (!ok || crossesOther(pts.slice(2, -7), c.r)) continue;
-          const rd = finishPath({ pts, w: 8, closed: false, access: true });
+          const rd = finishPath({ pts, w: 7, closed: false, access: true });
           roads.push(rd); buildRoadGrid();
           for (let k = 0; k < pts.length; k += 3) clearArea(pts[k].x, pts[k].y, 9);
           for (let k = 0; k < pts.length; k += 2) { const p = pts[k], x0 = Math.floor((p.x - 14) / HM_STEP), x1 = Math.ceil((p.x + 14) / HM_STEP), y0 = Math.floor((p.y - 14) / HM_STEP), y1 = Math.ceil((p.y + 14) / HM_STEP);
@@ -365,7 +365,7 @@ function genDetails() {
   {
     const a = port ? port.a + Math.PI + rand(-0.4, 0.4) : rand(0, 6.28);
     for (let k = 0; k < 40 && !areaDeco.light; k++) {
-      const aa = a + rand(-0.5, 0.5), r = coastR(aa) - 16, x = C + Math.cos(aa) * r, y = C + Math.sin(aa) * r;
+      const aa = a + rand(-0.5, 0.5), { x, y } = shorePt(aa, 20);
       if (!circleFree(x, y, 3.5) || onRoad(x, y, 6) || riverD(x, y) < 10) continue;
       const o = addObs({ kind: 'circle', x, y, r: 1.7, base: 0, ht: 19, type: 'lighthouse' });
       areaDeco.light = o; areas.push({ name: 'MERCU SUAR', x, y, r: 26 });
@@ -404,7 +404,7 @@ function genDetails() {
         for (const wn of b.wins) { const i = buildings.windows.indexOf(wn); if (i >= 0) buildings.windows.splice(i, 1); }
         buildings.splice(buildings.indexOf(b), 1);
       }
-      const rdA = finishPath({ pts, w: 8, closed: false, access: true }); roads.push(rdA); buildRoadGrid();
+      const rdA = finishPath({ pts, w: 11, closed: false, access: true }); roads.push(rdA); buildRoadGrid();
       addRamp(rdA, h0, hAt(c.p.x, c.p.y));
       for (let k = 0; k < pts.length; k += 3) clearArea(pts[k].x, pts[k].y, 9);
       for (let k = 0; k < pts.length; k += 2) { const p = pts[k], x0 = Math.floor((p.x - 19) / HM_STEP), x1 = Math.ceil((p.x + 19) / HM_STEP), y0 = Math.floor((p.y - 19) / HM_STEP), y1 = Math.ceil((p.y + 19) / HM_STEP);
@@ -508,19 +508,19 @@ function genDetails() {
   // ---- palms and beach rocks along the coast ----
   let n = 0;
   for (let k = 0; k < 400 && n < Math.round(60 * MAPK); k++) {
-    const a = rand(0, Math.PI * 2), d = rand(8, 24), r = coastR(a) - d, x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
+    const a = rand(0, Math.PI * 2), d = rand(8, 24), { x, y } = shorePt(a, d);
     if (onRoad(x, y, 2) || riverD(x, y) < 3 || insideB(x, y, 3) || hAt(x, y) > 2.2) continue;
     if (obstacles.some((o) => o.kind === 'circle' && d2(o.x, o.y, x, y) < 9)) continue;
     areaDeco.palms.push(addObs({ kind: 'circle', x, y, r: 0.22, base: 0, ht: 7, type: 'palm' })); n++;
   }
   for (let k = 0, m = 0; k < 300 && m < Math.round(26 * MAPK); k++) {
-    const a = rand(0, Math.PI * 2), r = coastR(a) - rand(5, 14), x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
+    const a = rand(0, Math.PI * 2), { x, y } = shorePt(a, rand(5, 14));
     if (onRoad(x, y, 3) || riverD(x, y) < 3 || obstacles.some((o) => o.kind === 'circle' && d2(o.x, o.y, x, y) < 12)) continue;
     const rr = rand(0.6, 1.6); addObs({ kind: 'circle', x, y, r: rr, ht: rr * 1.4, type: 'rock', s: 1 }); m++;
   }
   // beach umbrellas (decorative)
   for (let k = 0; k < 120 && areaDeco.umbrellas.length < Math.round(8 * MAPK); k++) {
-    const a = rand(0, Math.PI * 2), r = coastR(a) - rand(5, 9), x = C + Math.cos(a) * r, y = C + Math.sin(a) * r;
+    const a = rand(0, Math.PI * 2), { x, y } = shorePt(a, rand(5, 9));
     if (onRoad(x, y, 3) || riverD(x, y) < 4 || obstacles.some((o) => d2(o.x, o.y, x, y) < 10)) continue;
     areaDeco.umbrellas.push({ x, y, c: pick([0xd8483a, 0xf2f2e8, 0x2d8fd0, 0xe9b72c]) });
   }
@@ -543,11 +543,7 @@ function buildDetailMeshes(group) {
   instanced(GEO.cyl, MAT.metal, D.signs, (o, d) => { d.position.set(o.x, o.gy + 1.3, o.y); d.scale.set(0.05, 2.6, 0.05); }, false);
   instanced(GEO.box, std({ color: 0xffffff, roughness: 0.6 }), D.signs, (o, d) => { d.position.set(o.x, o.gy + 2.3, o.y); d.rotation.y = -o.ang; d.scale.set(0.05, 0.55, 0.8); return new T.Color(o.col); }, false);
   // palms
-  const trunkM = std({ color: 0x8a6a48, roughness: 1 }), frondM = std({ color: 0x4f8a3e, roughness: 0.9, side: T.DoubleSide });
-  instanced(GEO.cyl, trunkM, D.palms, (o, d) => { d.position.set(o.x, o.gy + 3.4, o.y); d.rotation.z = Math.sin(o.x) * 0.12; d.scale.set(0.2, 6.8, 0.2); }, false);
-  const fr = [];
-  for (const o of D.palms) for (let k = 0; k < 5; k++) fr.push({ o, a: k / 5 * Math.PI * 2 + o.x });
-  instanced(GEO.box, frondM, fr, (q, d) => { d.position.set(q.o.x + Math.cos(q.a) * 0.9, q.o.gy + 6.7, q.o.y + Math.sin(q.a) * 0.9); d.rotation.set(0, -q.a, -0.35); d.scale.set(2.1, 0.06, 0.55); }, false);
+  palmTrees(D.palms.map((o) => ({ x: o.x, y: o.y, g: o.gy, h: 6.8, s: 3.1 })));
   // wind turbines + water towers + lighthouse
   const tur = D.towers.filter((o) => o.type === 'turbine'), wt = D.towers.filter((o) => o.type === 'watertower');
   instanced(GEO.cyl, white, tur, (o, d) => { d.position.set(o.x, o.gy + 13, o.y); d.scale.set(0.42, 26, 0.42); });

@@ -203,7 +203,7 @@ function syncTrain() {
     const s = train.s - i * (CAR_LEN + CAR_GAP);
     const a = railAt(s - CAR_LEN * 0.4), b = railAt(s + CAR_LEN * 0.4), c = railAt(s);
     const car = train.cars[i];
-    car.position.set(c.x, c.h + 0.15, c.y);
+    car.position.set(c.x, c.h + 0.15, c.y); car.visible = d2(c.x, c.y, camera.position.x, camera.position.z) < (MOBILE ? 420 * 420 : 900 * 900);
     car.rotation.order = 'YZX';
     car.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x);
     car.rotation.z = Math.atan2(b.h - a.h, Math.hypot(b.x - a.x, b.y - a.y));

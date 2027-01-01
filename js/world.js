@@ -20,7 +20,7 @@ function gH(e) { return (e.vehicle && e.vehicle.zr !== undefined ? hLay(e.x, e.y
 // slope (rise per metre) along a unit direction
 function slopeAlong(x, y, dx, dy) { return (hAt(x + dx * 0.8, y + dy * 0.8) - hAt(x - dx * 0.8, y - dy * 0.8)) / 1.6; }
 function rawHeight(x, y) {
-  let h = 1.3 + 1.1 * Math.sin(x * 0.029 + terrPh[0]) * Math.sin(y * 0.025 + terrPh[1]) + 0.4 * Math.sin(x * 0.087 + terrPh[2]) * Math.cos(y * 0.079 + terrPh[3]);
+  let h = 0.9 + 0.5 * Math.sin(x * 0.029 + terrPh[0]) * Math.sin(y * 0.025 + terrPh[1]) + 0.4 * Math.sin(x * 0.087 + terrPh[2]) * Math.cos(y * 0.079 + terrPh[3]);
   for (const k of hillList) {
     const dx = x - k.x, dy = y - k.y;
     const u = (dx * k.c + dy * k.s) / k.rx, v = (-dx * k.s + dy * k.c) / k.ry;
@@ -48,24 +48,33 @@ function makeHills() {
   terrPh = [rand(0, 6.3), rand(0, 6.3), rand(0, 6.3), rand(0, 6.3)];
   hillList = [];
   let tries = 0;
-  while (hillList.length < Math.round(30 * SQK) && tries++ < Math.round(400 * CNTK)) {
+  while (hillList.length < 6 && tries++ < Math.round(400 * CNTK)) {
     const x = rand(25, WORLD - 25), y = rand(25, WORLD - 25);
     if (islandD(x, y) < 30) continue;
-    if (roadDist(x, y, 2) < 26 || railDist(x, y) < 34) continue;
+    const rd = roadDist(x, y, 4); if (rd < 34 || railDist(x, y) < 34) continue;
     if (estate && distRect(x, y, estate.x0, estate.y0, estate.x1 - estate.x0, estate.y1 - estate.y0) < 55) continue;
     if (hillList.some((k) => d2(k.x, k.y, x, y) < 55 * 55)) continue;
-    const big = hillList.length < 14;
-    const rx = big ? rand(50, 95) : rand(26, 48), a = rand(0, Math.PI);
-    hillList.push({ x, y, h: big ? rand(14, 26) : rand(5, 12), rx, ry: rx * rand(0.55, 1), c: Math.cos(a), s: Math.sin(a) });
+    const big = hillList.length < 4 && rd > 50;
+    const rx = Math.min(rd * 0.9, big ? rand(50, 80) : rand(28, 44)), a = rand(0, Math.PI);
+    hillList.push({ x, y, h: big ? rand(11, 17) : rand(4, 8), rx, ry: rx * rand(0.55, 1), c: Math.cos(a), s: Math.sin(a) });
   }
+}
+// buildings around a point (within 36 m), from a grid that follows the building list while the map is being made
+const bldGrid = { src: null, n: 0, c: 40, m: new Map() };
+function nearBld(x, y) {
+  const G = bldGrid;
+  if (G.src !== buildings || G.n > buildings.length || G.last !== buildings[G.n - 1]) { G.src = buildings; G.n = 0; G.m = new Map(); }
+  for (; G.n < buildings.length; G.n++) { const b = buildings[G.n]; for (let i = Math.floor((b.x - 36) / G.c); i <= Math.floor((b.x + b.w + 36) / G.c); i++) for (let j = Math.floor((b.y - 36) / G.c); j <= Math.floor((b.y + b.h + 36) / G.c); j++) { const k = i * 1000 + j; if (!G.m.has(k)) G.m.set(k, []); G.m.get(k).push(b); } }
+  G.last = buildings[G.n - 1]; return G.m.get(Math.floor(x / G.c) * 1000 + Math.floor(y / G.c)) || [];
 }
 // one node of the height map: terrain + hills, house pads, river bed, shoreline
 const RIVER_WADE = -1.3;
 function hmNode(ix, iy) {
   const x = ix * HM_STEP, y = iy * HM_STEP;
+  if (islandD(x, y) < -30) { const i = iy * HM_N + ix; HM[i] = HM_RAW[i] = -3.2; WMASK[i] = 0; return; }   // open sea
   let h = baseHeight(x, y);
   let bw = 0, bz = 0;
-  for (const b of buildings) {
+  for (const b of nearBld(x, y)) {
     const far = b.station ? 34 : 14;
     if (x < b.x - far || y < b.y - far || x > b.x + b.w + far || y > b.y + b.h + far) continue;
     const w = b.station ? 1 - smooth01(9, 34, distRect(x, y, b.x, b.y, b.w, b.h)) : 1 - smooth01(1.5, 14, distRect(x, y, b.x, b.y, b.w, b.h));   // stations sit on a wide level plaza
@@ -232,9 +241,9 @@ function buildGroundMesh() {
     const sl = Math.hypot(gx, gy);
     tmp.copy(cLow).lerp(cMid, smooth01(3, 12, h)).lerp(cHigh, smooth01(14, 26, h));
     tmp.lerp(cRock, smooth01(0.35, 0.8, sl));
-    if (hr < 0.7) tmp.lerp(cBed, smooth01(0.7, -0.4, hr) * 0.9);
+    if (hr < 0.7 && (islandD(x, y) < 26 || riverD(x, y) < 8)) tmp.lerp(cBed, smooth01(0.7, -0.4, hr) * 0.9);
     let nearB = 1e9;
-    for (const b of buildings) if (x > b.x - 5 && y > b.y - 5 && x < b.x + b.w + 5 && y < b.y + b.h + 5) nearB = Math.min(nearB, distRect(x, y, b.x, b.y, b.w, b.h));
+    for (const b of nearBld(x, y)) if (x > b.x - 5 && y > b.y - 5 && x < b.x + b.w + 5 && y < b.y + b.h + 5) nearB = Math.min(nearB, distRect(x, y, b.x, b.y, b.w, b.h));
     tmp.lerp(cDirt, (1 - smooth01(0, 5, nearB)) * 0.7);
     const n = Math.sin(x * 0.031) * Math.cos(y * 0.027) + Math.sin(x * 0.011 + y * 0.017) * 0.8 + Math.sin(x * 0.07 - y * 0.05) * 0.3;
     const k = 0.9 + n * 0.06;
@@ -248,11 +257,11 @@ function buildGroundMesh() {
 }
 // sand sheet shaped like the coastline + a band of shallow turquoise water around it
 function coastShape(off, holeOff) {
-  const sh = new T.Shape(), N = 240;
-  for (let i = 0; i <= N; i++) { const a = i / N * Math.PI * 2, r = coastR(a) + off; const px = Math.cos(a) * r, py = -Math.sin(a) * r; i ? sh.lineTo(px, py) : sh.moveTo(px, py); }
+  const sh = new T.Shape(), N = 480, C = WORLD / 2;
+  for (let i = 0; i <= N; i++) { const q = shorePt(i / N * Math.PI * 2, -off), px = q.x - C, py = C - q.y; i ? sh.lineTo(px, py) : sh.moveTo(px, py); }
   if (holeOff !== undefined) {
     const hp = new T.Path();
-    for (let i = N; i >= 0; i--) { const a = i / N * Math.PI * 2, r = coastR(a) + holeOff; const px = Math.cos(a) * r, py = -Math.sin(a) * r; i === N ? hp.moveTo(px, py) : hp.lineTo(px, py); }
+    for (let i = N; i >= 0; i--) { const q = shorePt(i / N * Math.PI * 2, -holeOff), px = q.x - C, py = C - q.y; i === N ? hp.moveTo(px, py) : hp.lineTo(px, py); }
     sh.holes.push(hp);
   }
   return sh;
@@ -366,7 +375,7 @@ function buildContourMap() {
     const id = islandD(x, y);
     if (WMASK[Math.round(py * k / HM_STEP) * HM_N + Math.round(px * k / HM_STEP)] === 1) { r = 64; gg = 142; b = 176; }
     else if (id < -6) { const dp = smooth01(-6, -40, id); r = lerp(110, 52, dp); gg = lerp(178, 104, dp); b = lerp(190, 140, dp); }
-    else if (h < 0.5) { r = 222; gg = 204; b = 150; }
+    else if (h < 0.5 && id < 30) { r = 222; gg = 204; b = 150; }
     // contour line every 3 m (darker every 12 m)
     const c = h / 3, f = c - Math.floor(c);
     const line = h > 1.2 && (f < 0.09 || f > 0.91);
@@ -615,6 +624,13 @@ function generateMapRaw() {
   }
   estate = null;
   genEstate();
+  // streets for the rest of the island, clear of water, stations, the harbour site and the estate
+  {
+    const rv = flyBridge && flyBridge.reserve, stairs = [];
+    for (const st of rail.stations) { const f = pathAt(rail, st.s); for (let lx = -62; lx <= 24; lx += 6) stairs.push({ x: f.x + f.dx * lx - f.dy * 4.3 * st.side, y: f.y + f.dy * lx + f.dx * 4.3 * st.side }); }
+    addTownStreets((x, y) => islandD(x, y) < 26 || Math.hypot(x - WORLD / 2, y - WORLD / 2) < CITY_R2 - 4 || riverD(x, y) < 17 || inEstate(x, y, 16) || (rv && d2(x, y, rv.x, rv.y) < 82 * 82)
+      || stairs.some((q) => d2(x, y, q.x, q.y) < 17 * 17) || buildings.some((b) => distRect(x, y, b.x, b.y, b.w, b.h) < 13));
+  }
   // futuristic towers in the middle of the island (solid, not enterable)
   let tries = 0;
   let nTow = 0;
@@ -645,7 +661,7 @@ function generateMapRaw() {
   nApt += addApartments(95, CITY_R2 * 1.5, aptClash);
   // houses: most of them line the roads (towns), some scattered
   tries = 0;
-  while (buildings.length < Math.round(50 * CNTK) + nDown + nApt && tries++ < Math.round(4000 * CNTK)) {
+  while (buildings.length < Math.round(28 * CNTK) + nDown + nApt && tries++ < Math.round(4000 * CNTK)) {
     const w = rand(8, 16), h = rand(7, 12);
     let x, y;
     if (Math.random() < 0.75) {
@@ -714,14 +730,26 @@ function generateMapRaw() {
       (br.abuts || (br.abuts = [])).push(k);
     }
   }
-  const insideBuilding = (x, y, m) => buildings.some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
+  const insideBuilding = (x, y, m) => nearBld(x, y).some((b) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m);
+  // pylons under the elevated rail
+  for (let d = 0; d < rail.len; d += 15) {
+    const p = railAt(d);
+    if (onRoad(p.x, p.y, 1.2) || buildings.some((b) => p.x > b.x - 1 && p.x < b.x + b.w + 1 && p.y > b.y - 1 && p.y < b.y + b.h + 1)) continue;
+    // the column stops under the deck (heights are relative to the ground it stands on), so it never pokes up through the train
+    const o = addObs({ kind: 'circle', x: p.x, y: p.y, r: 0.7, ht: 1, type: 'pylon', ang: Math.atan2(p.dy, p.dx), deck: p.h });
+    o.gy = obsGround(o); o.ht = Math.max(1, p.h - 1.15 - o.gy);
+  }
+  genDetails();
+  // petrol stations get their ground first, then apartments, shop houses and offices fill every block on the island
+  planPumps();
+  fillIsland();
   // shipping containers
   tries = 0; let cont = 0;
-  while (cont < Math.round(22 * CNTK) && tries++ < Math.round(1500 * CNTK)) {
+  while (cont < 24 && tries++ < Math.round(1500 * CNTK)) {
     const long = 6.1, short = 2.45, rot = Math.random() < 0.5;
     const w = rot ? long : short, h = rot ? short : long;
     const x = rand(10, WORLD - 10 - w), y = rand(10, WORLD - 10 - h);
-    if (rectHitsRoad(x, y, w, h, 2) || insideBuilding(x + w / 2, y + h / 2, 6)) continue;
+    if (rectHitsRoad(x, y, w, h, 2) || pumpSites.some((q) => d2(x, y, q.x, q.y) < 400) || insideBuilding(x + w / 2, y + h / 2, 6)) continue;
     if (!circleFree(x + w / 2, y + h / 2, 5)) continue;
     if (Math.max(hAt(x, y), hAt(x + w, y + h), hAt(x + w, y), hAt(x, y + h)) - Math.min(hAt(x, y), hAt(x + w, y + h), hAt(x + w, y), hAt(x, y + h)) > 1.0) continue;
     const o = addRect(x, y, w, h, 0, 2.6, 'container', 'container');
@@ -730,7 +758,7 @@ function generateMapRaw() {
   }
   // crates & low cover walls
   tries = 0; let crates = 0;
-  while (crates < Math.round(170 * CNTK) && tries++ < Math.round(4000 * CNTK)) {
+  while (crates < 70 && tries++ < Math.round(4000 * CNTK)) {
     const s = rand(1.2, 2.0);
     const low = Math.random() < 0.35;
     let w = low ? s * 2.6 : s, h = low ? 0.5 : s;
@@ -748,7 +776,7 @@ function generateMapRaw() {
     const tree = Math.random() < 0.68;
     const r = tree ? rand(0.25, 0.42) : rand(0.7, 2.3);
     const x = rand(4, WORLD - 4), y = rand(4, WORLD - 4);
-    if (onRoad(x, y, r + 3) || insideBuilding(x, y, r + 3) || (tree ? railDist(x, y) < 7 : Math.hypot(x - WORLD / 2, y - WORLD / 2) < CITY_R2 * 1.2)) continue;
+    if (onRoad(x, y, r + 3) || insideBuilding(x, y, r + 2.6) || pumpSites.some((q) => d2(x, y, q.x, q.y) < 15 * 15) || (tree ? railDist(x, y) < 7 : Math.hypot(x - WORLD / 2, y - WORLD / 2) < CITY_R2 * 1.2)) continue;
     if (!circleFree(x, y, tree ? 2.6 : r + 2.5)) continue;
     addObs({ kind: 'circle', x, y, r, ht: tree ? 9.4 : r * 1.4, type: tree ? 'tree' : 'rock', s: tree ? rand(0.8, 1.35) : 1, pine: Math.random() < 0.45 });
     round++;
@@ -760,19 +788,10 @@ function generateMapRaw() {
       const p = pathAt(r, d), off = r.w / 2 + 1.4;
       const x = p.x - p.dy * off * side, y = p.y + p.dx * off * side;
       side = -side;
-      if (!circleFree(x, y, 0.8) || onRoad(x, y, 0.3)) continue;
+      if (!circleFree(x, y, 0.8) || onRoad(x, y, 0.3) || pumpSites.some((q) => d2(x, y, q.x, q.y) < 196)) continue;
       addObs({ kind: 'circle', x, y, r: 0.14, ht: 7, type: 'lamp', ang: Math.atan2(p.dy, p.dx), side: -side });
     }
   }
-  // pylons under the elevated rail
-  for (let d = 0; d < rail.len; d += 15) {
-    const p = railAt(d);
-    if (onRoad(p.x, p.y, 1.2) || buildings.some((b) => p.x > b.x - 1 && p.x < b.x + b.w + 1 && p.y > b.y - 1 && p.y < b.y + b.h + 1)) continue;
-    // the column stops under the deck (heights are relative to the ground it stands on), so it never pokes up through the train
-    const o = addObs({ kind: 'circle', x: p.x, y: p.y, r: 0.7, ht: 1, type: 'pylon', ang: Math.atan2(p.dy, p.dx), deck: p.h });
-    o.gy = obsGround(o); o.ht = Math.max(1, p.h - 1.15 - o.gy);
-  }
-  genDetails();
   for (const o of obstacles) gridAdd(o);
   genZiplines();
   tries = 0;
@@ -782,6 +801,7 @@ function generateMapRaw() {
     if (onRoad(x, y, r) || insideBuilding(x, y, r)) continue;
     if (!circleFree(x, y, 0.5)) continue;
     if (bushes.some((b) => d2(b.x, b.y, x, y) < (b.r + r) ** 2)) continue;
+    if (pumpSites.some((s) => d2(s.x, s.y, x, y) < 196)) continue;
     bushes.push({ x, y, r });
   }
 }
@@ -907,6 +927,13 @@ function disposeTree(root, keepGeo) {
     if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!sharedRes.has(m)) m.dispose();
   });
 }
+// palms: one trunk and one crown each, leaning a little
+function palmTrees(list) {
+  const c1 = new T.Color(0x6f9a4a), c2 = new T.Color(0x86a855), c3 = new T.Color(0x5d8a45);
+  const lean = (o) => [Math.sin(o.x * 1.7) * 0.07, Math.cos(o.y * 1.3) * 0.07];
+  instanced(GEO.palmTrunk, MAT.palmTrunk, list, (o, d) => { const [a, b] = lean(o); d.position.set(o.x - b * o.h / 2, o.g + o.h / 2 - 0.1, o.y + a * o.h / 2); d.rotation.set(a, 0, b); d.scale.set(0.24, o.h, 0.24); });
+  instanced(GEO.palm, MAT.palm, list, (o, d) => { const [a, b] = lean(o); d.position.set(o.x - b * o.h, o.g + o.h - 0.15, o.y + a * o.h); d.rotation.set(a, o.x * 2.1, b); d.scale.setScalar(o.s); return pick([c1, c2, c3]); });
+}
 function buildWorldMeshes() {
   if (worldGroup) { scene.remove(worldGroup); disposeTree(worldGroup); }
   worldGroup = new T.Group();
@@ -916,27 +943,27 @@ function buildWorldMeshes() {
   buildDetailMeshes(worldGroup);
   // roads: smooth ribbons that follow the terrain (shoulders, asphalt, edge lines, centre dashes)
   const shoulderMat = std({ map: TEX.asphalt, color: 0xc9c3ae, roughness: 1 });
-  const sideM = std({ color: 0xc8cbcd, roughness: 0.9 }), kerbM = std({ color: 0xe6e8e9, roughness: 0.8 });
+  const PAVE_W = 4.25, kerbM = std({ color: 0xe6e8e9, roughness: 0.8 });
   roads.forEach((r, k) => {
-    const e = k ? 0.006 : 0;
+    const e = !k ? 0 : r.town === 2 ? 0.014 : r.town ? 0.01 : 0.006;
     // on a bridge the road is flat at deck height, elsewhere it follows the ground
     const H = (lift) => (i, x, y) => { const dk = bridgeDeckAt(r, r.cum[Math.min(i, r.cum.length - 1)]); return (dk === null ? hAt(x, y) : dk) + lift; };
-    worldGroup.add(ribbon(r, -r.w / 2 - 1.3, r.w / 2 + 1.3, 0, shoulderMat, { across: 6, vLen: 6, uScale: 2, height: H(0.02 + e) }));
-    worldGroup.add(ribbon(r, -r.w / 2, r.w / 2, 0, MAT.road, { across: 6, vLen: 6, uScale: 2, height: H(0.04 + e) }));
-    for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 - 0.55), sgn * (r.w / 2 - 0.4), 0, MAT.line, { across: 1, height: H(0.05 + e) }));
+    worldGroup.add(ribbon(r, -r.w / 2 - 1.3, r.w / 2 + 1.3, 0, shoulderMat, { across: 6, vLen: 5, uScale: r.w / 5, height: H(0.02 + e) }));
+    worldGroup.add(ribbon(r, -r.w / 2, r.w / 2, 0, MAT.road, { across: 6, vLen: 5, uScale: r.w / 5, height: H(0.04 + e) }));
     // pavements on both sides of every street (not on highways, ramps or inside the estate, which has its own)
     // pavements, kerbs and curb lights stop where they would run across another road at the same level (junctions, ramp feet)
     const cut = (x, y) => { if (roadDistEx(x, y, r) > 0.3) return false; const dk = typeof overDeck === 'function' ? overDeck(x, y) : null; return dk === null || dk - hAt(x, y) < 1.5; };
+    for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 - 0.55), sgn * (r.w / 2 - 0.4), 0, MAT.line, { across: 1, height: H(0.05 + e), skip: cut }));
     if (!r.tol && !r.ramp && !r.estate) for (const sgn of [-1, 1]) {
-      worldGroup.add(ribbon(r, sgn < 0 ? -r.w / 2 - 2.6 : r.w / 2 + 0.85, sgn < 0 ? -r.w / 2 - 0.85 : r.w / 2 + 2.6, 0, sideM, { across: 1, height: H(0.075 + e), skip: cut }));
-      worldGroup.add(ribbon(r, sgn < 0 ? -r.w / 2 - 0.88 : r.w / 2 + 0.78, sgn < 0 ? -r.w / 2 - 0.78 : r.w / 2 + 0.88, 0, kerbM, { across: 1, height: H(0.1 + e), skip: cut }));
+      worldGroup.add(ribbon(r, sgn < 0 ? -r.w / 2 - PAVE_W : r.w / 2 + 0.85, sgn < 0 ? -r.w / 2 - 0.85 : r.w / 2 + PAVE_W, 0, MAT.pave, { across: 2, uScale: 1.5, vLen: 2.4, height: H(0.075 + e), skip: cut }));
+      worldGroup.add(ribbon(r, sgn < 0 ? -r.w / 2 - 0.9 : r.w / 2 + 0.52, sgn < 0 ? -r.w / 2 - 0.52 : r.w / 2 + 0.9, 0, kerbM, { across: 1, height: H(0.12 + e), skip: cut }));
     }
     // wide roads: double median line; the dashes below separate the two lanes each way
     if (r.w >= 13) {
-      for (const o of [-0.22, 0.22]) worldGroup.add(ribbon(r, o - 0.06, o + 0.06, 0, MAT.line, { across: 1, height: H(0.05 + e) }));
+      for (const o of [-0.22, 0.22]) worldGroup.add(ribbon(r, o - 0.06, o + 0.06, 0, MAT.line, { across: 1, height: H(0.05 + e), skip: cut }));
     }
-    // futuristic neon curb lights on both sides of every road
-    for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.5), sgn * (r.w / 2 + 0.78), 0, MAT.neonCyan, { across: 1, height: H(0.075 + e), skip: cut }));
+    // neon curb lights only where there is no stone kerb: toll roads, ramps and the estate
+    if (r.tol || r.ramp || r.estate) for (const sgn of [-1, 1]) worldGroup.add(ribbon(r, sgn * (r.w / 2 + 0.5), sgn * (r.w / 2 + 0.78), 0, MAT.neonCyan, { across: 1, height: H(0.075 + e), skip: cut }));
   });
   buildRiverMeshes(worldGroup);
   // centre dashes: at deck height on bridges and flyovers, and left out inside junctions
@@ -946,14 +973,14 @@ function buildWorldMeshes() {
     const dk = bridgeDeckAt(r, d), da = bridgeDeckAt(r, d - 1.6), db = bridgeDeckAt(r, d + 1.6); p.h0 = dk === null ? hAt(p.x - p.dx * 1.6, p.y - p.dy * 1.6) : (da === null ? dk : da) + 0.03; p.h1 = dk === null ? hAt(p.x + p.dx * 1.6, p.y + p.dy * 1.6) : (db === null ? dk : db) + 0.03; p.w = r.w; dashes.push(p);
   }
   const lanes = [], thin = [];
-  for (const p of dashes) if (p.w >= 13) for (const s of [-1, 1]) lanes.push(Object.assign({}, p, { x: p.x - p.dy * s * p.w / 4, y: p.y + p.dx * s * p.w / 4 })); else thin.push(p);
+  for (const p of dashes) if (p.w >= 13) for (const s of p.w >= 19 ? [-2 / 3, -1 / 3, 1 / 3, 2 / 3] : [-0.5, 0.5]) lanes.push(Object.assign({}, p, { x: p.x - p.dy * s * p.w / 2, y: p.y + p.dx * s * p.w / 2 })); else thin.push(p);
   for (const [mat, list] of [[MAT.dash, thin], [MAT.line, lanes]]) instanced(GEO.box, mat, list, (p, o) => {
     const h0 = p.h0, h1 = p.h1;
     o.position.set(p.x, (h0 + h1) / 2 + 0.07, p.y);
     o.rotation.order = 'YXZ'; o.rotation.y = -Math.atan2(p.dy, p.dx); o.rotation.z = Math.atan2(h1 - h0, 3.2);
     o.scale.set(3.2, 0.02, 0.18);
   }, false);
-  instanced(GEO.box, MAT.floor, buildings, (b, d) => { d.position.set(b.x + b.w / 2, b.gz + 0.04, b.y + b.h / 2); d.scale.set(b.w, 0.08, b.h); }, false);
+  instanced(GEO.box, MAT.floor, buildings.filter((b) => !b.apt), (b, d) => { d.position.set(b.x + b.w / 2, b.gz + 0.04, b.y + b.h / 2); d.scale.set(b.w, 0.08, b.h); }, false);
   // foundation skirt so houses on slopes don't float
   instanced(GEO.box, MAT.concrete, buildings, (b, d) => { d.position.set(b.x + b.w / 2, b.gz - 1.5, b.y + b.h / 2); d.scale.set(b.w + 0.4, 3.0, b.h + 0.4); });
   const rectSet = (o, d) => { d.position.set(o.x + o.w / 2, o.gy + (o.base + o.ht) / 2, o.y + o.h / 2); d.scale.set(o.w, o.ht - o.base, o.h); };
@@ -974,7 +1001,9 @@ function buildWorldMeshes() {
   const NEON = [0x74d6f5, 0xf5b26b, 0x9be8c0].map((c) => new T.Color(c));
   const houses = buildings.filter((b) => !b.tower);
   const edges = [];
+  buildTiledRoofs();
   for (const b of houses) {
+    if (pitched(b)) continue;
     const y = b.gz + (b.rh || 3.2) + 0.35, c = NEON[b.station ? 0 : b.neon];
     edges.push({ x: b.x + b.w / 2, y: b.y - 0.32, h: y, sx: b.w + 0.7, sz: 0.1, c }, { x: b.x + b.w / 2, y: b.y + b.h + 0.32, h: y, sx: b.w + 0.7, sz: 0.1, c });
     edges.push({ x: b.x - 0.32, y: b.y + b.h / 2, h: y, sx: 0.1, sz: b.h + 0.7, c }, { x: b.x + b.w + 0.32, y: b.y + b.h / 2, h: y, sx: 0.1, sz: b.h + 0.7, c });
@@ -1067,18 +1096,18 @@ function buildWorldMeshes() {
     }
   }
   const trees = obstacles.filter((o) => o.type === 'tree');
-  instanced(GEO.trunk, MAT.trunk, trees, (o, d) => { d.position.set(o.x, o.gy + 2.4 * o.s, o.y); d.scale.set(1, 4.8 * o.s + 0.4, 1); });
-  const g1 = new T.Color(0x5a7a45), g2 = new T.Color(0x6b8a4e), g3 = new T.Color(0x4d6c40), p1 = new T.Color(0x52715a), p2 = new T.Color(0x5e7d62);
-  const broad = trees.filter((t) => !t.pine), pines = trees.filter((t) => t.pine);
-  instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 5.6 * o.s, o.y); d.scale.set(2.5 * o.s, 2.6 * o.s, 2.5 * o.s); d.rotation.y = o.x; return pick([g1, g2, g3]); });
-  instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x + 0.8 * o.s, o.gy + 0.4 + 4.5 * o.s, o.y - 0.5 * o.s); d.scale.set(1.6 * o.s, 1.6 * o.s, 1.6 * o.s); return pick([g1, g2, g3]); });
-  instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 4.6 * o.s, o.y); d.scale.set(2.2 * o.s, 4.5 * o.s, 2.2 * o.s); return pick([p1, p2]); });
-  instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 7.0 * o.s, o.y); d.scale.set(1.5 * o.s, 3.2 * o.s, 1.5 * o.s); return pick([p1, p2]); });
-  instanced(GEO.pine, MAT.crown, pines, (o, d) => { d.position.set(o.x, o.gy + 0.4 + 2.9 * o.s, o.y); d.scale.set(2.7 * o.s, 3.0 * o.s, 2.7 * o.s); d.rotation.y = o.x; return pick([p1, p2]); });
-  const g4 = new T.Color(0x7a9150), g5 = new T.Color(0x4f6a45);
-  instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x - 0.9 * o.s, o.gy + 0.4 + 4.9 * o.s, o.y + 0.7 * o.s); d.scale.set(1.7 * o.s, 1.5 * o.s, 1.7 * o.s); d.rotation.y = o.y; return pick([g1, g4, g5]); });
-  instanced(GEO.crown, MAT.crown, broad, (o, d) => { d.position.set(o.x + 0.2 * o.s, o.gy + 0.4 + 6.9 * o.s, o.y + 0.3 * o.s); d.scale.set(1.5 * o.s, 1.4 * o.s, 1.5 * o.s); d.rotation.y = o.x + o.y; return pick([g2, g4]); });
-  instanced(GEO.trunk, MAT.trunk, broad, (o, d) => { d.position.set(o.x + 0.5 * o.s, o.gy + 0.4 + 3.9 * o.s, o.y); d.scale.set(0.45, 1.8 * o.s, 0.45); d.rotation.set(0, 0, -0.7); });
+  const g1 = new T.Color(0x5a7a45), g2 = new T.Color(0x6b8a4e), g3 = new T.Color(0x4d6c40);
+  const isPalm = (t) => t.pine, broad = trees.filter((t) => !isPalm(t)), palms = trees.filter(isPalm);
+  // one list for all parts of every crown: a map tile then needs one draw call for its leaves and one for its wood
+  const g4 = new T.Color(0x7a9150), g5 = new T.Color(0x4f6a45), leaves = [], wood = [];
+  for (const o of broad) {
+    const s = o.s, z = o.gy + 0.4, L = (x, h, y, w, t, r, c) => leaves.push({ x: o.x + x * s, z: z + h * s, y: o.y + y * s, w: w * s, t: t * s, r, c: pick(c) });
+    L(0, 5.6, 0, 2.6, 2.3, o.x, [g1, g2, g3]); L(1, 4.6, -0.7, 1.9, 1.6, 0, [g1, g2, g3]); L(-0.9, 4.9, 0.7, 1.7, 1.5, o.y, [g1, g4, g5]); L(0.2, 6.9, 0.3, 1.5, 1.4, o.x + o.y, [g2, g4]);
+    wood.push({ x: o.x, z: o.gy + 2.4 * s, y: o.y, w: 1, t: 4.8 * s + 0.4, r: 0 }, { x: o.x + 0.5 * s, z: z + 3.9 * s, y: o.y, w: 0.45, t: 1.8 * s, r: -0.7 });
+  }
+  instanced(GEO.trunk, MAT.trunk, wood, (o, d) => { d.position.set(o.x, o.z, o.y); d.scale.set(o.w, o.t, o.w); d.rotation.set(0, 0, o.r); });
+  instanced(GEO.crown, MAT.crown, leaves, (o, d) => { d.position.set(o.x, o.z, o.y); d.scale.set(o.w, o.t, o.w); d.rotation.y = o.r; return o.c; });
+  palmTrees(palms.map((o) => ({ x: o.x, y: o.y, g: o.gy, h: 6.2 * o.s + 1.2, s: 2.7 + 0.5 * o.s })));
   instanced(WG.rock, MAT.rock, obstacles.filter((o) => o.type === 'rock'), (o, d) => { d.position.set(o.x, o.gy + o.r * 0.25 + o.r * 0.45, o.y); d.scale.set(o.r * 1.05, o.r * 0.95, o.r * 1.05); d.rotation.set(o.x, o.y, 0); });
   const b1 = new T.Color(0x5f7c46), b2 = new T.Color(0x506d42), b3 = new T.Color(0x6e8a4e);
   instanced(GEO.bush, MAT.bush, bushes, (b, d) => { d.position.set(b.x, hAt(b.x, b.y) + b.r * 0.4, b.y); d.scale.set(b.r, b.r * 0.8, b.r); return pick([b1, b2, b3]); }, false);
@@ -1089,7 +1118,7 @@ function buildWorldMeshes() {
     const tufts = [];
     for (let i = 0; i < n; i++) {
       const x = rand(2, WORLD - 2), y = rand(2, WORLD - 2);
-      if (islandD(x, y) < 4 || inWater(x, y) || onRoad(x, y, 1.5) || buildings.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h)) continue;
+      if (islandD(x, y) < 4 || inWater(x, y) || onRoad(x, y, 1.5) || nearBld(x, y).some((b) => x > b.x - 2 && x < b.x + b.w + 2 && y > b.y - 2 && y < b.y + b.h + 2)) continue;
       tufts.push({ x, y, s: rand(0.6, 1.25), r: rand(0, 6.3) });
     }
     const grassMat = std({ vertexColors: true, side: T.DoubleSide, roughness: 1 });
@@ -1138,7 +1167,7 @@ function optimiseWorld() {
     if (sph.radius > INST_TILE * 0.9 && !o.isInstancedMesh) piece = Math.max(piece, 30);   // long ribbons (roads) stay
     const maxD = o.userData.maxD || (piece < 0.4 ? 110 : piece < 1.2 ? 200 : piece < 3 ? 340 : piece < 8 ? 560 : o.isInstancedMesh && o.material !== MAT.tower && o.material !== MAT.neon ? 820 : 1e9);
     const e = { o, c: sph.center, r: sph.radius, maxD };
-    const lo = o.isInstancedMesh && (o.geometry === GEO.crown ? GEO.crownLo : o.geometry === GEO.pine ? GEO.pineLo : o.geometry === GEO.bush ? GEO.bushLo : null);
+    const lo = o.isInstancedMesh && (o.geometry === GEO.crown ? GEO.crownLo : o.geometry === GEO.palm ? GEO.palmLo : o.geometry === GEO.bush ? GEO.bushLo : null);
     if (lo) { e.hi = o.geometry; e.lo = lo; }
     if (maxD < 1e9 || e.hi) worldCull.push(e);
   });
